@@ -111,29 +111,38 @@ function listingLine(content, className) {
   return line;
 }
 
-// Request buttons shown inside a public listing. The server repeats every check.
-function requestButtons(x) {
-  if (!(state.user && state.user.is_member) || state.view === 'shop' && state.tab === 'admin_listings') return [];
-  if (state.user.needs_handle) return [el('p', 'Set your handle to send requests.', 'muted')];
-  // Errors are shown inside the dialog, which covers the page status line.
-  const message = el('p', '', 'muted');
-  message.setAttribute('role', 'status');
-  const button = el('button', `Request for ${formatNumber(x.price_points)} AKP`, 'primary');
-  button.onclick = async () => {
-    if (!await askConfirm(`Request "${x.title}" for ${formatNumber(x.price_points)} AKP?`)) return;
-    button.disabled = true;
-    message.textContent = 'Sending…';
-    const code = state.code;
-    try {
-      await api.createRequest({ code, post_type: x.type, post_id: x.id, expected_amount: x.price_points });
-      if (code !== state.code) return;
-      message.textContent = 'Request sent. Follow it in your account menu, under Requests.';
-      refreshUser();
-    } catch (err) {
-      message.textContent = err.message;
-      button.disabled = false;
-    }
-  };
+  // Request buttons shown inside a public listing: one per currency. The server repeats every check.
+  function requestButtons(x) {
+    if (!(state.user && state.user.is_member) || state.view === 'shop' && state.tab === 'admin_listings') return [];
+    if (state.user.needs_handle) return [el('p', 'Set your handle to send requests.', 'muted')];
+    // Errors are shown inside the dialog, which covers the page status line.
+    const message = el('p', '', 'muted');
+    message.setAttribute('role', 'status');
+    const bar = el('div', undefined, 'toolbar');
+    [['AKP', x.price_points], ['AUEC', x.price_auec]].filter(([, value]) => hasPrice(value))
+      .forEach(([currency, value], i) => {
+        const label = formatNumber(value) + ' ' + currencyName(currency);
+        const button = el('button', `Request for ${label}`, i === 0 ? 'primary' : undefined);
+        button.onclick = async () => {
+          const extra = currency === 'AUEC' ? ' You pay the aUEC in game on delivery. No AKP are used.' : '';
+          if (!await askConfirm(`Request "${x.title}" for ${label}?${extra}`)) return;
+          bar.querySelectorAll('button').forEach(b => { b.disabled = true; });
+          message.textContent = 'Sending…';
+          const code = state.code;
+          try {
+            await api.createRequest({ code, post_type: x.type, post_id: x.id, currency, expected_amount: value });
+            if (code !== state.code) return;
+            message.textContent = 'Request sent. Follow it in your account menu, under Requests.';
+            refreshUser();
+          } catch (err) {
+            message.textContent = err.message;
+            bar.querySelectorAll('button').forEach(b => { b.disabled = false; });
+          }
+        };
+        bar.append(button);
+      });
+    return [bar, message];
+  }
   const bar = el('div', undefined, 'toolbar');
   bar.append(button);
   return [bar, message];
@@ -146,7 +155,7 @@ const STATUS_NAMES = {
 
 function requestCard(r) {
   const buttons = el('div', undefined, 'toolbar');
-  const price = r.amount === null ? '' : formatNumber(r.amount) + ' AKP';
+  const price = r.amount === null ? '' : formatNumber(r.amount) + ' ' + currencyName(r.currency);
   const texts = {
     accept: 'Accept', reject: 'Reject', cancel: 'Cancel request', confirm: 'Confirm completion',
     accept_quote: 'Accept price',
@@ -155,7 +164,9 @@ function requestCard(r) {
     accept: 'Accept this request? You will be responsible for it.',
     reject: 'Reject this request?',
     cancel: 'Cancel this request?',
-    confirm: 'Confirm that the delivery or work is done? This cannot be undone. AKP move when both sides confirm.',
+    confirm: r.currency === 'AUEC'
+    ? 'Confirm that the delivery and the aUEC payment in game are done? This cannot be undone. No AKP move for this request.'
+    : 'Confirm that the delivery or work is done? This cannot be undone. AKP move when both sides confirm.',
     accept_quote: `Accept ${price}? That amount is reserved until both sides confirm.`,
   };
   const run = async (send) => {
@@ -254,9 +265,12 @@ function updatePreview() {
 let catalog = [];
 let catalogId = 0;
 
+function currencyName(c) { return c === 'AUEC' ? 'aUEC' : 'AKP'; }
+const hasPrice = v => v !== null && v !== undefined && v !== '';
 function price(x) {
   const line = el('p', undefined, 'price');
-  line.append(el('span', formatNumber(x.price_points) + ' AKP', 'akp'));
+  if (hasPrice(x.price_points)) line.append(el('span', formatNumber(x.price_points) + ' AKP', 'akp'));
+  if (hasPrice(x.price_auec)) line.append(el('span', formatNumber(x.price_auec) + ' aUEC', 'auec'));
   return line;
 }
 const formatNumber = value => Number(value).toLocaleString('en-US');
@@ -493,7 +507,7 @@ function inventoryCard(item) {
 function adminRequestCard(r) {
   const parts = [
     el('h3', r.title), el('p', STATUS_NAMES[r.status] || r.status, 'status-' + r.status),
-    el('p', r.amount === null ? 'No price yet' : formatNumber(r.amount) + ' AKP'),
+    el('p', r.amount === null ? 'No price yet' : formatNumber(r.amount) + ' ' + currencyName(r.currency)),
     el('p', `Buyer: ${r.buyer} · Seller: ${r.seller}`),
     el('p', `Buyer OK: ${r.buyer_ok ? 'yes' : 'no'} · Seller OK: ${r.seller_ok ? 'yes' : 'no'}`, 'muted'),
     el('p', new Date(r.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), 'muted'),
@@ -1871,6 +1885,7 @@ $('post-form').addEventListener('submit', async e => {
   const form = e.target;
   const data = Object.fromEntries(new FormData(form));
   data.code = state.code;
+  if (!data.price && !data.price_auec) { $('status').textContent = 'Enter an AKP price, an aUEC price or both.'; return; }
   const button = form.querySelector('button');
   button.disabled = true;
   $('status').textContent = 'Publishing…';
