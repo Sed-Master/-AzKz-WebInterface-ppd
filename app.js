@@ -1614,16 +1614,41 @@ async function upcomingEvents() {
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 }
 
-function eventCard(x) {
-  const now = new Date(x.starts_at) <= new Date();
-  const node = card(...[
-    eventImage(x),
-    el('p', (now ? 'Happening now · ' : '') + dateText(x.starts_at), 'price'),
-    el('h3', x.title),
+// Opens the full event in the same dialog the listings use.
+function openEvent(x) {
+  const parts = [
+    image(x.image_url, x.title, 'detail-image'),
+    el('p', dateText(x.starts_at), 'price'),
+    el('h2', x.title),
     x.description ? el('p', x.description, 'description') : null,
     x.location ? el('p', x.location, 'muted') : null,
-  ].filter(Boolean));
-  node.classList.add('event');
+  ];
+  $('detail-body').replaceChildren(...parts.filter(Boolean));
+  $('detail').showModal();
+}
+// Wide card, same structure as the service listings (see imageCard):
+// image behind, text on the dark left half.
+function eventCard(x) {
+  const now = new Date(x.starts_at) <= new Date();
+  const open = el('button', 'View details');
+  open.onclick = () => openEvent(x);
+  const header = el('div', undefined, 'listing-title');
+  const title = el('h3', x.title);
+  title.title = x.title;
+  header.append(title);
+  const actions = el('div', undefined, 'listing-actions');
+  actions.append(open);
+  const content = el('div', undefined, 'listing-body');
+  content.append(...[
+    listingLine(el('span', (now ? 'Happening now · ' : '') + dateText(x.starts_at)), 'akp'),
+    x.description ? el('p', x.description, 'summary') : null,
+    x.location ? listingLine(el('span', x.location), 'muted') : null,
+  ].filter(Boolean), actions);
+  const node = card(header, content);
+  node.classList.add('listing', 'clickable', 'event-wide');
+  const bg = image(x.image_url, '', 'card-bg');
+  if (bg) node.prepend(bg);
+  node.addEventListener('click', e => { if (!e.target.closest('a, button')) openEvent(x); });
   return node;
 }
 const eventImage = x => image(x.image_url, '', 'event-image');
@@ -1645,7 +1670,6 @@ function render() {
   if (state.tab === 'review' && !(state.user && state.user.can_review)) state.tab = 'offers';
   document.querySelectorAll('[data-member]').forEach(n => { n.hidden = !isMember; });
   document.querySelectorAll('[data-user]').forEach(n => { n.hidden = !state.user; });
-  document.querySelectorAll('[data-visitor]').forEach(n => { n.hidden = !!state.user; });
   document.querySelectorAll('[data-visitor]').forEach(n => { n.hidden = !!state.user; });
   document.querySelectorAll('[data-admin]').forEach(n => { n.hidden = !(state.user && state.user.is_admin); });
   document.querySelectorAll('[data-page]').forEach(n => { n.hidden = n.dataset.page !== state.view; });
@@ -1690,8 +1714,6 @@ function render() {
   if (state.view === 'home') renderHome();
   if (state.view === 'landing' && window.renderLanding) window.renderLanding();
   if (state.view === 'about' && window.renderAbout) window.renderAbout();
-  if (state.view === 'landing') renderLanding();
-  if (state.view === 'about') renderAbout();
   if (state.view === 'missions') renderMissions();
   if (state.view === 'shop') renderShop();
   if (state.view === 'events') renderEvents();
