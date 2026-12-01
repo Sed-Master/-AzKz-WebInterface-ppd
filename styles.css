@@ -1020,3 +1020,16 @@ footer a {
     scroll-behavior: auto !important;
   }
 }
+/* Event cards: the same wide layout as the service list. */
+#home-events, #events-list { grid-template-columns: 1fr; gap: 12px; }
+.card.listing.event-wide { height: auto; min-height: 210px; }
+.card.listing.event-wide::after {
+  background: linear-gradient(to right, #070c16, rgba(7,12,22,.95) 38%, rgba(7,12,22,.7) 52%, rgba(7,12,22,.1) 75%);
+}
+.event-wide .listing-title { background: transparent; border: 0; padding-bottom: 8px; }
+.event-wide .listing-body { max-width: 60%; }
+.event-wide .listing-actions button { flex: 0 0 auto; padding: 8px 16px; }
+@media (max-width: 640px) {
+  .event-wide .listing-body { max-width: 100%; }
+  .card.listing.event-wide::after { background: rgba(7,12,22,.84); }
+}
