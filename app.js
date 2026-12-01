@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 let manualEnabled = false; // set from the database switch (manual sign-in for testing)
-const state = { code: null, user: null, view: 'home', tab: 'offers', list: false };
+const state = { code: null, user: null, view: 'landing', tab: 'offers', list: false };
 // Every view or session change invalidates earlier loads,
 // so a slow response cannot overwrite the current screen.
 let renderId = 0;
@@ -1636,12 +1636,16 @@ function render() {
   const isMember = !!(state.user && state.user.is_member);
   // Only members use the shop, Org Trade, missions and their account.
   if (['members', 'missions', 'shop'].includes(state.view) && !isMember) state.view = 'home';
+  // Visitors see the landing page; Home and Events are for signed-in users.
+  if (!state.user && ['home', 'events'].includes(state.view)) state.view = 'landing';
+  if (state.user && state.view === 'landing') state.view = 'home';
   if ((ADMIN_TABS.includes(state.tab) || state.tab === 'publish') && !(state.user && state.user.is_admin)) {
     state.tab = 'offers';
   }
   if (state.tab === 'review' && !(state.user && state.user.can_review)) state.tab = 'offers';
   document.querySelectorAll('[data-member]').forEach(n => { n.hidden = !isMember; });
   document.querySelectorAll('[data-user]').forEach(n => { n.hidden = !state.user; });
+  document.querySelectorAll('[data-visitor]').forEach(n => { n.hidden = !!state.user; });
   document.querySelectorAll('[data-admin]').forEach(n => { n.hidden = !(state.user && state.user.is_admin); });
   document.querySelectorAll('[data-page]').forEach(n => { n.hidden = n.dataset.page !== state.view; });
   document.querySelectorAll('#nav button').forEach(b => {
@@ -1683,6 +1687,8 @@ function render() {
   closeMenus();
   ++renderId;
   if (state.view === 'home') renderHome();
+  if (state.view === 'landing') renderLanding();
+  if (state.view === 'about') renderAbout();
   if (state.view === 'missions') renderMissions();
   if (state.view === 'shop') renderShop();
   if (state.view === 'events') renderEvents();
