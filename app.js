@@ -1636,12 +1636,16 @@ function render() {
   const isMember = !!(state.user && state.user.is_member);
   // Only members use the shop, Org Trade, missions and their account.
   if (['members', 'missions', 'shop'].includes(state.view) && !isMember) state.view = 'home';
+  // Visitors see the landing page; Home and Events are only for people who signed in.
+  if (!state.user && ['home', 'events'].includes(state.view)) state.view = 'landing';
+  if (state.user && state.view === 'landing') state.view = 'home';
   if ((ADMIN_TABS.includes(state.tab) || state.tab === 'publish') && !(state.user && state.user.is_admin)) {
     state.tab = 'offers';
   }
   if (state.tab === 'review' && !(state.user && state.user.can_review)) state.tab = 'offers';
   document.querySelectorAll('[data-member]').forEach(n => { n.hidden = !isMember; });
   document.querySelectorAll('[data-user]').forEach(n => { n.hidden = !state.user; });
+  document.querySelectorAll('[data-visitor]').forEach(n => { n.hidden = !!state.user; });
   document.querySelectorAll('[data-visitor]').forEach(n => { n.hidden = !!state.user; });
   document.querySelectorAll('[data-admin]').forEach(n => { n.hidden = !(state.user && state.user.is_admin); });
   document.querySelectorAll('[data-page]').forEach(n => { n.hidden = n.dataset.page !== state.view; });
@@ -1684,6 +1688,8 @@ function render() {
   closeMenus();
   ++renderId;
   if (state.view === 'home') renderHome();
+  if (state.view === 'landing' && window.renderLanding) window.renderLanding();
+  if (state.view === 'about' && window.renderAbout) window.renderAbout();
   if (state.view === 'landing') renderLanding();
   if (state.view === 'about') renderAbout();
   if (state.view === 'missions') renderMissions();
@@ -1949,7 +1955,7 @@ $('handle-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-
+window.AzKzApp = { state, render, startDiscordLogin, upcomingEvents }; // used by landing.js
 resetMissionForm();
 render();
 finishDiscordLogin().then(returned => {
