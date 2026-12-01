@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
   <link rel="stylesheet" href="styles.css?v=83">
+  <link rel="stylesheet" href="landing.css?v=83">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -61,7 +62,6 @@
       <button id="logout" hidden>Sign out</button>
     </div>
   </header>
-
   <form id="handle-form" class="card" hidden>
     <h3>One last step</h3>
     <label>Your exact Star Citizen handle
@@ -69,11 +69,10 @@
     <p class="muted">Check it carefully. Only an admin can change it later.</p>
     <button type="submit" class="primary">Save handle</button>
   </form>
-
   <main>
     <section data-page="landing" hidden><div id="landing-root"></div></section>
     <section data-page="about" hidden><div id="about-root"></div></section>
-    <section data-page="home">
+    <section data-page="home" hidden>
       <div class="hero">
         <img id="hero-logo" alt="" hidden>
         <div>
@@ -120,7 +119,6 @@
         <div id="home-listings" class="grid"></div>
       </div>
     </section>
-
     <section data-page="shop" hidden>
       <div class="page-title">
         <h1 id="section-title">Market</h1>
@@ -355,7 +353,6 @@
         <button type="submit" class="primary">Publish</button>
       </form>
     </section>
-
     <section data-page="missions" hidden>
       <h1>Missions</h1>
       <p class="muted">Approved Sell to Org deliveries count automatically. Mark the missions you want to follow.</p>
@@ -394,8 +391,7 @@
 <script src="config.js?v=83"></script>
 <script src="api.js?v=83"></script>
 <script src="org.js?v=83"></script>
-<script src="landing.js?v=83"></script>
 <script src="app.js?v=83"></script>
-
+<script src="landing.js?v=83"></script>
 </body>
 </html>
