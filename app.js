@@ -4,7 +4,6 @@ const state = { code: null, user: null, view: 'home', tab: 'offers', list: false
 // Every view or session change invalidates earlier loads,
 // so a slow response cannot overwrite the current screen.
 let renderId = 0;
-
 // User text is always inserted as text, never as HTML.
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -29,7 +28,6 @@ function askConfirm(message) {
     dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true });
   });
 }
-
 // Floating notices: success messages fade on their own; others stay until dismissed.
 let noticeTimer;
 new MutationObserver(() => {
@@ -43,7 +41,6 @@ new MutationObserver(() => {
 $('notice-close').onclick = () => { $('status').textContent = ''; };
 $('confirm-ok').onclick = () => $('confirm-dialog').close('ok');
 $('confirm-cancel').onclick = () => $('confirm-dialog').close();
-
 function rsiLink(handle) {
   if (!/^[A-Za-z0-9_-]+$/.test(String(handle))) return null;
   const a = el('a', 'RSI profile: ' + handle + ' ↗');
@@ -69,7 +66,6 @@ function image(value, alt, className, onError) {
   img.src = src;
   return img;
 }
-
 function openDetail(x) {
   const isOrg = x.seller_type === 'org';
   const missing = el('p', 'Image not available', 'muted');
@@ -83,7 +79,6 @@ function openDetail(x) {
   $('detail-body').replaceChildren(...parts.filter(Boolean), ...requestButtons(x));
   $('detail').showModal();
 }
-
 // Card with a background image; opens from its button or by clicking it.
 function imageCard(x, ...body) {
   const open = el('button', 'View listing');
@@ -110,7 +105,6 @@ function listingLine(content, className) {
   if (content) line.append(content);
   return line;
 }
-
 // Request buttons shown inside a public listing: one per currency. The server repeats every check.
 function requestButtons(x) {
   if (!(state.user && state.user.is_member) || state.view === 'shop' && state.tab === 'admin_listings') return [];
@@ -143,12 +137,10 @@ function requestButtons(x) {
     });
   return [bar, message];
 }
-
 const STATUS_NAMES = {
   quote: 'Waiting for a price', quoted: 'Price offered', pending: 'Pending', accepted: 'Accepted',
   completed: 'Completed', rejected: 'Rejected', cancelled: 'Cancelled',
 };
-
 function requestCard(r) {
   const buttons = el('div', undefined, 'toolbar');
   const price = r.amount === null ? '' : formatNumber(r.amount) + ' ' + currencyName(r.currency);
@@ -161,8 +153,8 @@ function requestCard(r) {
     reject: 'Reject this request?',
     cancel: 'Cancel this request?',
     confirm: r.currency === 'AUEC'
-    ? 'Confirm that the delivery and the aUEC payment in game are done? This cannot be undone. No AKP move for this request.'
-    : 'Confirm that the delivery or work is done? This cannot be undone. AKP move when both sides confirm.',
+      ? 'Confirm that the delivery and the aUEC payment in game are done? This cannot be undone. No AKP move for this request.'
+      : 'Confirm that the delivery or work is done? This cannot be undone. AKP move when both sides confirm.',
     accept_quote: `Accept ${price}? That amount is reserved until both sides confirm.`,
   };
   const run = async (send) => {
@@ -228,7 +220,6 @@ function requestCard(r) {
     buttons.children.length ? buttons : null,
   ].filter(Boolean));
 }
-
 // One server call fills both lists.
 function renderRequests() {
   const code = state.code;
@@ -247,7 +238,6 @@ function renderRequests() {
     }
   });
 }
-
 function updatePreview() {
   const id = $('post-form').elements.catalog_id.value;
   const entry = catalog.find(c => String(c.id) === id);
@@ -260,7 +250,6 @@ function updatePreview() {
 }
 let catalog = [];
 let catalogId = 0;
-
 function currencyName(c) { return c === 'AUEC' ? 'aUEC' : 'AKP'; }
 const hasPrice = v => v !== null && v !== undefined && v !== '';
 function price(x) {
@@ -270,7 +259,6 @@ function price(x) {
   return line;
 }
 const formatNumber = value => Number(value).toLocaleString('en-US');
-
 async function fill(containerId, load, toCard) {
   const id = ++renderId;
   const box = $(containerId);
@@ -284,19 +272,16 @@ async function fill(containerId, load, toCard) {
     if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
-
 function applySearch() {
   const term = $('search').value.toLowerCase();
   $('shop-list').querySelectorAll('article').forEach(c => {
     c.hidden = !c.textContent.toLowerCase().includes(term);
   });
 }
-
 function postCard(x) {
   return imageCard(x, el('p', x.description, 'summary'), price(x),
     listingLine(x.type === 'item' ? 'Item' : 'Service', 'muted'));
 }
-
 function adminPostCard(x) {
   const button = el('button', 'Remove');
   button.onclick = async () => {
@@ -317,7 +302,6 @@ function adminPostCard(x) {
   node.querySelector('.listing-actions').append(button);
   return node;
 }
-
 // Every tab of the shop page belongs to one section.
 const SECTIONS = {
   offers: 'market', services: 'market', custom: 'market', publish: 'market',
@@ -329,7 +313,6 @@ const SECTIONS = {
 const TITLES = { market: 'AKP Shop', org: 'Org Trade', account: 'My account', admin: 'Admin' };
 const ADMIN_TABS = ['admin_akp', 'admin_listings', 'admin_events', 'admin_missions',
   'admin_inventory', 'admin_items', 'admin_requests', 'admin_log'];
-
 function updateTabs() {
   const section = SECTIONS[state.tab];
   const isMember = !!(state.user && state.user.is_member);
@@ -342,7 +325,6 @@ function updateTabs() {
     b.setAttribute('aria-pressed', b.dataset.tab === state.tab);
   });
 }
-
 function renderShop() {
   updateTabs();
   const publishing = state.tab === 'publish';
@@ -375,7 +357,6 @@ function renderShop() {
   };
   fill('shop-list', ...tabs[state.tab]);
 }
-
 function walletCard(entry) {
   const delta = Number(entry.delta);
   // Hide the internal sale ID from the reason.
@@ -388,7 +369,6 @@ function walletCard(entry) {
     el('p', [new Date(entry.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
       entry.by && 'by ' + entry.by].filter(Boolean).join(' · '), 'muted'));
 }
-
 async function loadRecipients() {
   const code = state.code;
   const select = $('transfer-form').elements.recipient;
@@ -407,7 +387,6 @@ async function loadRecipients() {
     $('status').textContent = err.message;
   }
 }
-
 // The same unconfirmed transfer keeps its reference, even after a reload,
 // so pressing Send again cannot move the AKP twice.
 let unconfirmed = null;
@@ -421,7 +400,6 @@ function clearTransferReference() {
   unconfirmed = null;
   try { sessionStorage.removeItem('portal_transfer'); } catch (e) { /* ignore */ }
 }
-
 function renderWallet() {
   loadRecipients();
   const code = state.code;
@@ -438,15 +416,12 @@ function renderWallet() {
     return wallet.entries;
   }, walletCard);
 }
-
 // ---------- Admin panel ----------
 const INVENTORY_FIELDS = ['catalog_item_id', 'location', 'stock', 'unit_cost_points', 'notes'];
 let adminCatalog = []; // the item list, as last loaded
 let editingEntry = null; // same idea as "editing", for the item list
 let editing = null; // { id, version } of the item being edited, or the reference of a new one
-
 const stockText = item => 'Stock: ' + item.stock + (item.unit ? ' ' + item.unit : '');
-
 // Disabled items are offered only when the row being edited already uses them.
 function fillInventorySelect(selected) {
   const select = $('inventory-form').elements.catalog_item_id;
@@ -458,7 +433,6 @@ function fillInventorySelect(selected) {
   select.value = entries.some(c => String(c.id) === String(selected)) ? selected : '';
   showInventoryItem();
 }
-
 function showInventoryItem() {
   const id = $('inventory-form').elements.catalog_item_id.value;
   const entry = adminCatalog.find(c => String(c.id) === id);
@@ -467,14 +441,12 @@ function showInventoryItem() {
     ? `Category: ${entry.category}`
     : 'Missing an item? Add it first in the Item list tab.';
 }
-
 function resetInventoryForm() {
   editing = null;
   $('inventory-form').reset();
   $('inventory-title').textContent = 'Add item';
   fillInventorySelect('');
 }
-
 function editItem(item) {
   editing = { id: item.id, version: item.version };
   const form = $('inventory-form');
@@ -486,7 +458,6 @@ function editItem(item) {
   form.scrollIntoView({ block: 'start' });
   form.elements.catalog_item_id.focus();
 }
-
 function inventoryCard(item) {
   const button = el('button', 'Edit');
   button.onclick = () => editItem(item);
@@ -499,7 +470,6 @@ function inventoryCard(item) {
     button,
   ].filter(Boolean));
 }
-
 function adminRequestCard(r) {
   const parts = [
     el('h3', r.title), el('p', STATUS_NAMES[r.status] || r.status, 'status-' + r.status),
@@ -538,7 +508,6 @@ function adminRequestCard(r) {
   };
   return card(...parts, label, button);
 }
-
 function logCard(entry) {
   const names = {
     inventory_add: 'Vault item added', inventory_edit: 'Vault item edited',
@@ -547,6 +516,7 @@ function logCard(entry) {
     event_add: 'Event added', event_edit: 'Event edited',
     mission_add: 'Mission added', mission_edit: 'Mission edited',
     akp_grant: 'AKP given or removed', listing_add: 'Shop listing added', listing_remove: 'Shop listing removed',
+    image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
   };
   const details = el('details');
   details.append(el('summary', 'Details'), el('p', entry.details, 'description'));
@@ -555,14 +525,12 @@ function logCard(entry) {
       new Date(entry.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), 'muted'),
     details);
 }
-
 // ----- Item list -----
 function resetCatalogForm() {
   editingEntry = null;
   $('catalog-form').reset();
   $('catalog-title').textContent = 'Add item to the list';
 }
-
 function catalogData(form) {
   const f = form.elements;
   return {
@@ -570,7 +538,6 @@ function catalogData(form) {
     image_url: f.image_url.value, akp_price: f.akp_price.value, active: f.active.checked, buying: f.active.checked && f.buying.checked,
   };
 }
-
 function editEntry(entry) {
   editingEntry = { id: entry.id, version: entry.version };
   const f = $('catalog-form').elements;
@@ -583,7 +550,6 @@ function editEntry(entry) {
   $('catalog-form').scrollIntoView({ block: 'start' });
   f.item_name.focus();
 }
-
 async function toggleBuying(entry, button) {
   button.disabled = true;
   const code = state.code;
@@ -602,7 +568,6 @@ async function toggleBuying(entry, button) {
     button.disabled = false;
   }
 }
-
 async function togglePriority(entry, button) {
   button.disabled = true;
   const code = state.code;
@@ -617,7 +582,6 @@ async function togglePriority(entry, button) {
     button.disabled = false;
   }
 }
-
 function catalogCard(entry) {
   const edit = el('button', 'Edit');
   edit.onclick = () => editEntry(entry);
@@ -636,7 +600,6 @@ function catalogCard(entry) {
     : el('p', `${amount(entry.akp_price)} AKP per ${entry.unit === 'SCU' ? 'SCU' : 'unit'}`, 'akp');
   return card(el('h3', entry.item_name), el('p', `${entry.category} · ${entry.unit}`, 'muted'), sells, status, actions);
 }
-
 function showCatalog() {
   if (!adminCatalog.length) return;
   const term = $('catalog-search').value.trim().toLowerCase();
@@ -651,7 +614,6 @@ function showCatalog() {
   $('admin-catalog-list').replaceChildren(
     ...(shown.length ? shown.map(catalogCard) : [el('p', 'No items match', 'muted')]));
 }
-
 // Loads the item list for both the inventory selector and the Item list tab.
 async function loadAdminCatalog(code) {
   const entries = await api.getAdminCatalog(code);
@@ -662,7 +624,6 @@ async function loadAdminCatalog(code) {
   fillInventorySelect($('inventory-form').elements.catalog_item_id.value);
   return entries;
 }
-
 async function renderCatalog(code) {
   const box = $('admin-catalog-list');
   if (!box.children.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
@@ -674,7 +635,6 @@ async function renderCatalog(code) {
     if (code === state.code) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
-
 $('catalog-search').oninput = showCatalog;
 $('catalog-filter').onchange = showCatalog;
 $('catalog-new').onclick = resetCatalogForm;
@@ -705,7 +665,6 @@ $('catalog-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-
 function renderAdmin() {
   const code = state.code;
   if (state.tab === 'admin_inventory') {
@@ -728,7 +687,6 @@ function renderAdmin() {
   if (state.tab === 'admin_requests') fill('admin-requests-list', () => api.getAdminRequests(code), adminRequestCard);
   if (state.tab === 'admin_log') fill('admin-log-list', () => api.getAdminLog(code), logCard);
 }
-
 $('inventory-new').onclick = resetInventoryForm;
 $('inventory-form').elements.catalog_item_id.onchange = showInventoryItem;
 $('inventory-form').addEventListener('submit', async e => {
@@ -753,11 +711,9 @@ $('inventory-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-
 // ---------- Notifications ----------
 let shownNotifications = [];
 let notificationLoad = 0;
-
 async function markRead(ids) {
   const code = state.code;
   if (!ids.length) return;
@@ -768,7 +724,6 @@ async function markRead(ids) {
     if (code === state.code) $('status').textContent = err.message;
   }
 }
-
 function notificationItem(n) {
   const item = el('button', undefined, n.is_read ? 'notification' : 'notification unread');
   item.type = 'button';
@@ -788,7 +743,6 @@ function notificationItem(n) {
   };
   return item;
 }
-
 async function loadNotifications() {
   const code = state.code;
   const id = ++notificationLoad;
@@ -807,7 +761,6 @@ async function loadNotifications() {
     }
   }
 }
-
 $('bell').onclick = () => {
   const open = $('notification-panel').hidden;
   closeMenus();
@@ -824,7 +777,6 @@ $('notification-read').onclick = async () => {
   $('notification-read').disabled = false;
   if (!$('notification-panel').hidden) loadNotifications();
 };
-
 function closeMenus() {
   $('notification-panel').hidden = true;
   $('bell').setAttribute('aria-expanded', 'false');
@@ -833,7 +785,6 @@ function closeMenus() {
   $('nav').classList.remove('open');
   $('menu-toggle').setAttribute('aria-expanded', 'false');
 }
-
 // Loads the item or service list that matches the type selector.
 async function loadCatalog() {
   const form = $('post-form');
@@ -856,7 +807,6 @@ async function loadCatalog() {
     $('status').textContent = err.message;
   }
 }
-
 // ---------- Home page ----------
 const orgLink = (url, text, className) => {
   if (!/^https:\/\/\S+$/i.test(url || '')) return null;
@@ -867,14 +817,12 @@ const orgLink = (url, text, className) => {
   return a;
 };
 const amount = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 });
-
 function timeLeft(value) {
   const hours = (new Date(value) - Date.now()) / 3600000;
   if (hours < 1) return 'less than 1 hour';
   if (hours < 48) return Math.floor(hours) + (hours < 2 ? ' hour' : ' hours');
   return Math.floor(hours / 24) + ' days';
 }
-
 function markButtons(m) {
   const bar = el('div', undefined, 'toolbar marks');
   const make = (key, on, off) => {
@@ -898,7 +846,6 @@ function markButtons(m) {
     make('favorite', '★ Favorite', '☆ Add to favorites'));
   return bar;
 }
-
 function missionCard(m, forMember) {
   const note = {
     running: 'Ends in ' + timeLeft(m.ends_at) + ' · ' + dateText(m.ends_at),
@@ -934,7 +881,6 @@ function missionCard(m, forMember) {
   if (m.in_progress) node.classList.add('tracked');
   return node;
 }
-
 let missionFilter = 'all';
 function renderMissions() {
   const code = state.code;
@@ -947,7 +893,6 @@ function renderMissions() {
 document.querySelectorAll('#mission-filter button').forEach(button => {
   button.onclick = () => { missionFilter = button.dataset.filter; render(); };
 });
-
 function statCard(label, value, detail, tab, highlight) {
   const node = el('button', undefined, 'stat' + (highlight ? ' highlight' : ''));
   node.dataset.view = 'shop';
@@ -955,7 +900,6 @@ function statCard(label, value, detail, tab, highlight) {
   node.append(el('span', label, 'muted'), el('strong', value), el('span', detail, 'muted'));
   return node;
 }
-
 function buyingPanel(items) {
   if (!items.length) return card(el('p', 'The Org is not buying anything right now.', 'muted'));
   const list = el('ul', undefined, 'buy-list');
@@ -973,7 +917,6 @@ function buyingPanel(items) {
   const more = items.length > 10 ? el('p', `+ ${items.length - 10} more in Sell to Org`, 'muted') : null;
   return card(...[list, more].filter(Boolean));
 }
-
 // Compact version of a sale, for the home page.
 function pendingSaleCard(sale) {
   const node = card(el('h3', sale.total === null ? 'Without price' : formatNumber(sale.total) + ' AKP',
@@ -1027,7 +970,6 @@ function renderHome() {
   $('home-member').hidden = !isMember;
   $('home-summary').hidden = !isMember;
   $('home-listings-box').hidden = true;
-
   // Each block loads on its own, so one failure does not empty the page.
   const block = async (boxId, load, show) => {
     $(boxId).replaceChildren(el('p', 'Loading…', 'muted'));
@@ -1076,7 +1018,6 @@ function renderHome() {
     ].filter(Boolean));
   });
 }
-
 // ---------- Events and missions (admins) ----------
 const pad = n => String(n).padStart(2, '0');
 // The date fields work in the time zone of this device; the server stores the exact moment.
@@ -1086,10 +1027,8 @@ const toInput = value => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const fromInput = value => (value ? new Date(value).toISOString() : '');
-
 let editingEvent = null;
 let editingMission = null;
-
 let eventImages = [];
 function fillEventImages(selected) {
   const select = $('event-form').elements.image_url;
@@ -1118,14 +1057,12 @@ async function loadEventImages(code) {
   }
 }
 $('event-form').elements.image_url.onchange = showEventPreview;
-
 function resetEventForm() {
   editingEvent = null;
   $('event-form').reset();
   fillEventImages('');
   $('event-form-title').textContent = 'Add event';
 }
-
 function editEventEntry(x) {
   editingEvent = { id: x.id, version: x.version };
   const f = $('event-form').elements;
@@ -1137,7 +1074,6 @@ function editEventEntry(x) {
   $('event-form').scrollIntoView({ block: 'start' });
   f.title.focus();
 }
-
 function adminEventCard(x) {
   const edit = el('button', 'Edit');
   edit.onclick = () => editEventEntry(x);
@@ -1149,7 +1085,6 @@ function adminEventCard(x) {
   node.classList.add('event');
   return node;
 }
-
 // Shared by both forms: one save at a time, and a retry reuses the same new id.
 async function saveEntry(button, target, send, done, message) {
   button.disabled = true;
@@ -1167,7 +1102,6 @@ async function saveEntry(button, target, send, done, message) {
     button.disabled = false;
   }
 }
-
 $('event-new').onclick = resetEventForm;
 $('event-form').addEventListener('submit', e => {
   e.preventDefault();
@@ -1182,9 +1116,7 @@ $('event-form').addEventListener('submit', e => {
   saveEntry(e.target.querySelector('[type=submit]'), target, d => api.saveEvent({ ...d, item }),
     () => { if (editingEvent === target) resetEventForm(); }, 'Event saved.');
 });
-
 let missionOptions = []; // the item list, for the mission selectors
-
 function missionItemOptions(select, selected) {
   // Disabled items stay available only in rows that already use them.
   const entries = missionOptions.filter(c => c.active || c.id === selected)
@@ -1195,7 +1127,6 @@ function missionItemOptions(select, selected) {
   if (selected && !entries.some(c => c.id === selected)) select.append(new Option('Loading item…', selected));
   select.value = selected || '';
 }
-
 function addMissionLine(line) {
   if ($('mission-lines').children.length >= 20) return;
   const row = el('div', undefined, 'sale-line');
@@ -1216,7 +1147,6 @@ function addMissionLine(line) {
   row.append(select, target, remove);
   $('mission-lines').append(row);
 }
-
 async function loadMissionItems(code) {
   try {
     const entries = await api.getAdminCatalog(code);
@@ -1227,7 +1157,6 @@ async function loadMissionItems(code) {
     if (code === state.code) $('status').textContent = err.message;
   }
 }
-
 function resetMissionForm() {
   editingMission = null;
   $('mission-form').reset();
@@ -1235,7 +1164,6 @@ function resetMissionForm() {
   $('mission-lines').replaceChildren();
   addMissionLine();
 }
-
 function editMissionEntry(m) {
   editingMission = { id: m.id, version: m.version };
   const f = $('mission-form').elements;
@@ -1248,7 +1176,6 @@ function editMissionEntry(m) {
   $('mission-form').scrollIntoView({ block: 'start' });
   f.title.focus();
 }
-
 function adminMissionCard(m) {
   const edit = el('button', 'Edit');
   edit.onclick = () => editMissionEntry(m);
@@ -1256,7 +1183,6 @@ function adminMissionCard(m) {
   node.append(edit);
   return node;
 }
-
 document.querySelectorAll('[data-range]').forEach(button => {
   button.onclick = () => {
     const f = $('mission-form').elements;
@@ -1290,7 +1216,6 @@ $('mission-form').addEventListener('submit', e => {
   saveEntry(e.target.querySelector('[type=submit]'), target, d => api.saveMission({ ...d, item }),
     () => { if (editingMission === target) resetMissionForm(); }, 'Mission saved.');
 });
-
 // ---------- Custom service ----------
 let customReference = null; // reused while the same text is retried, so it is not sent twice
 $('custom-form').addEventListener('submit', async e => {
@@ -1317,12 +1242,10 @@ $('custom-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-
 // ---------- AKP management (admins) ----------
 const GRANT_STORE = 'portal_grant';
 let grantMembers = [];
 const grantSelected = new Set();
-
 function showGrantSummary() {
   const value = Number($('grant-form').elements.amount.value);
   const count = grantSelected.size;
@@ -1359,7 +1282,6 @@ $('grant-all').onclick = () => {
 };
 $('grant-none').onclick = () => { grantSelected.clear(); showGrantMembers(); };
 $('grant-form').elements.amount.oninput = showGrantSummary;
-
 function resetGrantForm() {
   $('grant-form').reset();
   grantSelected.clear();
@@ -1367,7 +1289,6 @@ function resetGrantForm() {
   $('grant-members').replaceChildren();
   showGrantSummary();
 }
-
 async function renderGrant(code) {
   fill('admin-ledger-list', () => api.getAdminLedger(code), x => card(
     el('h3', x.handle + '  ' + (x.delta > 0 ? '+' : '') + formatNumber(x.delta) + ' AKP'),
@@ -1385,7 +1306,6 @@ async function renderGrant(code) {
     if (code === state.code) $('status').textContent = err.message;
   }
 }
-
 // The same reference is reused until the server confirms, even after a reload,
 // so retrying a grant can never pay twice.
 function grantReference(key) {
@@ -1397,7 +1317,6 @@ function grantReference(key) {
   try { sessionStorage.setItem(GRANT_STORE, JSON.stringify({ key, id })); } catch (e) { /* ignore */ }
   return id;
 }
-
 $('grant-form').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target.elements;
@@ -1434,10 +1353,8 @@ $('grant-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-
 // ---------- Sales to the organization ----------
 let buyList = [];
-
 function updateHeader() {
   const unread = (state.user && state.user.unread_notifications) || 0;
   $('bell').hidden = !state.user;
@@ -1465,7 +1382,6 @@ function updateHeader() {
   // Permissions may have changed after a refresh.
   if (state.view === 'shop') updateTabs();
 }
-
 // Reloads balance, permissions and the pending counter.
 async function refreshUser() {
   const code = state.code;
@@ -1478,11 +1394,9 @@ async function refreshUser() {
     if (code === state.code) $('status').textContent = err.message;
   }
 }
-
 // Same rounding as the server: each line becomes whole AKP.
 const lineValue = (quantity, unitPrice) =>
   Math.round(Math.round(Number(quantity) * 100) * Math.round(Number(unitPrice) * 100) / 10000);
-
 function saleEstimate() {
   let total = 0;
   [...$('sale-lines').children].forEach(row => {
@@ -1500,7 +1414,6 @@ function saleEstimate() {
   $('sale-total').hidden = !buyList.length;
   return total;
 }
-
 function addSaleLine() {
   if ($('sale-lines').children.length >= Math.min(30, buyList.length)) return;
   const row = el('div', undefined, 'sale-line');
@@ -1526,14 +1439,12 @@ function addSaleLine() {
   $('sale-lines').append(row);
   saleEstimate();
 }
-
 function resetSaleForm() {
   $('sale-form').reset();
   $('sale-lines').replaceChildren();
   if (buyList.length) addSaleLine();
   saleEstimate();
 }
-
 async function renderSell() {
   const code = state.code;
   refreshUser();
@@ -1552,7 +1463,6 @@ async function renderSell() {
     if (code === state.code) $('status').textContent = err.message;
   }
 }
-
 function saleSummary(sale) {
   const list = el('ul');
   list.append(...sale.lines.map(l => el('li', `${l.item_name}: ${formatNumber(l.quantity)} ${l.unit}` +
@@ -1566,7 +1476,6 @@ function saleSummary(sale) {
     sale.notes ? el('p', 'Notes: ' + sale.notes, 'description') : null,
   ];
 }
-
 function saleCard(sale) {
   const status = { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[sale.status] || sale.status;
   return card(el('h3', status, 'status-' + sale.status), ...saleSummary(sale),
@@ -1574,7 +1483,6 @@ function saleCard(sale) {
     sale.reviewer ? el('p', 'Reviewed by: ' + sale.reviewer, 'muted') : null,
     sale.review_note ? el('p', 'Reviewer note: ' + sale.review_note) : null);
 }
-
 function reviewCard(sale) {
   const note = el('input');
   note.maxLength = 500;
@@ -1585,7 +1493,6 @@ function reviewCard(sale) {
   const reject = el('button', 'Reject');
   const actions = el('div', undefined, 'toolbar');
   actions.append(approve, reject);
-
   const send = async decision => {
     if (decision === 'reject' && !note.value.trim()) {
       $('status').textContent = 'Add a note explaining the rejection.';
@@ -1611,10 +1518,8 @@ function reviewCard(sale) {
   reject.onclick = () => send('reject');
   return card(el('h3', 'Sale from ' + sale.seller), ...saleSummary(sale), noteLabel, actions);
 }
-
 const dateText = value => new Date(value).toLocaleString('en-GB',
   { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-
 async function upcomingEvents() {
   const code = state.code;
   const isMember = state.user && state.user.is_member;
@@ -1623,7 +1528,6 @@ async function upcomingEvents() {
     .filter(x => new Date(x.ends_at || x.starts_at) >= new Date())
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 }
-
 // Opens the full event in the same dialog the listings use.
 function openEvent(x) {
   const parts = [
@@ -1662,11 +1566,9 @@ function eventCard(x) {
   return node;
 }
 const eventImage = x => image(x.image_url, '', 'event-image');
-
 function renderEvents() {
   fill('events-list', upcomingEvents, eventCard);
 }
-
 function render() {
   const isMember = !!(state.user && state.user.is_member);
   // Only members use the shop, Org Trade, missions and their account.
@@ -1732,14 +1634,12 @@ function render() {
       m => card(el('h3', m.handle), el('p', [m.rank, m.division].filter(Boolean).join(' · '), 'muted'), rsiLink(m.handle)));
   }
 }
-
 function saveCode(code) {
   try {
     if (code) sessionStorage.setItem('portal_code', code);
     else sessionStorage.removeItem('portal_code');
   } catch (e) { /* no storage: the session lasts until reload */ }
 }
-
 async function login(code) {
   const button = $('login').querySelector('button');
   button.disabled = true;
@@ -1757,7 +1657,6 @@ async function login(code) {
     button.disabled = false;
   }
 }
-
 document.addEventListener('click', e => {
   const target = e.target.closest('[data-view], [data-tab]');
   if (!target) {
@@ -1899,11 +1798,9 @@ $('post-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-
 // ---------- Discord sign-in ----------
 // Must be listed in Supabase: Authentication > URL Configuration > Redirect URLs.
 const redirectUri = location.origin + location.pathname.replace(/index\.html$/, '');
-
 async function startDiscordLogin() {
   const button = $('discord-login');
   button.disabled = true;
@@ -1914,7 +1811,6 @@ async function startDiscordLogin() {
     button.disabled = false;
   }
 }
-
 // Handles the return from Discord. Returns true if this load was a return.
 async function finishDiscordLogin() {
   const params = new URLSearchParams(location.search);
@@ -1939,10 +1835,8 @@ async function finishDiscordLogin() {
   }
   return true;
 }
-
 $('discord-login').onclick = startDiscordLogin;
 $('code-toggle').onclick = () => { $('login').hidden = !$('login').hidden; };
-
 // ---------- Manual sign-in (testing) ----------
 $('manual-toggle').onclick = () => {
   $('manual-login').hidden = !$('manual-login').hidden;
@@ -1997,7 +1891,6 @@ finishDiscordLogin().then(returned => {
   try { saved = sessionStorage.getItem('portal_code'); } catch (e) { /* ignore */ }
   if (saved) login(saved);
 });
-
 // ---------- Animated background ----------
 // Optional files: media/background.webp (still image) and media/background.webm (video).
 // The still image comes from CSS; without any file only the gradient is shown.
