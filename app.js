@@ -983,7 +983,7 @@ function renderHome() {
     }
   };
   block('home-events', upcomingEvents, (box, events) => {
-    box.replaceChildren(...(events.length ? events.slice(0, 3).map(eventCard)
+    box.replaceChildren(...(events.length ? events.slice(0, 3).map(homeEventCard)
       : [el('p', 'No upcoming events yet.', 'muted')]));
   });
   if (!isMember) return;
@@ -1539,6 +1539,44 @@ function openEvent(x) {
   ];
   $('detail-body').replaceChildren(...parts.filter(Boolean));
   $('detail').showModal();
+}
+// Wide event banner for the home page: event image as background, title, date and time on the left,
+// description framed in the middle.
+function homeEventCard(x) {
+  const start = new Date(x.starts_at);
+  const node = document.createElement('article');
+  node.className = 'hev';
+  const bg = x.image_url ? image(x.image_url, '', 'hev-bg') : null;
+  if (bg) node.append(bg);
+
+  const info = el('div', undefined, 'hev-info');
+  if (start <= new Date()) info.append(el('span', 'Happening now', 'hev-live'));
+  info.append(
+    el('h3', x.title, 'hev-title'),
+    el('p', start.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+      .replace(',', '').toUpperCase(), 'hev-date'),
+    el('p', start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' | ' +
+      start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), 'hev-time'));
+  if (x.location) info.append(el('p', x.location, 'hev-where'));
+
+  const more = el('button', 'View details', 'hev-btn');
+  more.type = 'button';
+  more.onclick = () => {
+    $('detail-body').replaceChildren(...[
+      eventImage(x),
+      el('h2', x.title),
+      el('p', dateText(x.starts_at), 'akp'),
+      x.location ? el('p', x.location, 'muted') : null,
+      x.description ? el('p', x.description, 'description') : null,
+    ].filter(Boolean));
+    $('detail').showModal();
+  };
+  info.append(more);
+
+  const desc = el('div', undefined, 'hev-desc');
+  if (x.description) desc.append(el('p', x.description));
+  node.append(info, desc);
+  return node;
 }
 // Wide card, same structure as the service listings (see imageCard):
 // image behind, text on the dark left half.
