@@ -971,7 +971,15 @@ function pendingSaleCard(sale) {
     el('p', 'Pending review', 'status-pending'), ...saleSummary({ ...sale, status: '' }).filter(Boolean));
   return node;
 }
-
+// Title and description for a member's top Discord role. The texts live in org.js (ORG.roles).
+function roleInfo(rank) {
+  const name = String(rank || '').trim();
+  if (!name) return null;
+  const prefix = ORG.name.toLowerCase() + ' ';
+  const own = name.toLowerCase().startsWith(prefix) ? name.slice(prefix.length) : name;
+  const known = (ORG.roles || []).find(r => new RegExp(r.match, 'i').test(name));
+  return { title: ORG.name + ' ' + (known && known.title || own), text: known ? known.text : ORG.tagline };
+}
 function renderHome() {
   const id = renderId;
   const code = state.code;
@@ -981,8 +989,10 @@ function renderHome() {
   $('hero-greeting').textContent = !user ? ''
     : isMember ? 'Welcome back' + (user.handle ? ', ' + user.handle : '')
       : 'You are signed in, but your Discord account has no member role yet.';
-  $('hero-title').textContent = ORG.name;
-  $('hero-tagline').textContent = ORG.tagline;
+  // Members see their own rank (for example "AzKz Director") and what that role does.
+  const roleCard = isMember ? roleInfo(user.rank) : null;
+  $('hero-title').textContent = roleCard ? roleCard.title : ORG.name;
+  $('hero-tagline').textContent = roleCard ? roleCard.text : ORG.tagline;
   const signIn = el('button', 'Member sign in');
   signIn.onclick = () => startDiscordLogin();
   $('hero-actions').replaceChildren(...[
