@@ -719,7 +719,7 @@ label.check input {
 }
 .home-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.1fr);
   gap: 0 20px;
   align-items: start;
 }
