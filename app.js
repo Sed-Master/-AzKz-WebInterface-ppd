@@ -1642,6 +1642,7 @@ function render() {
   if (state.tab === 'review' && !(state.user && state.user.can_review)) state.tab = 'offers';
   document.querySelectorAll('[data-member]').forEach(n => { n.hidden = !isMember; });
   document.querySelectorAll('[data-user]').forEach(n => { n.hidden = !state.user; });
+  document.querySelectorAll('[data-visitor]').forEach(n => { n.hidden = !!state.user; });
   document.querySelectorAll('[data-admin]').forEach(n => { n.hidden = !(state.user && state.user.is_admin); });
   document.querySelectorAll('[data-page]').forEach(n => { n.hidden = n.dataset.page !== state.view; });
   document.querySelectorAll('#nav button').forEach(b => {
@@ -1683,6 +1684,8 @@ function render() {
   closeMenus();
   ++renderId;
   if (state.view === 'home') renderHome();
+  if (state.view === 'landing') renderLanding();
+  if (state.view === 'about') renderAbout();
   if (state.view === 'missions') renderMissions();
   if (state.view === 'shop') renderShop();
   if (state.view === 'events') renderEvents();
