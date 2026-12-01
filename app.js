@@ -111,42 +111,40 @@ function listingLine(content, className) {
   return line;
 }
 
-  // Request buttons shown inside a public listing: one per currency. The server repeats every check.
-  function requestButtons(x) {
-    if (!(state.user && state.user.is_member) || state.view === 'shop' && state.tab === 'admin_listings') return [];
-    if (state.user.needs_handle) return [el('p', 'Set your handle to send requests.', 'muted')];
-    // Errors are shown inside the dialog, which covers the page status line.
-    const message = el('p', '', 'muted');
-    message.setAttribute('role', 'status');
-    const bar = el('div', undefined, 'toolbar');
-    [['AKP', x.price_points], ['AUEC', x.price_auec]].filter(([, value]) => hasPrice(value))
-      .forEach(([currency, value], i) => {
-        const label = formatNumber(value) + ' ' + currencyName(currency);
-        const button = el('button', `Request for ${label}`, i === 0 ? 'primary' : undefined);
-        button.onclick = async () => {
-          const extra = currency === 'AUEC' ? ' You pay the aUEC in game on delivery. No AKP are used.' : '';
-          if (!await askConfirm(`Request "${x.title}" for ${label}?${extra}`)) return;
-          bar.querySelectorAll('button').forEach(b => { b.disabled = true; });
-          message.textContent = 'Sending…';
-          const code = state.code;
-          try {
-            await api.createRequest({ code, post_type: x.type, post_id: x.id, currency, expected_amount: value });
-            if (code !== state.code) return;
-            message.textContent = 'Request sent. Follow it in your account menu, under Requests.';
-            refreshUser();
-          } catch (err) {
-            message.textContent = err.message;
-            bar.querySelectorAll('button').forEach(b => { b.disabled = false; });
-          }
-        };
-        bar.append(button);
-      });
-    return [bar, message];
-  }
+// Request buttons shown inside a public listing: one per currency. The server repeats every check.
+function requestButtons(x) {
+  if (!(state.user && state.user.is_member) || state.view === 'shop' && state.tab === 'admin_listings') return [];
+  if (state.user.needs_handle) return [el('p', 'Set your handle to send requests.', 'muted')];
+  // Errors are shown inside the dialog, which covers the page status line.
+  const message = el('p', '', 'muted');
+  message.setAttribute('role', 'status');
   const bar = el('div', undefined, 'toolbar');
-  bar.append(button);
+  [['AKP', x.price_points], ['AUEC', x.price_auec]].filter(([, value]) => hasPrice(value))
+    .forEach(([currency, value], i) => {
+      const label = formatNumber(value) + ' ' + currencyName(currency);
+      const button = el('button', `Request for ${label}`, i === 0 ? 'primary' : undefined);
+      button.onclick = async () => {
+        const extra = currency === 'AUEC' ? ' You pay the aUEC in game on delivery. No AKP are used.' : '';
+        if (!await askConfirm(`Request "${x.title}" for ${label}?${extra}`)) return;
+        bar.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        message.textContent = 'Sending…';
+        const code = state.code;
+        try {
+          await api.createRequest({ code, post_type: x.type, post_id: x.id, currency, expected_amount: value });
+          if (code !== state.code) return;
+          message.textContent = 'Request sent. Follow it in your account menu, under Requests.';
+          refreshUser();
+        } catch (err) {
+          message.textContent = err.message;
+          bar.querySelectorAll('button').forEach(b => { b.disabled = false; });
+        }
+      };
+      bar.append(button);
+    });
   return [bar, message];
 }
+
+const STATUS_NAMES = {
 
 const STATUS_NAMES = {
   quote: 'Waiting for a price', quoted: 'Price offered', pending: 'Pending', accepted: 'Accepted',
