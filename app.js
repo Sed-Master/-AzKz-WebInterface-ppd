@@ -145,8 +145,6 @@ function requestButtons(x) {
 }
 
 const STATUS_NAMES = {
-
-const STATUS_NAMES = {
   quote: 'Waiting for a price', quoted: 'Price offered', pending: 'Pending', accepted: 'Accepted',
   completed: 'Completed', rejected: 'Rejected', cancelled: 'Cancelled',
 };
