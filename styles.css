@@ -1036,3 +1036,34 @@ footer a {
 /* aUEC prices in the AKP Shop */
 .price .auec { color: #f0b323; font-weight: 700; }
 .price .akp + .auec { margin-left: 12px; }
+/* Home: wide event banners */
+#home-events.grid { grid-template-columns: 1fr; gap: 14px; }
+.hev { position: relative; isolation: isolate; overflow: hidden; display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .45fr); align-items: center; gap: 24px;
+  min-height: 210px; padding: 24px 28px; border: 1px solid var(--line); border-radius: 20px; background: #0c1524; }
+.hev-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.hev::before { content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, rgba(8,12,20,.96) 0, rgba(8,12,20,.88) 34%, rgba(8,12,20,.35) 70%, rgba(8,12,20,.1) 100%); }
+.hev-info { display: grid; gap: 2px; align-content: center; }
+.hev-title { margin: 0 0 10px; font-size: clamp(1.2rem, 2vw, 1.6rem); font-weight: 800; line-height: 1.15;
+  text-transform: uppercase; letter-spacing: .01em; overflow-wrap: anywhere; }
+.hev-date, .hev-time { margin: 0; padding-left: 28px; color: var(--accent); font-weight: 800;
+  font-size: clamp(1.15rem, 1.8vw, 1.5rem); line-height: 1.25; }
+.hev-where { margin: 6px 0 0 28px; color: var(--muted); font-size: .9rem; }
+.hev-live { justify-self: start; margin-bottom: 8px; padding: 3px 10px; border-radius: 999px;
+  background: #e5484d; color: #fff; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.hev-btn { justify-self: start; margin-top: 16px; padding: 7px 14px; font-size: .9rem; background: rgba(17,28,46,.85); }
+.hev-desc { padding: 22px 26px; color: #fff; font-size: 1.05rem; line-height: 1.45; text-shadow: 0 1px 3px rgba(0,0,0,.85);
+  background:
+    linear-gradient(#fff, #fff) left top / 12px 2px, linear-gradient(#fff, #fff) left top / 2px 12px,
+    linear-gradient(#fff, #fff) right top / 12px 2px, linear-gradient(#fff, #fff) right top / 2px 12px,
+    linear-gradient(#fff, #fff) left bottom / 12px 2px, linear-gradient(#fff, #fff) left bottom / 2px 12px,
+    linear-gradient(#fff, #fff) right bottom / 12px 2px, linear-gradient(#fff, #fff) right bottom / 2px 12px;
+  background-repeat: no-repeat; }
+.hev-desc:empty { display: none; }
+.hev-desc p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+@media (max-width: 760px) {
+  .hev { grid-template-columns: 1fr; gap: 14px; padding: 20px; }
+  .hev::before { background: linear-gradient(180deg, rgba(8,12,20,.92), rgba(8,12,20,.72)); }
+  .hev-date, .hev-time, .hev-where { padding-left: 0; margin-left: 0; }
+}
