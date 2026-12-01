@@ -1033,3 +1033,6 @@ footer a {
   .event-wide .listing-body { max-width: 100%; }
   .card.listing.event-wide::after { background: rgba(7,12,22,.84); }
 }
+/* aUEC prices in the AKP Shop */
+.price .auec { color: #f0b323; font-weight: 700; }
+.price .akp + .auec { margin-left: 12px; }
