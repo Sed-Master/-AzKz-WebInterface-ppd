@@ -349,7 +349,9 @@
         <label><span id="catalog-label">Item name</span> <select name="catalog_id" required></select></label>
         <div id="preview" class="preview" aria-live="polite"><p class="muted">Choose an option to see its image</p></div>
         <label>Description <textarea name="description" maxlength="500" rows="3" required></textarea></label>
-        <label>Price in AKP <input name="price" type="number" min="1" step="1" required></label>
+        <label>Price in AKP <input name="price" type="number" min="1" step="1" placeholder="Optional if there is an aUEC price"></label>
+        <label>Price in aUEC <input name="price_auec" type="number" min="1" step="1" placeholder="Optional if there is an AKP price"></label>
+        <p class="muted">Fill one or both. Members choose how to pay. aUEC are paid in game: the portal only follows the request.</p>
         <button type="submit" class="primary">Publish</button>
       </form>
     </section>
