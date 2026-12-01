@@ -201,14 +201,15 @@ const api = {
   getLatestListings: marker => rpc(marker, 'latest_shop'),
   getAdminPosts: marker => rpc(marker, 'admin_posts'),
   createPost: d => rpc(d.code, 'create_post', {
-    p_type: d.type, p_catalog_id: d.catalog_id, p_description: d.description, p_price: String(d.price || ''),
+    p_type: d.type, p_catalog_id: d.catalog_id, p_description: d.description,
+    p_price: String(d.price || ''), p_price_auec: String(d.price_auec || ''),
   }),
   deactivatePost: (marker, type, id) => rpc(marker, 'deactivate_post', { p_type: type, p_post_id: id }),
 
   // Requests, custom services and quotes
   getMyRequests: marker => rpc(marker, 'my_requests'),
   createRequest: d => rpc(d.code, 'create_request', {
-    p_post_type: d.post_type, p_post_id: d.post_id, p_expected_amount: Number(d.expected_amount),
+    p_post_type: d.post_type, p_post_id: d.post_id, p_expected_amount: Number(d.expected_amount),p_currency: d.currency || 'AKP',
   }),
   createCustomRequest: d => rpc(d.code, 'create_custom_request', {
     p_client_id: d.client_id, p_title: d.title, p_details: d.details,
