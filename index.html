@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=81">
+  <link rel="stylesheet" href="styles.css?v=83">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -12,14 +12,17 @@
 </div>
 <div class="wrap">
   <header>
+    <button id="brand" class="brand" type="button" aria-label="AzKz home"><span id="brand-logo"></span><b>AzKz</b></button>
     <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">☰ Menu</button>
     <nav class="pills" id="nav">
-      <button data-view="home">Home</button>
+      <button data-view="landing" data-visitor>Landing</button>
+      <button data-view="home" data-user hidden>Home</button>
       <button data-view="shop" data-tab="offers" data-section="market" data-member hidden>AKP Shop</button>
       <button data-view="shop" data-tab="sell" data-section="org" id="org-nav" data-member hidden>Org Trade</button>
       <button data-view="missions" data-member hidden>Missions</button>
-      <button data-view="events">Events</button>
+      <button data-view="events" data-user hidden>Events</button>
       <button data-view="members" data-member hidden>Members</button>
+      <button data-view="about">About us</button>
       <button data-view="shop" data-tab="admin_akp" data-section="admin" id="admin-nav" hidden>Admin</button>
     </nav>
     <div class="account">
@@ -68,6 +71,8 @@
   </form>
 
   <main>
+    <section data-page="landing" hidden><div id="landing-root"></div></section>
+    <section data-page="about" hidden><div id="about-root"></div></section>
     <section data-page="home">
       <div class="hero">
         <img id="hero-logo" alt="" hidden>
@@ -386,9 +391,11 @@
     <button id="confirm-ok" type="button" class="primary">Confirm</button>
   </div>
 </dialog>
-<script src="config.js?v=81"></script>
-<script src="api.js?v=81"></script>
-<script src="org.js?v=81"></script>
-<script src="app.js?v=81"></script>
+<script src="config.js?v=83"></script>
+<script src="api.js?v=83"></script>
+<script src="org.js?v=83"></script>
+<script src="landing.js?v=83"></script>
+<script src="app.js?v=83"></script>
+
 </body>
 </html>
