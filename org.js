@@ -61,7 +61,25 @@ const ORG = {
   //        about-hero about-1 about-2 | where-1 where-2 where-3
   // Example:  'hero-1': { src: 'media/hero-1.webm', poster: 'img/hero-1.webp', alt: 'A mining ship at work' },
   media: { 
-    'hero-1': { src: 'img/hero-1.webp', poster: '', alt: 'A mining ship at work' },
+    'hero-1': { src: '', poster: '', alt: 'A mining ship at work' },
+    'hero-2': { src: '', poster: '', alt: 'A mining ship at work' },
+    'hero-3': { src: '', poster: '', alt: 'A mining ship at work' },
+    'hero-4': { src: '', poster: '', alt: 'A mining ship at work' },
+    'hero-5': { src: '', poster: '', alt: 'A mining ship at work' },
+    'pillar-1': { src: '', poster: '', alt: 'A mining ship at work' },
+    'pillar-2': { src: '', poster: '', alt: 'A mining ship at work' },
+    'pillar-3': { src: '', poster: '', alt: 'A mining ship at work' },
+    'gallery-1': { src: '', poster: '', alt: 'A mining ship at work' },
+    'gallery-2': { src: '', poster: '', alt: 'A mining ship at work' },
+    'gallery-3': { src: '', poster: '', alt: 'A mining ship at work' },
+    'gallery-4': { src: '', poster: '', alt: 'A mining ship at work' },
+    'gallery-5': { src: '', poster: '', alt: 'A mining ship at work' },
+    'about-hero': { src: '', poster: '', alt: 'A mining ship at work' },
+    'about-1': { src: '', poster: '', alt: 'A mining ship at work' },
+    'about-2': { src: '', poster: '', alt: 'A mining ship at work' },
+    'where-1': { src: '', poster: '', alt: 'A mining ship at work' },
+    'where-2': { src: '', poster: '', alt: 'A mining ship at work' },
+    'where-3': { src: '', poster: '', alt: 'A mining ship at work' },
   },
 
   pages: {
