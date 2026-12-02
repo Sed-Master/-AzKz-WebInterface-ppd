@@ -309,11 +309,66 @@ const SECTIONS = {
   sell: 'org', inventory: 'org', review: 'org',
   wallet: 'account', requests: 'account',
   admin_akp: 'admin', admin_listings: 'admin', admin_events: 'admin',
-  admin_missions: 'admin', admin_inventory: 'admin', admin_items: 'admin', admin_requests: 'admin', admin_log: 'admin',
+  admin_missions: 'admin', admin_inventory: 'admin', admin_items: 'admin', admin_requests: 'admin', admin_log: 'admin', admin_database: 'admin',
 };
 const TITLES = { market: 'AKP Shop', org: 'Org Trade', account: 'My account', admin: 'Admin' };
 const ADMIN_TABS = ['admin_akp', 'admin_listings', 'admin_events', 'admin_missions',
-  'admin_inventory', 'admin_items', 'admin_requests', 'admin_log'];
+  'admin_inventory', 'admin_items', 'admin_requests', 'admin_log', 'admin_database'];
+// ---------- Admin > Database (needs 17_database_maintenance.sql) ----------
+let maintenanceHealth = null;
+let maintenanceTables = [];
+let maintenanceIssue = null;
+let notificationPreview = null;
+let notificationDeleteRef = null;
+const dbPanel = el('section');
+dbPanel.id = 'admin_database-panel';
+dbPanel.hidden = true;
+const dbList = el('div'); dbList.id = 'admin-database-list'; dbPanel.append(dbList);
+const dbAnchor = $('admin-log-panel') || $('admin-inventory-panel');
+dbAnchor.parentNode.insertBefore(dbPanel, dbAnchor.nextSibling);
+const dbTab = el('button', 'Database'); dbTab.type='button'; dbTab.dataset.tab='admin_database'; dbTab.dataset.group='admin'; $('tabs').append(dbTab);
+(() => { const css=el('style'); css.textContent=
+  '.db-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.db-head h3{margin:0 auto 0 0}' +
+  '.db-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}' +
+  '.db-metric{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px;display:grid;gap:3px;text-align:left}' +
+  'button.db-metric{cursor:pointer;color:var(--text)}button.db-metric:hover{border-color:var(--accent)}' +
+  '.db-metric strong{font-size:1.25rem}.db-ok strong{color:#4cd78a}.db-warn strong{color:#f0b323}.db-bad strong{color:#ff5573}' +
+  '.db-box{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px;margin-bottom:12px;overflow:auto}' +
+  '.db-box h4{margin:0 0 8px}.db-table{width:100%;border-collapse:collapse;font-size:.86rem}.db-table th,.db-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}.db-table th{color:var(--muted)}' +
+  '.db-clean{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.db-clean label{margin:0}.db-clean input{width:100%}' +
+  '@media(max-width:640px){.db-clean{grid-template-columns:1fr}.db-table{min-width:620px}}'; document.head.append(css); })();
+const bytes = n => { n=Number(n||0); const u=['B','KB','MB','GB']; let i=0; while(n>=1024&&i<u.length-1){n/=1024;i++;} return n.toLocaleString('en-US',{maximumFractionDigits:i?1:0})+' '+u[i]; };
+const issueDefs = [
+  ['negative_akp','Negative AKP','negative_akp'],['wallet_mismatches','Wallet mismatches','wallet_mismatches'],
+  ['vault_attention','Vault to check','vault_attention'],['disabled_with_stock','Disabled with stock','disabled_with_stock'],
+  ['items_without_price','Items without price','items_without_price'],['old_party_loot','Party loot > 7 days','old_party_loot'],
+  ['pending_cleanups','Pending cleanups','pending_cleanups']];
+function dbMetric(label,value,detail,level,key){ const n=el(key?'button':'div',undefined,'db-metric db-'+level); if(key)n.type='button'; n.append(el('span',label,'muted'),el('strong',String(value)),el('span',detail||'', 'muted')); if(key)n.onclick=()=>loadMaintenanceIssue(key,label); return n; }
+function issueText(x){ return Object.entries(x).filter(([,v])=>v!==null&&v!==undefined).map(([k,v])=>`${k.replaceAll('_',' ')}: ${Array.isArray(v)?v.join(', '):v}`).join(' · '); }
+function drawMaintenance(){
+  if(!maintenanceHealth){ dbList.replaceChildren(el('p','Loading…','muted')); return; }
+  const h=maintenanceHealth, head=el('div',undefined,'db-head'), title=el('h3','Database health'), run=el('button','Run all checks','primary'); run.type='button'; run.onclick=runMaintenance; const stamp=el('span','Checked '+new Date(h.checked_at).toLocaleString('en-GB'),'muted'); head.append(title,stamp,run);
+  const grid=el('div',undefined,'db-grid');
+  const dbLevel=h.database_bytes>=425*1024*1024?'bad':h.database_bytes>=300*1024*1024?'warn':'ok';
+  grid.append(dbMetric('Database size',bytes(h.database_bytes),`Largest: ${h.largest_table} (${bytes(h.largest_table_bytes)})`,dbLevel),
+    dbMetric('Dead rows',Number(h.max_dead_percent).toFixed(1)+'%',h.max_dead_table,Number(h.max_dead_percent)>=30?'bad':Number(h.max_dead_percent)>=10?'warn':'ok'));
+  issueDefs.forEach(([field,label,key])=>{const v=Number(h[field]||0);grid.append(dbMetric(label,formatNumber(v),v?'Open details':'OK',v?'warn':'ok',key));});
+  grid.append(dbMetric('Vault rows',formatNumber(h.vault_rows),'active rows','ok'),dbMetric('Archived rows',formatNumber(h.archived_vault_rows),'recoverable','ok'),dbMetric('AKP ledger',formatNumber(h.ledger_entries),'entries','ok'),dbMetric('Notifications',formatNumber(h.notifications),`${formatNumber(h.old_read_notifications)} read > 1 year`,h.old_read_notifications?'warn':'ok'));
+  const tables=el('div',undefined,'db-box'); tables.append(el('h4','Table sizes'));
+  const tb=el('table',undefined,'db-table'), hr=el('tr'); ['Table','Total','Data','Indexes','Live rows','Dead','Dead %'].forEach(x=>hr.append(el('th',x))); const thead=el('thead');thead.append(hr);const body=el('tbody');
+  maintenanceTables.slice(0,25).forEach(x=>{const r=el('tr');[x.table_name,bytes(x.total_bytes),bytes(x.data_bytes),bytes(x.index_bytes),formatNumber(x.live_rows),formatNumber(x.dead_rows),Number(x.dead_percent).toFixed(1)+'%'].forEach(v=>r.append(el('td',v)));body.append(r)});tb.append(thead,body);tables.append(tb);
+  const vacuum=el('div',undefined,'db-box'); vacuum.append(el('h4','VACUUM ANALYZE'),el('p','PostgreSQL does not allow VACUUM to run inside an RPC function. Run this one command in Supabase SQL Editor when the dead-row check says it is needed:','muted'),el('code','vacuum (analyze);'));
+  const clean=el('div',undefined,'db-box'); clean.append(el('h4','Old read notifications'));
+  const p=notificationPreview||{count:h.old_read_notifications}; const reason=el('input'); reason.maxLength=300; reason.placeholder='Reason, for example: annual cleanup'; const label=el('label',`Preview: ${formatNumber(p.count||0)} read notifications older than one year`);label.append(reason);const del=el('button',`Delete ${formatNumber(p.count||0)}`,'danger');del.type='button';del.disabled=!(p.count>0);del.onclick=()=>deleteOldNotifications(p,reason.value,del);const refresh=el('button','Refresh preview');refresh.type='button';refresh.onclick=previewOldNotifications;const row=el('div',undefined,'db-clean');row.append(label,del);clean.append(row,refresh);
+  const detail=el('div',undefined,'db-box'); detail.hidden=!maintenanceIssue; if(maintenanceIssue){detail.append(el('h4',maintenanceIssue.title)); const ul=el('ul'); maintenanceIssue.rows.forEach(x=>ul.append(el('li',issueText(x)))); detail.append(ul);}
+  dbList.replaceChildren(head,grid,detail,tables,clean,vacuum);
+}
+async function runMaintenance(){ const code=state.code; dbList.replaceChildren(el('p','Running checks…','muted')); try{ const [h,t,p]=await Promise.all([rpc(code,'admin_database_health'),rpc(code,'admin_database_tables'),rpc(code,'admin_old_notifications_preview')]); if(code!==state.code)return; maintenanceHealth=h;maintenanceTables=Array.isArray(t)?t:[];notificationPreview=p;maintenanceIssue=null;drawMaintenance(); }catch(err){ if(code===state.code)dbList.replaceChildren(el('p',/could not find the function|not found/i.test(err.message)?'Run 17_database_maintenance.sql in Supabase first.':'Could not load: '+err.message)); } }
+async function loadMaintenanceIssue(key,title){ const code=state.code; try{const rows=await rpc(code,'admin_maintenance_issues',{p_check:key});if(code!==state.code)return;maintenanceIssue={title,rows:Array.isArray(rows)?rows:[]};drawMaintenance();document.querySelector('#admin-database-list .db-box:not([hidden])')?.scrollIntoView({block:'nearest'});}catch(err){$('status').textContent=err.message;} }
+async function previewOldNotifications(){ const code=state.code; try{notificationPreview=await rpc(code,'admin_old_notifications_preview');if(code===state.code)drawMaintenance();}catch(err){$('status').textContent=err.message;} }
+async function deleteOldNotifications(preview,reason,button){ reason=reason.trim(); if(reason.length<3){$('status').textContent='Write a reason before deleting notifications.';return;} if(!await askConfirm(`Delete ${formatNumber(preview.count)} read notifications older than one year? This cannot be undone.`))return; button.disabled=true; const code=state.code; const ref=notificationDeleteRef||crypto.randomUUID(); notificationDeleteRef=ref; try{const r=await rpc(code,'admin_delete_old_notifications',{p_client_id:ref,p_expected:preview.count,p_reason:reason});if(code!==state.code)return;notificationDeleteRef=null;$('status').textContent=`Cleanup done: ${formatNumber(r.deleted)} old notifications deleted.`;await runMaintenance();}catch(err){if(code===state.code)$('status').textContent='Not deleted: '+err.message;}finally{button.disabled=false;} }
+function renderDatabase(){ if(!maintenanceHealth)runMaintenance();else drawMaintenance(); }
+
 function updateTabs() {
   const section = SECTIONS[state.tab];
   const isMember = !!(state.user && state.user.is_member);
@@ -1118,7 +1173,7 @@ const LOG_NAMES = {
   inventory_holder: 'Vault item moved to another holder', inventory_merge: 'Vault rows merged',
   inventory_delete: 'Vault row deleted', inventory_cleanup: 'Vault cleanup done',
   inventory_cleanup_request: 'Vault cleanup requested', inventory_cleanup_reject: 'Vault cleanup rejected',
-  inventory_cleanup_cancel: 'Vault cleanup cancelled',
+  inventory_cleanup_cancel: 'Vault cleanup cancelled', maintenance_notifications: 'Old notifications cleaned',
   catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
   event_add: 'Event added', event_edit: 'Event edited',
@@ -1449,6 +1504,7 @@ function renderAdmin() {
   }
   if (state.tab === 'admin_requests') fill('admin-requests-list', () => api.getAdminRequests(code), adminRequestCard);
   if (state.tab === 'admin_log') renderLog(code);
+  if (state.tab === 'admin_database') renderDatabase();
 }
 $('inventory-new').onclick = resetInventoryForm;
 $('inventory-form').elements.catalog_item_id.onchange = showInventoryItem;
@@ -2422,7 +2478,7 @@ function render() {
   $('received-list').replaceChildren();
   $('sent-list').replaceChildren();
   ['admin-inventory-list', 'admin-catalog-list', 'admin-requests-list', 'admin-log-list',
-    'admin-events-list', 'admin-missions-list', 'home-missions', 'home-buying', 'home-events',
+    'admin-events-list', 'admin-missions-list', 'admin-database-list', 'home-missions', 'home-buying', 'home-events',
     'home-listings', 'home-summary', 'missions-list', 'admin-listings-list', 'home-sales',
     'grant-members', 'admin-ledger-list'].forEach(id => $(id).replaceChildren());
   if (!state.user) {
@@ -2521,6 +2577,8 @@ $('logout').onclick = () => {
   cleanupBox.open = false;
   cleanupActionStock.checked = true;
   cleanupOnlyVault.checked = true;
+  maintenanceHealth = null; maintenanceTables = []; maintenanceIssue = null;
+  notificationPreview = null; notificationDeleteRef = null;
   resetInventoryForm();
   resetCatalogForm();
   $('catalog-search').value = '';
