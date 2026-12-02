@@ -343,6 +343,9 @@ function renderShop() {
   $('review-list').hidden = !reviewing;
   $('wallet-panel').hidden = !wallet;
   ['shop-list', 'layout', 'search'].forEach(id => { $(id).hidden = special; });
+  // The vault is always a list (no cards view).
+  $('shop-list').classList.toggle('vault-list', state.tab === 'inventory');
+  if (state.tab === 'inventory') $('layout').hidden = true;
   if (custom) { ++renderId; return; }
   if (selling) { renderSell(); return; }
   if (wallet) { renderWallet(); return; }
@@ -353,7 +356,7 @@ function renderShop() {
   const tabs = {
     offers: [() => api.getOffers(state.code), postCard],
     services: [() => api.getServices(state.code), postCard],
-    inventory: [() => api.getInventory(state.code), vaultCard],
+    inventory: [() => api.getInventory(state.code), memberVaultGroup],
   };
   fill('shop-list', ...tabs[state.tab]);
 }
@@ -430,37 +433,6 @@ const locationText = value => {
   if (place === 'Sell to Org') return 'Location not set (received through Sell to Org)';
   return place;
 };
-// Members: the full detail of an item, in the same dialog the listings use.
-function openVaultDetail(x) {
-  const holders = Array.isArray(x.holders) ? x.holders : [];
-  const list = el('div', undefined, 'grid list');
-  list.append(...holders.map(h => card(
-    el('h3', h.holder || 'Unassigned'),
-    el('p', locationText(h.location), 'muted'),
-    el('p', amount(h.stock) + ' ' + x.unit, 'akp'),
-    h.holder ? rsiLink(h.holder) : null)));
-  $('detail-body').replaceChildren(
-    el('h2', x.item_name), el('p', x.category, 'muted'),
-    el('p', 'Total in the Org vault: ' + amount(x.stock) + ' ' + x.unit, 'price'),
-    holders.length ? el('h3', 'Who has it') : null,
-    holders.length ? list : el('p', 'No detail available.', 'muted'));
-  $('detail').showModal();
-}
-function vaultCard(x) {
-  const holders = Array.isArray(x.holders) ? x.holders : [];
-  const people = new Set(holders.map(h => h.holder || '')).size;
-  const places = new Set(holders.map(h => locationText(h.location))).size;
-  const open = el('button', 'Who has it');
-  open.onclick = () => openVaultDetail(x);
-  const node = card(
-    el('h3', x.item_name), el('p', x.category, 'muted'),
-    el('p', 'Total: ' + amount(x.stock) + ' ' + x.unit, 'akp'),
-    holders.length ? el('p', `${people} ${people === 1 ? 'holder' : 'holders'} · ${places} ${places === 1 ? 'location' : 'locations'}`, 'muted') : null,
-    open);
-  node.classList.add('clickable');
-  node.addEventListener('click', e => { if (!e.target.closest('a, button')) openVaultDetail(x); });
-  return node;
-}
 // Admins: "Held by" selector of the vault form (added here, so index.html does not change).
 let holderOptions = []; // { id, handle, is_me }: active admins who can hold org stock
 let keptHolder = null; // holder of the row being edited, when that person is no longer an admin
@@ -494,11 +466,6 @@ async function loadHolderOptions(code) {
   }
 }
 fillHolderSelect('');
-function holderLine(item) {
-  if (!item.holder_id) return el('p', 'Nobody holds it yet. Edit it to choose who has it.', 'status-pending');
-  if (!item.holder_ok) return el('p', `Held by ${item.holder}, who is no longer an admin. Move it to someone else.`, 'status-pending');
-  return el('p', 'Held by: ' + item.holder, 'akp');
-}
 // Disabled items are offered only when the row being edited already uses them.
 function fillInventorySelect(selected) {
   const select = $('inventory-form').elements.catalog_item_id;
@@ -521,6 +488,7 @@ function showInventoryItem() {
 function resetInventoryForm() {
   editing = null;
   keptHolder = null;
+  document.querySelectorAll('#admin-inventory-list .vrow.editing').forEach(n => n.classList.remove('editing'));
   $('inventory-form').reset();
   $('inventory-title').textContent = 'Add item';
   fillInventorySelect('');
@@ -539,18 +507,237 @@ function editItem(item) {
   form.scrollIntoView({ block: 'start' });
   form.elements.catalog_item_id.focus();
 }
-function inventoryCard(item) {
-  const button = el('button', 'Edit');
-  button.onclick = () => editItem(item);
-  return card(...[
-    el('h3', item.item_name), el('p', item.category, 'muted'), el('p', stockText(item)),
-    item.catalog_item_id ? null : el('p', 'Not linked to the item list. Edit it to link it.', 'status-pending'),
-    holderLine(item),
-    el('p', 'Location: ' + locationText(item.location)),
-    item.unit_cost_points !== '' ? el('p', 'Unit cost: ' + formatNumber(item.unit_cost_points) + ' AKP', 'akp') : null,
-    item.notes ? el('p', item.notes, 'description') : null,
-    button,
-  ].filter(Boolean));
+// ---------- Vault lists: grouped by item, one row per holder and location ----------
+let vaultRows = []; // admin vault rows joined with their holder, as last loaded
+const vaultOpen = new Set(); // items opened by hand while no filter is active
+const vaultClosed = new Set(); // items closed by hand while a filter is active
+const vaultNeedsCheck = r => !r.holder_id || !r.holder_ok ||
+  !String(r.location || '').trim() || String(r.location).trim() === 'Sell to Org';
+const vaultHolderText = r => !r.holder_id ? 'Unassigned'
+  : (r.holder || 'Unknown') + (!r.holder_ok ? ' (not admin)' : r.holder_id === (holderOptions.find(o => o.is_me) || {}).id ? ' (you)' : '');
+const vaultPlace = r => {
+  const place = String(r.location || '').trim();
+  if (!place) return 'Not set';
+  return place === 'Sell to Org' ? 'Not set (Sell to Org)' : place;
+};
+// Styles of the vault lists (kept here so styles.css does not change).
+(() => {
+  const css = document.createElement('style');
+  css.textContent = '#admin-inventory-list{display:block}#shop-list.vault-list{display:block}' +
+    '.vault-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 10px}' +
+    '.vault-tools input[type=search]{flex:1 1 220px;min-width:0}.vault-tools select{flex:0 1 170px;min-width:0}' +
+    '.vault-tools .check{display:inline-flex;gap:6px;align-items:center;margin:0}' +
+    '.vault-sum{margin:0;color:var(--muted);font-size:.9rem}' +
+    '.vgrp{border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:8px;overflow:hidden}' +
+    '.vgrp-head{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;border:0;border-radius:0;background:transparent;padding:12px 14px;color:var(--text)}' +
+    '.vgrp-head:hover{background:rgba(255,255,255,.04)}' +
+    '.vgrp-chev{color:var(--muted);transition:transform .15s}.vgrp.open .vgrp-chev{transform:rotate(90deg)}' +
+    '.vgrp-name{font-weight:700}.vgrp-sub{font-size:.82rem;color:var(--muted)}.vgrp-total{text-align:right;white-space:nowrap}' +
+    '.vbadge{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid #f0b323;color:#f0b323}' +
+    '.vrows{border-top:1px solid var(--line)}' +
+    '.vrow-head,.vrow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.7fr) minmax(0,1.3fr) 5.5rem;gap:12px;align-items:center;padding:0 14px}' +
+    '.vrow-head{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding-top:8px;padding-bottom:6px;background:rgba(0,0,0,.18)}' +
+    '.vrow{min-height:54px;padding-top:8px;padding-bottom:8px;border-top:1px solid var(--line);font-size:.92rem}' +
+    '.vrows.member .vrow-head,.vrows.member .vrow{grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,.8fr) auto}' +
+    '.vrow.editing{background:rgba(77,227,240,.1)}' +
+    '.vcell{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vnum{text-align:right;font-variant-numeric:tabular-nums}' +
+    '.vwarn{color:#f0b323}.vlab{display:none}.vrow>button{justify-self:end}' +
+    '@media (max-width:640px){.vrow-head{display:none}.vrow,.vrows.member .vrow{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}' +
+    '.vrow .vcell{grid-column:1;white-space:normal}.vnum{text-align:left}.vlab{display:inline;color:var(--muted)}' +
+    '.vrow>button,.vrow>a{grid-column:2;grid-row:1/span 5}}';
+  document.head.append(css);
+})();
+// Toolbar above the admin list (added here, so index.html does not change).
+const vaultSearch = el('input');
+Object.assign(vaultSearch, { type: 'search', placeholder: 'Search item, holder, location or notes' });
+vaultSearch.setAttribute('aria-label', 'Search the vault');
+const vaultHolderFilter = el('select');
+vaultHolderFilter.setAttribute('aria-label', 'Filter by holder');
+const vaultPlaceFilter = el('select');
+vaultPlaceFilter.setAttribute('aria-label', 'Filter by location');
+const vaultAttention = el('input');
+vaultAttention.type = 'checkbox';
+const vaultExpand = el('button', 'Expand all');
+vaultExpand.type = 'button';
+const vaultSummary = el('p', '', 'vault-sum');
+(() => {
+  const check = el('label', undefined, 'check');
+  check.append(vaultAttention, el('span', 'Needs attention'));
+  const bar = el('div', undefined, 'vault-tools');
+  bar.append(vaultSearch, vaultHolderFilter, vaultPlaceFilter, check, vaultExpand);
+  $('admin-inventory-list').before(vaultSummary, bar);
+})();
+const vaultFiltering = () => !!(vaultSearch.value.trim() || vaultHolderFilter.value || vaultPlaceFilter.value || vaultAttention.checked);
+function fillVaultFilters() {
+  const keepHolder = vaultHolderFilter.value;
+  const keepPlace = vaultPlaceFilter.value;
+  const holders = new Map();
+  vaultRows.forEach(r => holders.set(r.holder_id || '__none', r.holder_id ? (r.holder || 'Unknown') : 'Unassigned'));
+  vaultHolderFilter.replaceChildren(new Option('All holders', ''),
+    ...[...holders].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
+  const places = [...new Set(vaultRows.map(vaultPlace))].sort((a, b) => a.localeCompare(b));
+  vaultPlaceFilter.replaceChildren(new Option('All locations', ''), ...places.map(p => new Option(p, p)));
+  vaultHolderFilter.value = [...vaultHolderFilter.options].some(o => o.value === keepHolder) ? keepHolder : '';
+  vaultPlaceFilter.value = places.includes(keepPlace) ? keepPlace : '';
+}
+function vaultRowNode(r) {
+  const row = el('div', undefined, 'vrow' + (editing && editing.id === r.id ? ' editing' : ''));
+  const holder = el('div', undefined, 'vcell');
+  holder.append(el('span', vaultHolderText(r), !r.holder_id || !r.holder_ok ? 'vwarn' : 'akp'));
+  const placeText = vaultPlace(r);
+  const place = el('div', undefined, 'vcell' + (placeText.startsWith('Not set') ? ' vwarn' : ''));
+  place.append(el('span', 'Location: ', 'vlab'), document.createTextNode(placeText));
+  const stock = el('div', undefined, 'vcell vnum');
+  stock.append(el('span', 'Stock: ', 'vlab'), document.createTextNode(amount(r.stock) + (r.unit ? ' ' + r.unit : '')));
+  const cost = el('div', undefined, 'vcell vnum muted');
+  cost.append(el('span', 'Cost: ', 'vlab'), document.createTextNode(
+    r.unit_cost_points === '' || r.unit_cost_points === null || r.unit_cost_points === undefined
+      ? '—' : formatNumber(r.unit_cost_points) + ' AKP'));
+  const notes = el('div', r.notes || '—', 'vcell muted');
+  notes.title = r.notes || '';
+  const edit = el('button', 'Edit');
+  edit.type = 'button';
+  edit.setAttribute('aria-label', `Edit ${r.item_name}, ${vaultHolderText(r)}, ${placeText}`);
+  edit.onclick = () => { editItem(r); showVault(); };
+  row.append(holder, place, stock, cost, notes, edit);
+  return row;
+}
+// One collapsible group: the header shows the total; open, it lists the rows.
+function vaultGroup(key, name, sub, totalText, extra, badge, isOpen, onToggle, rowsNode) {
+  const group = el('section', undefined, 'vgrp' + (isOpen ? ' open' : ''));
+  const head = el('button', undefined, 'vgrp-head');
+  head.type = 'button';
+  head.setAttribute('aria-expanded', String(isOpen));
+  const chev = el('span', '›', 'vgrp-chev');
+  chev.setAttribute('aria-hidden', 'true');
+  const title = el('span', name, 'vgrp-name');
+  if (badge) title.append(el('span', badge, 'vbadge'));
+  const mid = el('div');
+  mid.append(title, el('div', sub, 'vgrp-sub'));
+  const sum = el('div', undefined, 'vgrp-total');
+  sum.append(el('div', totalText, 'akp'));
+  if (extra) sum.append(el('div', extra, 'vgrp-sub'));
+  head.append(chev, mid, sum);
+  head.onclick = onToggle;
+  group.append(head);
+  rowsNode.hidden = !isOpen;
+  group.append(rowsNode);
+  return group;
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function showVault() {
+  const box = $('admin-inventory-list');
+  const term = vaultSearch.value.trim().toLowerCase();
+  const byHolder = vaultHolderFilter.value;
+  const byPlace = vaultPlaceFilter.value;
+  const attention = vaultAttention.checked;
+  const filtering = vaultFiltering();
+  const match = r => (!byHolder || (byHolder === '__none' ? !r.holder_id : r.holder_id === byHolder)) &&
+    (!byPlace || vaultPlace(r) === byPlace) && (!attention || vaultNeedsCheck(r)) &&
+    (!term || [r.item_name, r.category, r.holder_id ? r.holder : 'unassigned', vaultPlace(r), r.notes]
+      .join(' ').toLowerCase().includes(term));
+  const items = new Map();
+  vaultRows.forEach(r => {
+    const key = String(r.catalog_item_id || r.item_name);
+    if (!items.has(key)) items.set(key, []);
+    items.get(key).push(r);
+  });
+  const groups = [];
+  let shown = 0;
+  [...items].sort((a, b) => String(a[1][0].item_name).localeCompare(String(b[1][0].item_name))).forEach(([key, all]) => {
+    const rows = all.filter(match);
+    if (!rows.length) return;
+    shown += rows.length;
+    const first = all[0];
+    const total = all.reduce((sum, r) => sum + Number(r.stock || 0), 0);
+    const warn = all.filter(vaultNeedsCheck).length;
+    const isOpen = filtering ? !vaultClosed.has(key) : vaultOpen.has(key);
+    const list = el('div', undefined, 'vrows');
+    const header = el('div', undefined, 'vrow-head');
+    ['Held by', 'Location', 'Stock', 'Unit cost', 'Notes', ''].forEach((t, i) =>
+      header.append(el('span', t, i === 2 || i === 3 ? 'vnum' : undefined)));
+    list.append(header, ...rows.slice().sort((a, b) => Number(b.stock) - Number(a.stock)).map(vaultRowNode));
+    groups.push(vaultGroup(key, first.item_name,
+      `${first.category || ''} · ${plural(new Set(all.map(r => r.holder_id || '')).size, 'holder', 'holders')} · ` +
+      plural(new Set(all.map(vaultPlace)).size, 'location', 'locations'),
+      amount(total) + (first.unit ? ' ' + first.unit : ''),
+      filtering && rows.length !== all.length ? `${rows.length} of ${all.length} rows` : '',
+      warn ? warn + ' to check' : '', isOpen, () => {
+        const set = vaultFiltering() ? vaultClosed : vaultOpen;
+        if (set.has(key)) set.delete(key); else set.add(key);
+        showVault();
+      }, list));
+  });
+  box.replaceChildren(...(groups.length ? groups
+    : [el('p', vaultRows.length ? 'No rows match the search or filters.' : 'Nothing here yet', 'muted')]));
+  const holderCount = new Set(vaultRows.map(r => r.holder_id || '')).size;
+  vaultSummary.textContent = filtering
+    ? `Showing ${shown} of ${vaultRows.length} rows in ${groups.length} of ${items.size} items`
+    : `${items.size} items · ${vaultRows.length} rows · ${plural(holderCount, 'holder', 'holders')}`;
+  const allOpen = filtering ? vaultClosed.size === 0 : [...items.keys()].every(k => vaultOpen.has(k));
+  vaultExpand.textContent = allOpen && items.size ? 'Collapse all' : 'Expand all';
+}
+async function renderVaultAdmin(code) {
+  const id = ++renderId;
+  const box = $('admin-inventory-list');
+  if (!vaultRows.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
+    const [rows, holders] = await Promise.all([api.getAdminInventory(code), rpc(code, 'inventory_holders')]);
+    if (id !== renderId || code !== state.code) return;
+    const byRow = new Map(holders.map(h => [String(h.row_id), h]));
+    vaultRows = rows.map(r => ({ ...r, ...(byRow.get(String(r.id)) || {}) }));
+    fillVaultFilters();
+    showVault();
+  } catch (err) {
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+  }
+}
+[vaultSearch, vaultHolderFilter, vaultPlaceFilter, vaultAttention].forEach(input => {
+  input.addEventListener('input', () => { vaultClosed.clear(); showVault(); });
+  input.addEventListener('change', () => { vaultClosed.clear(); showVault(); });
+});
+vaultExpand.onclick = () => {
+  const keys = [...new Set(vaultRows.map(r => String(r.catalog_item_id || r.item_name)))];
+  if (vaultFiltering()) {
+    if (vaultClosed.size === 0) keys.forEach(k => vaultClosed.add(k)); else vaultClosed.clear();
+  } else if (keys.every(k => vaultOpen.has(k))) vaultOpen.clear();
+  else keys.forEach(k => vaultOpen.add(k));
+  showVault();
+};
+// Members: Org Trade > Inventory as the same compact list (total per item, open it to see who has it).
+const memberOpen = new Set();
+function memberVaultGroup(x) {
+  const key = String(x.id || x.item_name);
+  const holders = Array.isArray(x.holders) ? x.holders : [];
+  const list = el('div', undefined, 'vrows member');
+  const header = el('div', undefined, 'vrow-head');
+  ['Held by', 'Location', 'Stock', ''].forEach((t, i) => header.append(el('span', t, i === 2 ? 'vnum' : undefined)));
+  list.append(header, ...holders.map(h => {
+    const row = el('div', undefined, 'vrow');
+    const who = el('div', h.holder || 'Unassigned', 'vcell ' + (h.holder ? 'akp' : 'vwarn'));
+    const placeText = locationText(h.location);
+    const place = el('div', undefined, 'vcell muted');
+    place.append(el('span', 'Location: ', 'vlab'), document.createTextNode(placeText));
+    const stock = el('div', undefined, 'vcell vnum');
+    stock.append(el('span', 'Stock: ', 'vlab'), document.createTextNode(amount(h.stock) + ' ' + (x.unit || '')));
+    row.append(who, place, stock, (h.holder && rsiLink(h.holder)) || el('span'));
+    return row;
+  }));
+  if (!holders.length) list.append(el('p', 'No detail available.', 'muted'));
+  const group = vaultGroup(key, x.item_name,
+    `${x.category || ''}` + (holders.length ? ` · ${plural(new Set(holders.map(h => h.holder || '')).size, 'holder', 'holders')} · ` +
+      plural(new Set(holders.map(h => locationText(h.location))).size, 'location', 'locations') : ''),
+    amount(x.stock) + ' ' + (x.unit || ''), '', '', memberOpen.has(key), () => {
+      if (memberOpen.has(key)) memberOpen.delete(key); else memberOpen.add(key);
+      const open = memberOpen.has(key);
+      group.classList.toggle('open', open);
+      group.firstChild.setAttribute('aria-expanded', String(open));
+      list.hidden = !open;
+    }, list);
+  // The page search (shop search box) hides <article> cards: wrap the group so it can be found too.
+  const wrap = el('article', undefined, 'vault-item');
+  wrap.append(group);
+  return wrap;
 }
 function adminRequestCard(r) {
   const parts = [
@@ -813,13 +1000,7 @@ function renderAdmin() {
   const code = state.code;
   if (state.tab === 'admin_inventory') {
     // Each vault row with its holder, grouped by item.
-    fill('admin-inventory-list', async () => {
-      const [rows, holders] = await Promise.all([api.getAdminInventory(code), rpc(code, 'inventory_holders')]);
-      const byRow = new Map(holders.map(h => [String(h.row_id), h]));
-      return rows.map(r => ({ ...r, ...(byRow.get(String(r.id)) || {}) }))
-        .sort((a, b) => String(a.item_name).localeCompare(String(b.item_name)) ||
-          String(a.holder || '').localeCompare(String(b.holder || '')));
-    }, inventoryCard);
+    renderVaultAdmin(code);
     loadHolderOptions(code);
     loadAdminCatalog(code).catch(err => {
       if (code === state.code) $('status').textContent = err.message;
@@ -862,6 +1043,7 @@ $('inventory-form').addEventListener('submit', async e => {
     });
     if (code !== state.code) return;
     if (editing === target) resetInventoryForm();
+    if (item.catalog_item_id) vaultOpen.add(String(item.catalog_item_id)); // keep the saved item open
     // Rows of the same item, holder and location are merged into the saved one by the server.
     const merged = (result && result.merged) || 0;
     $('status').textContent = merged
@@ -1889,6 +2071,15 @@ $('logout').onclick = () => {
   state.code = state.user = null;
   adminCatalog = [];
   holderOptions = [];
+  vaultRows = [];
+  vaultOpen.clear();
+  vaultClosed.clear();
+  memberOpen.clear();
+  vaultSearch.value = '';
+  vaultHolderFilter.replaceChildren();
+  vaultPlaceFilter.replaceChildren();
+  vaultAttention.checked = false;
+  vaultSummary.textContent = '';
   resetInventoryForm();
   resetCatalogForm();
   $('catalog-search').value = '';
