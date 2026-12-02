@@ -353,7 +353,7 @@ function renderShop() {
   const tabs = {
     offers: [() => api.getOffers(state.code), postCard],
     services: [() => api.getServices(state.code), postCard],
-    inventory: [() => api.getInventory(state.code), x => card(el('h3', x.item_name), el('p', x.category, 'muted'), el('p', stockText(x)))],
+    inventory: [() => api.getInventory(state.code), vaultCard],
   };
   fill('shop-list', ...tabs[state.tab]);
 }
@@ -422,6 +422,83 @@ let adminCatalog = []; // the item list, as last loaded
 let editingEntry = null; // same idea as "editing", for the item list
 let editing = null; // { id, version } of the item being edited, or the reference of a new one
 const stockText = item => 'Stock: ' + item.stock + (item.unit ? ' ' + item.unit : '');
+// ---------- Org vault: one total per item, with who holds it and where (needs 11_inventory_holders.sql) ----------
+// rpc() is the Supabase helper defined in api.js.
+const locationText = value => {
+  const place = String(value || '').trim();
+  if (!place) return 'Location not set';
+  if (place === 'Sell to Org') return 'Location not set (received through Sell to Org)';
+  return place;
+};
+// Members: the full detail of an item, in the same dialog the listings use.
+function openVaultDetail(x) {
+  const holders = Array.isArray(x.holders) ? x.holders : [];
+  const list = el('div', undefined, 'grid list');
+  list.append(...holders.map(h => card(
+    el('h3', h.holder || 'Unassigned'),
+    el('p', locationText(h.location), 'muted'),
+    el('p', amount(h.stock) + ' ' + x.unit, 'akp'),
+    h.holder ? rsiLink(h.holder) : null)));
+  $('detail-body').replaceChildren(
+    el('h2', x.item_name), el('p', x.category, 'muted'),
+    el('p', 'Total in the Org vault: ' + amount(x.stock) + ' ' + x.unit, 'price'),
+    holders.length ? el('h3', 'Who has it') : null,
+    holders.length ? list : el('p', 'No detail available.', 'muted'));
+  $('detail').showModal();
+}
+function vaultCard(x) {
+  const holders = Array.isArray(x.holders) ? x.holders : [];
+  const people = new Set(holders.map(h => h.holder || '')).size;
+  const places = new Set(holders.map(h => locationText(h.location))).size;
+  const open = el('button', 'Who has it');
+  open.onclick = () => openVaultDetail(x);
+  const node = card(
+    el('h3', x.item_name), el('p', x.category, 'muted'),
+    el('p', 'Total: ' + amount(x.stock) + ' ' + x.unit, 'akp'),
+    holders.length ? el('p', `${people} ${people === 1 ? 'holder' : 'holders'} · ${places} ${places === 1 ? 'location' : 'locations'}`, 'muted') : null,
+    open);
+  node.classList.add('clickable');
+  node.addEventListener('click', e => { if (!e.target.closest('a, button')) openVaultDetail(x); });
+  return node;
+}
+// Admins: "Held by" selector of the vault form (added here, so index.html does not change).
+let holderOptions = []; // { id, handle, is_me }: active admins who can hold org stock
+let keptHolder = null; // holder of the row being edited, when that person is no longer an admin
+const holderSelect = el('select');
+holderSelect.name = 'holder_id';
+holderSelect.required = true;
+(() => {
+  const label = el('label', 'Held by ');
+  label.append(holderSelect);
+  $('inventory-form').elements.location.closest('label').before(label);
+})();
+function fillHolderSelect(selected) {
+  const options = holderOptions.map(o => new Option(o.handle + (o.is_me ? ' (you)' : ''), o.id));
+  if (selected && !holderOptions.some(o => o.id === selected)) {
+    const name = keptHolder && keptHolder.id === selected ? keptHolder.name : 'Current holder';
+    options.push(new Option(name + ' (no longer an admin)', selected));
+  }
+  holderSelect.replaceChildren(new Option(holderOptions.length ? 'Choose who holds it' : 'Loading…', ''), ...options);
+  holderSelect.value = selected || '';
+}
+const defaultHolder = () => (holderOptions.find(o => o.is_me) || {}).id || '';
+async function loadHolderOptions(code) {
+  try {
+    const list = await rpc(code, 'inventory_holder_options');
+    if (code !== state.code) return;
+    holderOptions = list;
+    // Keep the current choice; a new row starts with the admin who is saving it.
+    fillHolderSelect(holderSelect.value || (editing ? '' : defaultHolder()));
+  } catch (err) {
+    if (code === state.code) $('status').textContent = 'Could not load who can hold stock: ' + err.message;
+  }
+}
+fillHolderSelect('');
+function holderLine(item) {
+  if (!item.holder_id) return el('p', 'Nobody holds it yet. Edit it to choose who has it.', 'status-pending');
+  if (!item.holder_ok) return el('p', `Held by ${item.holder}, who is no longer an admin. Move it to someone else.`, 'status-pending');
+  return el('p', 'Held by: ' + item.holder, 'akp');
+}
 // Disabled items are offered only when the row being edited already uses them.
 function fillInventorySelect(selected) {
   const select = $('inventory-form').elements.catalog_item_id;
@@ -443,9 +520,11 @@ function showInventoryItem() {
 }
 function resetInventoryForm() {
   editing = null;
+  keptHolder = null;
   $('inventory-form').reset();
   $('inventory-title').textContent = 'Add item';
   fillInventorySelect('');
+  fillHolderSelect(defaultHolder());
 }
 function editItem(item) {
   editing = { id: item.id, version: item.version };
@@ -454,6 +533,8 @@ function editItem(item) {
   // Older entries are not linked yet: suggest the list item with the same name.
   const sameName = adminCatalog.find(c => c.item_name.toLowerCase() === String(item.item_name).toLowerCase());
   fillInventorySelect(item.catalog_item_id || (sameName ? sameName.id : ''));
+  keptHolder = item.holder_id ? { id: item.holder_id, name: item.holder || 'Current holder' } : null;
+  fillHolderSelect(item.holder_id || '');
   $('inventory-title').textContent = 'Edit item: ' + item.item_name;
   form.scrollIntoView({ block: 'start' });
   form.elements.catalog_item_id.focus();
@@ -464,7 +545,8 @@ function inventoryCard(item) {
   return card(...[
     el('h3', item.item_name), el('p', item.category, 'muted'), el('p', stockText(item)),
     item.catalog_item_id ? null : el('p', 'Not linked to the item list. Edit it to link it.', 'status-pending'),
-    item.location ? el('p', 'Location: ' + item.location) : null,
+    holderLine(item),
+    el('p', 'Location: ' + locationText(item.location)),
     item.unit_cost_points !== '' ? el('p', 'Unit cost: ' + formatNumber(item.unit_cost_points) + ' AKP', 'akp') : null,
     item.notes ? el('p', item.notes, 'description') : null,
     button,
@@ -508,22 +590,84 @@ function adminRequestCard(r) {
   };
   return card(...parts, label, button);
 }
-function logCard(entry) {
-  const names = {
-    inventory_add: 'Vault item added', inventory_edit: 'Vault item edited',
-    catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
-    request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
-    event_add: 'Event added', event_edit: 'Event edited',
-    mission_add: 'Mission added', mission_edit: 'Mission edited',
-    akp_grant: 'AKP given or removed', listing_add: 'Shop listing added', listing_remove: 'Shop listing removed',
-    image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
-  };
-  const details = el('details');
-  details.append(el('summary', 'Details'), el('p', entry.details, 'description'));
-  return card(el('h3', names[entry.action] || entry.action),
-    el('p', 'By ' + entry.admin + ' · ' +
-      new Date(entry.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), 'muted'),
-    details);
+const LOG_NAMES = {
+  inventory_add: 'Vault item added', inventory_edit: 'Vault item edited',
+  inventory_holder: 'Vault item moved to another holder', inventory_merge: 'Vault rows merged',
+  catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
+  request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
+  event_add: 'Event added', event_edit: 'Event edited',
+  mission_add: 'Mission added', mission_edit: 'Mission edited',
+  akp_grant: 'AKP given or removed', listing_add: 'Shop listing added', listing_remove: 'Shop listing removed',
+  image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
+};
+// The server stores the details as JSON text: show them as "key: value · key: value".
+function logDetails(text) {
+  let data;
+  try { data = JSON.parse(text); } catch (e) { return String(text || ''); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return String(text || '');
+  return Object.entries(data)
+    .filter(([, v]) => v !== null && v !== '' && v !== undefined)
+    .map(([k, v]) => k.replace(/_/g, ' ') + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v))
+    .join(' · ');
+}
+// Styles of the change log table (kept here so styles.css does not change).
+(() => {
+  const css = document.createElement('style');
+  css.textContent = '.log-box{grid-column:1/-1;max-height:65vh;overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
+    '.log-table{width:100%;border-collapse:collapse;font-size:.88rem}' +
+    '.log-table th{position:sticky;top:0;z-index:1;text-align:left;padding:8px 10px;background:#111c2e;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}' +
+    '.log-table td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}' +
+    '.log-table tr:last-child td{border-bottom:0}' +
+    '.log-table tbody tr{cursor:pointer}.log-table tbody tr:hover{background:rgba(255,255,255,.04)}' +
+    '.log-table .log-when,.log-table .log-who{white-space:nowrap;color:var(--muted)}' +
+    '.log-table .log-what{white-space:nowrap;font-weight:600}' +
+    '.log-table .log-details{color:var(--muted);max-width:0;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.log-table tr.open .log-details{white-space:normal;overflow-wrap:anywhere;color:var(--text)}' +
+    '@media (max-width:640px){.log-table thead{display:none}.log-table tr{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:6px 10px;border-bottom:1px solid var(--line)}' +
+    '.log-table td{border:0;padding:0}.log-table .log-what{grid-column:1/-1}.log-table .log-details{grid-column:1/-1;max-width:none}}';
+  document.head.append(css);
+})();
+// Admin change log: one line per change in a single box. Click a line to read its full details.
+function logTable(entries) {
+  const box = el('div', undefined, 'log-box');
+  if (!entries.length) { box.append(el('p', 'Nothing here yet', 'muted')); return box; }
+  const table = el('table', undefined, 'log-table');
+  const head = el('thead');
+  const hr = el('tr');
+  ['When', 'Admin', 'Action', 'Details'].forEach(t => hr.append(el('th', t)));
+  head.append(hr);
+  const body = el('tbody');
+  entries.forEach(entry => {
+    const tr = el('tr');
+    const details = logDetails(entry.details);
+    const cell = el('td', details || '—', 'log-details');
+    cell.title = details;
+    tr.append(
+      el('td', new Date(entry.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }), 'log-when'),
+      el('td', entry.admin, 'log-who'),
+      el('td', LOG_NAMES[entry.action] || entry.action, 'log-what'),
+      cell);
+    tr.tabIndex = 0;
+    const toggle = () => tr.classList.toggle('open');
+    tr.addEventListener('click', toggle);
+    tr.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); toggle(); } });
+    body.append(tr);
+  });
+  table.append(head, body);
+  box.append(table);
+  return box;
+}
+async function renderLog(code) {
+  const id = ++renderId;
+  const box = $('admin-log-list');
+  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
+    const entries = await api.getAdminLog(code);
+    if (id !== renderId) return;
+    box.replaceChildren(logTable(entries));
+  } catch (err) {
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+  }
 }
 // ----- Item list -----
 function resetCatalogForm() {
@@ -668,7 +812,15 @@ $('catalog-form').addEventListener('submit', async e => {
 function renderAdmin() {
   const code = state.code;
   if (state.tab === 'admin_inventory') {
-    fill('admin-inventory-list', () => api.getAdminInventory(code), inventoryCard);
+    // Each vault row with its holder, grouped by item.
+    fill('admin-inventory-list', async () => {
+      const [rows, holders] = await Promise.all([api.getAdminInventory(code), rpc(code, 'inventory_holders')]);
+      const byRow = new Map(holders.map(h => [String(h.row_id), h]));
+      return rows.map(r => ({ ...r, ...(byRow.get(String(r.id)) || {}) }))
+        .sort((a, b) => String(a.item_name).localeCompare(String(b.item_name)) ||
+          String(a.holder || '').localeCompare(String(b.holder || '')));
+    }, inventoryCard);
+    loadHolderOptions(code);
     loadAdminCatalog(code).catch(err => {
       if (code === state.code) $('status').textContent = err.message;
     });
@@ -685,13 +837,17 @@ function renderAdmin() {
     loadMissionItems(code);
   }
   if (state.tab === 'admin_requests') fill('admin-requests-list', () => api.getAdminRequests(code), adminRequestCard);
-  if (state.tab === 'admin_log') fill('admin-log-list', () => api.getAdminLog(code), logCard);
+  if (state.tab === 'admin_log') renderLog(code);
 }
 $('inventory-new').onclick = resetInventoryForm;
 $('inventory-form').elements.catalog_item_id.onchange = showInventoryItem;
 $('inventory-form').addEventListener('submit', async e => {
   e.preventDefault();
   const item = Object.fromEntries(new FormData(e.target));
+  // The holder travels apart from the row fields.
+  const holderId = item.holder_id;
+  delete item.holder_id;
+  if (!holderId) { $('status').textContent = 'Choose who holds this stock.'; return; }
   // A new item keeps the same reference if the request has to be retried.
   if (!editing) editing = { id: crypto.randomUUID(), isNew: true };
   const target = editing;
@@ -700,10 +856,17 @@ $('inventory-form').addEventListener('submit', async e => {
   $('status').textContent = 'Saving…';
   const code = state.code;
   try {
-    await api.saveInventory({ code, item, item_id: target.id, version: target.version, is_new: !!target.isNew });
+    const result = await rpc(code, 'save_inventory_held', {
+      p_item: item, p_item_id: target.id, p_version: target.version || '',
+      p_is_new: !!target.isNew, p_holder_id: holderId,
+    });
     if (code !== state.code) return;
     if (editing === target) resetInventoryForm();
-    $('status').textContent = 'Item saved.';
+    // Rows of the same item, holder and location are merged into the saved one by the server.
+    const merged = (result && result.merged) || 0;
+    $('status').textContent = merged
+      ? `Item saved. Merged with ${merged} other ${merged === 1 ? 'row' : 'rows'} of the same holder and location.`
+      : 'Item saved.';
     render();
   } catch (err) {
     if (code === state.code) $('status').textContent = 'Not saved: ' + err.message;
@@ -1499,7 +1662,7 @@ function reviewCard(sale) {
       return;
     }
     const question = decision === 'approve'
-      ? `Confirm you received everything? ${sale.seller} gets ${formatNumber(sale.total)} AKP.`
+      ? `Confirm you received everything? ${sale.seller} gets ${formatNumber(sale.total)} AKP and the items go to your vault stock.`
       : `Reject the sale from ${sale.seller}?`;
     if (!await askConfirm(question)) return;
     approve.disabled = reject.disabled = true;
@@ -1548,7 +1711,6 @@ function homeEventCard(x) {
   node.className = 'hev';
   const bg = x.image_url ? image(x.image_url, '', 'hev-bg') : null;
   if (bg) node.append(bg);
-
   const info = el('div', undefined, 'hev-info');
   if (start <= new Date()) info.append(el('span', 'Happening now', 'hev-live'));
   info.append(
@@ -1558,7 +1720,6 @@ function homeEventCard(x) {
     el('p', start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' | ' +
       start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), 'hev-time'));
   if (x.location) info.append(el('p', x.location, 'hev-where'));
-
   const more = el('button', 'View details', 'hev-btn');
   more.type = 'button';
   more.onclick = () => {
@@ -1572,7 +1733,6 @@ function homeEventCard(x) {
     $('detail').showModal();
   };
   info.append(more);
-
   const desc = el('div', undefined, 'hev-desc');
   if (x.description) desc.append(el('p', x.description));
   node.append(info, desc);
@@ -1728,6 +1888,7 @@ $('logout').onclick = () => {
   if (state.code) api.logout(state.code).catch(() => { /* it expires by itself */ });
   state.code = state.user = null;
   adminCatalog = [];
+  holderOptions = [];
   resetInventoryForm();
   resetCatalogForm();
   $('catalog-search').value = '';
