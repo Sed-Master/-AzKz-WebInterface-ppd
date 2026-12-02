@@ -60,7 +60,8 @@ const ORG = {
   // Slots: hero-1 hero-2 hero-3 hero-4 hero-5 | pillar-1 pillar-2 pillar-3 | gallery-1 gallery-2 gallery-3 gallery-4 gallery-5
   //        about-hero about-1 about-2 | where-1 where-2 where-3
   // Example:  'hero-1': { src: 'media/hero-1.webm', poster: 'img/hero-1.webp', alt: 'A mining ship at work' },
-  media: {
+  media: { 
+    'hero-1': { src: 'media/hero-1.webm', poster: 'img/hero-1.webp', alt: 'A mining ship at work' },
   },
 
   pages: {
