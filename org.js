@@ -61,7 +61,7 @@ const ORG = {
   //        about-hero about-1 about-2 | where-1 where-2 where-3
   // Example:  'hero-1': { src: 'media/hero-1.webm', poster: 'img/hero-1.webp', alt: 'A mining ship at work' },
   media: { 
-    'hero-1': { src: 'img/hero-1.webp', poster: 'img/hero-1.webp', alt: 'A mining ship at work' },
+    'hero-1': { src: 'img/hero-1.webp', poster: '', alt: 'A mining ship at work' },
   },
 
   pages: {
