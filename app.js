@@ -34,7 +34,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already)/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -494,6 +494,7 @@ function resetInventoryForm() {
   $('inventory-title').textContent = 'Add item';
   fillInventorySelect('');
   fillHolderSelect(defaultHolder());
+  if (typeof showDeleteRow === 'function') showDeleteRow();
 }
 function editItem(item) {
   editing = { id: item.id, version: item.version };
@@ -505,6 +506,7 @@ function editItem(item) {
   keptHolder = item.holder_id ? { id: item.holder_id, name: item.holder || 'Current holder' } : null;
   fillHolderSelect(item.holder_id || '');
   $('inventory-title').textContent = 'Edit item: ' + item.item_name;
+  showDeleteRow();
   form.scrollIntoView({ block: 'start' });
   form.elements.catalog_item_id.focus();
 }
@@ -729,6 +731,7 @@ async function renderVaultAdmin(code) {
     vaultRows = rows.map(r => ({ ...r, ...(byRow.get(String(r.id)) || {}) }));
     fillVaultFilters();
     showVault();
+    if (typeof showCleanup === 'function') showCleanup();
   } catch (err) {
     if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
@@ -744,6 +747,303 @@ vaultExpand.onclick = () => {
   } else if (keys.every(k => vaultOpen.has(k))) vaultOpen.clear();
   else keys.forEach(k => vaultOpen.add(k));
   showVault();
+};
+// ---------- Vault cleanup (needs 16_inventory_cleanup.sql) ----------
+// Delete one row from the edit form, or clean up several items after a game patch.
+// Small cleanups (1 item, up to 5 vault rows) run at once; bigger ones wait for a second admin.
+const CLEANUP_SMALL_ROWS = 5;
+let cleanupList = null; // null: not loaded or not installed
+let cleanupError = '';
+const cleanupSelected = new Set();
+let cleanupReference = null; // reused while the same cleanup is retried, so it is not sent twice
+(() => {
+  const css = document.createElement('style');
+  css.textContent = '.cleanup{margin:0 0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
+    '.cleanup>summary{cursor:pointer;padding:12px 14px;font-weight:700;list-style:none;display:flex;gap:8px;align-items:center}' +
+    '.cleanup>summary::-webkit-details-marker{display:none}.cleanup>summary::before{content:"›";color:var(--muted);transition:transform .15s}' +
+    '.cleanup[open]>summary::before{transform:rotate(90deg)}' +
+    '.cleanup-body{padding:0 14px 14px;display:grid;gap:12px}' +
+    '.cleanup h4{margin:6px 0 4px;font-size:.95rem}' +
+    '.cleanup-req{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}' +
+    '.cleanup-req .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
+    '.cleanup-req input{flex:1 1 180px;min-width:0}' +
+    '.cleanup-items{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px}' +
+    '.cleanup-items label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 10px;border-top:1px solid var(--line);margin:0;cursor:pointer}' +
+    '.cleanup-items label:first-child{border-top:0}.cleanup-items label:hover{background:rgba(255,255,255,.04)}' +
+    '.cleanup-items .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.cleanup-items small{color:var(--muted);white-space:nowrap}' +
+    '.cleanup-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
+    '.cleanup-tools input[type=search]{flex:1 1 200px;min-width:0}.cleanup-tools .check{display:inline-flex;gap:6px;align-items:center;margin:0}' +
+    '.cleanup-actions{display:flex;flex-wrap:wrap;gap:14px}.cleanup-actions label{display:inline-flex;gap:6px;align-items:center;margin:0}' +
+    '.cleanup-preview{margin:0;font-size:.9rem}.cleanup-preview.big{color:#f0b323}' +
+    '.cleanup-body>label input{width:100%;margin-top:4px}.cleanup-body>button{justify-self:start}' +
+    '.delete-row{display:grid;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}' +
+    '.delete-row button{justify-self:start}button.danger{border-color:#ff5573;color:#ff5573}';
+  document.head.append(css);
+})();
+const cleanupBox = el('details', undefined, 'cleanup');
+const cleanupTitle = el('summary', 'Patch cleanup');
+const cleanupBody = el('div', undefined, 'cleanup-body');
+cleanupBox.append(cleanupTitle, cleanupBody);
+cleanupBox.addEventListener('toggle', () => { if (cleanupBox.open) showCleanup(); });
+// Form controls (kept between redraws so nothing typed is lost).
+const cleanupSearch = el('input');
+Object.assign(cleanupSearch, { type: 'search', placeholder: 'Search items' });
+cleanupSearch.setAttribute('aria-label', 'Search items to clean up');
+const cleanupOnlyVault = el('input');
+cleanupOnlyVault.type = 'checkbox';
+cleanupOnlyVault.checked = true;
+const cleanupReason = el('input');
+Object.assign(cleanupReason, { maxLength: 300, placeholder: 'For example: patch 4.2 removed these items' });
+const cleanupActionStock = el('input');
+Object.assign(cleanupActionStock, { type: 'radio', name: 'cleanup-action', value: 'remove_stock', checked: true });
+const cleanupActionRetire = el('input');
+Object.assign(cleanupActionRetire, { type: 'radio', name: 'cleanup-action', value: 'retire' });
+const cleanupSubmit = el('button', 'Clean up', 'primary');
+cleanupSubmit.type = 'button';
+const cleanupItems = el('div', undefined, 'cleanup-items');
+const cleanupPreview = el('p', '', 'cleanup-preview');
+cleanupPreview.setAttribute('aria-live', 'polite');
+$('admin-inventory-list').parentNode.insertBefore(cleanupBox, vaultSummary);
+const vaultCounts = () => {
+  const counts = new Map();
+  vaultRows.forEach(r => {
+    const key = String(r.catalog_item_id || '');
+    const c = counts.get(key) || { rows: 0, stock: 0 };
+    c.rows += 1;
+    c.stock += Number(r.stock || 0);
+    counts.set(key, c);
+  });
+  return counts;
+};
+const cleanupAction = () => (cleanupActionRetire.checked ? 'retire' : 'remove_stock');
+function showCleanupPreview() {
+  const counts = vaultCounts();
+  const items = cleanupSelected.size;
+  const rows = [...cleanupSelected].reduce((sum, id) => sum + ((counts.get(id) || {}).rows || 0), 0);
+  const big = items > 1 || rows > CLEANUP_SMALL_ROWS;
+  cleanupPreview.classList.toggle('big', big);
+  cleanupPreview.textContent = !items ? 'Choose the items to clean up.'
+    : `${plural(items, 'item', 'items')} · ${plural(rows, 'vault row', 'vault rows')} will be deleted` +
+      (cleanupAction() === 'retire' ? ' · the items will be disabled in the Item list' : '') +
+      (big ? ' · needs the approval of another admin' : ' · runs at once');
+  cleanupSubmit.textContent = big ? 'Ask for approval' : 'Clean up';
+  cleanupSubmit.disabled = !items;
+}
+function showCleanupItems() {
+  const counts = vaultCounts();
+  const term = cleanupSearch.value.trim().toLowerCase();
+  const shown = adminCatalog
+    .filter(c => (!cleanupOnlyVault.checked || counts.has(String(c.id)) || cleanupSelected.has(String(c.id))) &&
+      `${c.item_name} ${c.category}`.toLowerCase().includes(term))
+    .sort((a, b) => a.item_name.localeCompare(b.item_name));
+  cleanupItems.replaceChildren(...(shown.length ? shown.map(c => {
+    const id = String(c.id);
+    const count = counts.get(id);
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = cleanupSelected.has(id);
+    box.onchange = () => {
+      if (box.checked) cleanupSelected.add(id); else cleanupSelected.delete(id);
+      showCleanupPreview();
+    };
+    const label = el('label');
+    const name = el('span', c.item_name, 'nm');
+    name.title = c.item_name;
+    label.append(box, name, el('small', (count ? `${plural(count.rows, 'row', 'rows')} · ${amount(count.stock)} ${c.unit}`
+      : 'not in the vault') + ` · ${c.category}` + (c.active ? '' : ' · disabled')));
+    return label;
+  }) : [el('p', 'No items match.', 'muted')]));
+}
+function cleanupRequestCard(x) {
+  const node = el('div', undefined, 'cleanup-req');
+  const names = x.item_names || [];
+  const list = names.slice(0, 6).join(', ') + (names.length > 6 ? ` +${names.length - 6} more` : '');
+  const what = x.action === 'retire' ? 'Retire' : 'Remove from the vault';
+  node.append(
+    el('strong', `${what}: ${list}`),
+    el('span', `${plural(x.rows_now, 'vault row', 'vault rows')} now · asked by ${x.requested_by} · ` +
+      new Date(x.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), 'muted'),
+    el('span', 'Reason: ' + x.reason));
+  if (x.status !== 'pending') {
+    const done = { done: 'Done', rejected: 'Rejected', cancelled: 'Cancelled' }[x.status] || x.status;
+    node.append(el('span', `${done}${x.decided_by ? ' by ' + x.decided_by : ''}` +
+      (x.decision_note ? ' · ' + x.decision_note : ''), 'status-' + (x.status === 'done' ? 'approved' : 'rejected')));
+    return node;
+  }
+  const row = el('div', undefined, 'row');
+  const send = async (decision, note, question) => {
+    if (!await askConfirm(question)) return;
+    row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    const code = state.code;
+    try {
+      const result = await rpc(code, 'review_inventory_cleanup', { p_id: x.id, p_decision: decision, p_note: note });
+      if (code !== state.code) return;
+      const rows = result && result.result ? result.result.rows : 0;
+      $('status').textContent = { approve: `Cleanup done: ${plural(rows, 'vault row', 'vault rows')} deleted.`,
+        reject: 'Cleanup rejected.', cancel: 'Cleanup cancelled.' }[decision];
+      render();
+    } catch (err) {
+      $('status').textContent = err.message;
+      row.querySelectorAll('button').forEach(b => { b.disabled = false; });
+    }
+  };
+  if (x.is_own) {
+    const cancel = el('button', 'Cancel');
+    cancel.type = 'button';
+    cancel.onclick = () => send('cancel', '', 'Cancel this cleanup?');
+    row.append(el('span', 'Waiting for another admin.', 'muted'), cancel);
+  } else {
+    const note = el('input');
+    Object.assign(note, { maxLength: 300, placeholder: 'Note (required to reject)' });
+    note.setAttribute('aria-label', 'Note for this cleanup');
+    const approve = el('button', 'Approve', 'primary');
+    approve.type = 'button';
+    approve.onclick = () => send('approve', note.value, `Approve? ${plural(x.rows_now, 'vault row', 'vault rows')} ` +
+      `will be deleted` + (x.action === 'retire' ? ' and the items disabled in the Item list.' : '.') +
+      ' The rows are archived and can be recovered from Supabase.');
+    const reject = el('button', 'Reject');
+    reject.type = 'button';
+    reject.onclick = () => {
+      if (!note.value.trim()) { $('status').textContent = 'Add a note explaining the rejection.'; note.focus(); return; }
+      send('reject', note.value, 'Reject this cleanup?');
+    };
+    row.append(note, approve, reject);
+  }
+  node.append(row);
+  return node;
+}
+function showCleanup() {
+  const pending = (cleanupList || []).filter(x => x.status === 'pending');
+  const waiting = pending.filter(x => !x.is_own).length;
+  cleanupTitle.replaceChildren(document.createTextNode('Patch cleanup'),
+    ...(pending.length ? [el('span', `${pending.length} waiting` + (waiting ? ' for you' : ''), 'vbadge')] : []));
+  if (!cleanupBox.open) return;
+  if (cleanupList === null) {
+    cleanupBody.replaceChildren(el('p', cleanupError || 'Loading…', 'muted'));
+    return;
+  }
+  const actions = el('div', undefined, 'cleanup-actions');
+  const l1 = el('label');
+  l1.append(cleanupActionStock, el('span', 'Remove their stock from the vault'));
+  const l2 = el('label');
+  l2.append(cleanupActionRetire, el('span', 'Retire them: remove their stock and disable them in the Item list'));
+  actions.append(l1, l2);
+  const tools = el('div', undefined, 'cleanup-tools');
+  const only = el('label', undefined, 'check');
+  only.append(cleanupOnlyVault, el('span', 'Only items in the vault'));
+  const all = el('button', 'Select shown');
+  all.type = 'button';
+  all.onclick = () => {
+    cleanupItems.querySelectorAll('input[type=checkbox]').forEach(b => { if (!b.checked) { b.checked = true; b.onchange(); } });
+  };
+  const none = el('button', 'Clear');
+  none.type = 'button';
+  none.onclick = () => { cleanupSelected.clear(); showCleanupItems(); showCleanupPreview(); };
+  tools.append(cleanupSearch, only, all, none);
+  const reasonLabel = el('label', 'Reason (required) ');
+  reasonLabel.append(cleanupReason);
+  showCleanupItems();
+  showCleanupPreview();
+  const done = (cleanupList || []).filter(x => x.status !== 'pending').slice(0, 5);
+  cleanupBody.replaceChildren(...[
+    pending.length ? el('h4', 'Waiting for approval') : null, ...pending.map(cleanupRequestCard),
+    el('h4', 'New cleanup'),
+    el('p', `Small cleanups (1 item, up to ${CLEANUP_SMALL_ROWS} vault rows) run at once. Bigger ones need another ` +
+      'admin to approve them. Deleted rows are archived. Items are never deleted from the Item list, only disabled.', 'muted'),
+    actions, tools, cleanupItems, reasonLabel, cleanupPreview, cleanupSubmit,
+    done.length ? el('h4', 'Latest cleanups') : null, ...done.map(cleanupRequestCard),
+  ].filter(Boolean));
+}
+async function loadCleanups(code) {
+  try {
+    const list = await rpc(code, 'inventory_cleanup_list');
+    if (code !== state.code) return;
+    cleanupList = Array.isArray(list) ? list : [];
+    cleanupError = '';
+  } catch (err) {
+    if (code !== state.code) return;
+    cleanupList = null;
+    cleanupError = /could not find the function|not found/i.test(err.message)
+      ? 'Run 16_inventory_cleanup.sql in Supabase to use the cleanup.' : 'Could not load: ' + err.message;
+  }
+  showCleanup();
+}
+cleanupSearch.addEventListener('input', showCleanupItems);
+cleanupOnlyVault.addEventListener('change', showCleanupItems);
+[cleanupActionStock, cleanupActionRetire].forEach(r => r.addEventListener('change', showCleanupPreview));
+cleanupSubmit.onclick = async () => {
+  const ids = [...cleanupSelected].sort();
+  const reason = cleanupReason.value.trim();
+  const action = cleanupAction();
+  if (!ids.length) { $('status').textContent = 'Choose at least one item.'; return; }
+  if (reason.length < 3) { $('status').textContent = 'Write a reason, for example the patch number.'; cleanupReason.focus(); return; }
+  const counts = vaultCounts();
+  const rows = ids.reduce((sum, id) => sum + ((counts.get(id) || {}).rows || 0), 0);
+  const big = ids.length > 1 || rows > CLEANUP_SMALL_ROWS;
+  const names = adminCatalog.filter(c => cleanupSelected.has(String(c.id))).map(c => c.item_name);
+  const list = names.slice(0, 8).join(', ') + (names.length > 8 ? ` and ${names.length - 8} more` : '');
+  const question = (action === 'retire' ? 'Retire ' : 'Remove from the vault: ') + list + '? ' +
+    `${plural(rows, 'vault row', 'vault rows')} will be deleted` + (action === 'retire' ? ' and the items disabled.' : '.') +
+    (big ? ' Another admin must approve it first.' : ' It runs now.');
+  if (!await askConfirm(question)) return;
+  const key = JSON.stringify([ids, action, reason]);
+  if (!cleanupReference || cleanupReference.key !== key) cleanupReference = { key, id: crypto.randomUUID() };
+  cleanupSubmit.disabled = true;
+  $('status').textContent = 'Sending…';
+  const code = state.code;
+  try {
+    const result = await rpc(code, 'create_inventory_cleanup', {
+      p_client_id: cleanupReference.id, p_action: action, p_item_ids: ids, p_reason: reason,
+    });
+    if (code !== state.code) return;
+    cleanupReference = null;
+    cleanupSelected.clear();
+    cleanupReason.value = '';
+    const deleted = result && result.result ? result.result.rows : 0;
+    $('status').textContent = result.status === 'done'
+      ? `Cleanup done: ${plural(deleted, 'vault row', 'vault rows')} deleted.`
+      : 'Cleanup sent. It runs when another admin approves it.';
+    render();
+  } catch (err) {
+    if (code === state.code) $('status').textContent = 'Not sent: ' + err.message;
+  } finally {
+    cleanupSubmit.disabled = false;
+  }
+};
+// "Delete this row" in the vault form, shown while a row is being edited.
+const deleteRowBox = el('div', undefined, 'delete-row');
+const deleteRowReason = el('input');
+Object.assign(deleteRowReason, { maxLength: 300, placeholder: 'Reason (optional)' });
+deleteRowReason.setAttribute('aria-label', 'Reason for deleting this row');
+const deleteRowButton = el('button', 'Delete this row', 'danger');
+deleteRowButton.type = 'button';
+deleteRowBox.append(el('span', 'Delete this vault row', 'muted'), deleteRowReason, deleteRowButton);
+deleteRowBox.hidden = true;
+$('inventory-form').append(deleteRowBox);
+function showDeleteRow() {
+  deleteRowBox.hidden = !(editing && !editing.isNew);
+  if (deleteRowBox.hidden) deleteRowReason.value = '';
+}
+deleteRowButton.onclick = async () => {
+  if (!editing || editing.isNew) return;
+  const row = vaultRows.find(r => r.id === editing.id);
+  const what = row ? `${row.item_name} · ${amount(row.stock)} ${row.unit || ''} · ${vaultPlace(row)}` : 'this row';
+  if (!await askConfirm(`Delete ${what} from the vault? The row is archived and can be recovered from Supabase.`)) return;
+  deleteRowButton.disabled = true;
+  const code = state.code;
+  try {
+    await rpc(code, 'delete_inventory_row', { p_row_id: editing.id, p_reason: deleteRowReason.value });
+    if (code !== state.code) return;
+    resetInventoryForm();
+    $('status').textContent = 'Item saved. The vault row was deleted.';
+    render();
+  } catch (err) {
+    if (code === state.code) $('status').textContent = /could not find the function/i.test(err.message)
+      ? 'Run 16_inventory_cleanup.sql in Supabase to delete rows.' : 'Not deleted: ' + err.message;
+  } finally {
+    deleteRowButton.disabled = false;
+  }
 };
 // Members: Org Trade > Inventory as the same list (total per item, open it to see who has it).
 function memberVaultGroup(x) {
@@ -816,6 +1116,9 @@ function adminRequestCard(r) {
 const LOG_NAMES = {
   inventory_add: 'Vault item added', inventory_edit: 'Vault item edited',
   inventory_holder: 'Vault item moved to another holder', inventory_merge: 'Vault rows merged',
+  inventory_delete: 'Vault row deleted', inventory_cleanup: 'Vault cleanup done',
+  inventory_cleanup_request: 'Vault cleanup requested', inventory_cleanup_reject: 'Vault cleanup rejected',
+  inventory_cleanup_cancel: 'Vault cleanup cancelled',
   catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
   event_add: 'Event added', event_edit: 'Event edited',
@@ -1128,7 +1431,8 @@ function renderAdmin() {
   if (state.tab === 'admin_inventory') {
     renderVaultAdmin(code);
     loadHolderOptions(code);
-    loadAdminCatalog(code).catch(err => {
+    loadCleanups(code);
+    loadAdminCatalog(code).then(() => showCleanup()).catch(err => {
       if (code === state.code) $('status').textContent = err.message;
     });
   }
@@ -2209,6 +2513,14 @@ $('logout').onclick = () => {
   vaultPlaceFilter.replaceChildren();
   vaultAttention.checked = false;
   vaultSummary.textContent = '';
+  cleanupList = null;
+  cleanupSelected.clear();
+  cleanupReference = null;
+  cleanupReason.value = '';
+  cleanupSearch.value = '';
+  cleanupBox.open = false;
+  cleanupActionStock.checked = true;
+  cleanupOnlyVault.checked = true;
   resetInventoryForm();
   resetCatalogForm();
   $('catalog-search').value = '';
