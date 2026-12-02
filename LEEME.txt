@@ -1,2 +1,0 @@
-Archivos de la web (v81). config.js NO esta incluido a proposito: cada repo (prod / staging) tiene el suyo.
-Subir index.html, app.js, api.js, styles.css y org.js.
