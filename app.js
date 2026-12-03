@@ -712,7 +712,18 @@ const vaultPlace = r => {
     '.mission-row .m-actions .marks{justify-content:flex-end}.mission-row .m-actions .marks button{flex:0 0 auto;font-size:.88rem;padding:7px 14px}' +
     '@media (max-width:760px){.mission-row{grid-template-columns:minmax(0,1fr)}.mission-row .m-actions .marks{justify-content:flex-start;flex-wrap:wrap}}' +
     '.mission-detail{border:0!important;background:none!important;padding:0!important}' +
-    '.mstats{display:grid;gap:2px;margin:8px 0 4px;font-size:.88rem}' +
+    // Missions: at most 3 columns (2 or 1 when there is less room), cards of the same height, numbers in two rows
+    '#admin-missions-list{grid-template-columns:repeat(auto-fill,minmax(max(230px,calc((100% - 28px) / 3)),1fr));align-items:stretch}' +
+    '#missions-list.missions-grid:not(.mission-rows){grid-template-columns:repeat(auto-fill,minmax(max(280px,calc((100% - 28px) / 3)),1fr))}' +
+    '#admin-missions-list>.card{display:flex;flex-direction:column;min-width:0}' +
+    '#admin-missions-list>.card>.toolbar{margin-top:10px}' +
+    '.mstats{display:grid;gap:6px;margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:.86rem}' +
+    '#admin-missions-list>.card>.goal:last-of-type{margin-bottom:12px}' +
+    '.mstat-row{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:8px;align-items:center}' +
+    '.mstat-label{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em}' +
+    '.mstat-vals{display:flex;flex-wrap:wrap;gap:4px}' +
+    '.mstat-chip{padding:2px 9px;border:1px solid var(--line);border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}' +
+    '.mstat-chip.on{border-color:rgba(77,227,240,.55);color:var(--akp);font-weight:600}' +
     '.mr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}' +
     '.mr-box{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}.mr-box strong{font-size:1.4rem}' +
     '.mr-row{display:grid;grid-template-columns:minmax(0,1.2fr) 3.5rem minmax(0,2fr) 6rem;gap:10px;align-items:start;padding:8px 4px;border-top:1px solid var(--line);font-size:.9rem}' +
@@ -2775,15 +2786,28 @@ async function loadAdminMissions(code) {
   return missions.map(m => ({ ...m, stats: byId.get(String(m.id)) || null }));
 }
 const missionDone = m => m.phase === 'ended' || m.phase === 'closed';
+// Two labelled rows: who follows the mission, and who delivered to it (so far, or the final result).
 function missionStatsBox(m) {
   const t = m.stats;
   if (!t) return null;
   const box = el('div', undefined, 'mstats');
+  const row = (label, chips, strong) => {
+    const line = el('div', undefined, 'mstat-row');
+    const values = el('div', undefined, 'mstat-vals');
+    chips.forEach(([text, title]) => {
+      const chip = el('span', text, 'mstat-chip' + (strong ? ' on' : ''));
+      chip.title = title;
+      values.append(chip);
+    });
+    line.append(el('span', label, 'mstat-label'), values);
+    return line;
+  };
   box.append(
-    el('span', `★ ${countText(t.fav_count, 'favorite', 'favorites')} · ▶ ${t.progress_count} working on it · ` +
-      `${countText(t.follower_count, 'member follows', 'members follow')} it`, 'muted'),
-    el('span', `${missionDone(m) ? 'Result' : 'So far'}: ${countText(t.contributor_count, 'contributor', 'contributors')} · ` +
-      `${countText(t.sale_count, 'sale', 'sales')}`, Number(t.contributor_count) ? 'akp' : 'muted'));
+    row('Followers', [[`★ ${formatNumber(t.fav_count)}`, countText(t.fav_count, 'member has it as favorite', 'members have it as favorite')],
+      [`▶ ${formatNumber(t.progress_count)}`, countText(t.progress_count, 'member is working on it', 'members are working on it')],
+      [countText(t.follower_count, 'member', 'members'), 'Members who follow it (favorite or working on it)']]),
+    row(missionDone(m) ? 'Result' : 'So far', [[countText(t.contributor_count, 'contributor', 'contributors'), 'People who delivered to it'],
+      [countText(t.sale_count, 'sale', 'sales'), 'Approved sales that counted']], Number(t.contributor_count) > 0));
   return box;
 }
 function adminMissionCard(m) {
