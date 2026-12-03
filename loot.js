@@ -9,10 +9,11 @@
 //     they sent in My Account > My movements. The desktop app sends ONE party loot per item.
 //   * A player the portal did not recognize can be LINKED to a portal member with one click (it is remembered by the
 //     game id of the player), and Admin > Members lists the links so a wrong one can be removed.
+//   * The cards are never redrawn while a reviewer is filling one in: only when the box appears, with Refresh, or
+//     after approving or rejecting.
 (() => {
   const reviewList = document.getElementById('review-list');
   if (!reviewList || typeof rpc !== 'function') return;
-
   const appState = () => (window.AzKzApp && window.AzKzApp.state) || (typeof state !== 'undefined' ? state : {});
   const ask = message => (typeof askConfirm === 'function' ? askConfirm(message) : Promise.resolve(window.confirm(message)));
   const say = text => { const s = document.getElementById('status'); if (s) s.textContent = text; };
@@ -26,7 +27,6 @@
   const when = value => new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   const MAX_VALUE = 10000000;
   const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-
   const css = document.createElement('style');
   css.textContent = '.loot-box{margin-top:18px}.loot-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}' +
     '.loot-head h2{margin:0;font-size:1.2rem}.loot-list{display:grid;gap:12px}' +
@@ -39,12 +39,12 @@
     '.loot-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}.loot-row label{flex:1 1 180px;margin:0}' +
     '.loot-row input,.loot-row select{width:100%}.loot-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.loot-add select{flex:1 1 200px;min-width:0}' +
     '.loot-value{margin:6px 0 0;font-weight:600}.loot-preview{margin:6px 0 0;font-size:.9rem}.loot-preview.bad{color:#ff8a8a}' +
-      '.loot-link{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px}' +
-      '.loot-link select{flex:1 1 200px;min-width:0}.loot-link small{flex:1 1 100%;color:var(--muted)}' +
-      '.gl-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.gl-tools input{flex:1 1 200px;min-width:0}' +
-      '.gl-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px}' +
-      '.gl-row small{display:block;color:var(--muted)}.gl-id{font-variant-numeric:tabular-nums}' +
-      '@media (max-width:700px){.gl-row{grid-template-columns:minmax(0,1fr) auto}.gl-row>div:nth-child(2),.gl-row>div:nth-child(3){grid-column:1}}';
+    '.loot-link{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px}' +
+    '.loot-link select{flex:1 1 200px;min-width:0}.loot-link small{flex:1 1 100%;color:var(--muted)}' +
+    '.gl-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.gl-tools input{flex:1 1 200px;min-width:0}' +
+    '.gl-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px}' +
+    '.gl-row small{display:block;color:var(--muted)}.gl-id{font-variant-numeric:tabular-nums}' +
+    '@media (max-width:700px){.gl-row{grid-template-columns:minmax(0,1fr) auto}.gl-row>div:nth-child(2),.gl-row>div:nth-child(3){grid-column:1}}';
   document.head.append(css);
 
   // ---------- equal split, the same rule as the server ----------
@@ -315,6 +315,7 @@
   async function loadReview() {
     const id = ++reviewLoad;
     const code = appState().code;
+    editing = false;
     review.list.replaceChildren(make('p', 'Loading…', 'muted'));
     try {
       const [data, portalMembers] = await Promise.all([
@@ -362,7 +363,7 @@
       who.append(make('strong', x.handle), make('small', x.source === 'review' ? 'linked by ' + (x.created_by || 'a reviewer') : 'found by name'));
       const player = make('div');
       player.append(make('span', x.game_name || '—'), make('small', 'game id ' + x.game_id, 'gl-id'));
-      const when = make('div', shortDate(x.created_at), 'muted');
+      const whenLinked = make('div', shortDate(x.created_at), 'muted');
       const remove = make('button', 'Remove');
       remove.type = 'button';
       remove.addEventListener('click', async () => {
@@ -381,7 +382,7 @@
           remove.disabled = false;
         }
       });
-      row.append(who, player, when, remove);
+      row.append(who, player, whenLinked, remove);
       return row;
     }) : [make('p', linkData.length ? 'No link matches the search.' : 'No game links yet. They appear when a party loot is sent from the desktop app.', 'muted')]));
   }
@@ -401,7 +402,15 @@
         ? 'Game links are not set up in this portal yet (23_game_links.sql).' : 'Could not load: ' + err.message, 'muted'));
     }
   }
-  // Follow app.js: it shows/hides and refills the review list on every render.
+
+  // ---------- when to (re)load ----------
+  // Redrawing the cards throws away what a reviewer typed or picked, so the review box reloads by itself ONLY when it
+  // appears. While it is shown, app.js redrawing its own list reloads it too, but never while somebody is using it:
+  // a field has the focus, or something was typed or picked since the last load (Refresh, Approve and Reject reload).
+  let editing = false;
+  review.section.addEventListener('input', () => { editing = true; });
+  review.section.addEventListener('change', () => { editing = true; });
+  const inUse = () => editing || review.section.contains(document.activeElement);
   let timer = null;
   let shown = false;
   let lastLoad = 0;
@@ -411,24 +420,26 @@
       const user = appState().user;
       const show = !reviewList.hidden && !!(user && user.can_review);
       review.section.hidden = !show;
-      // Reload when the box appears, or when app.js redraws the page a few seconds later.
       const now = Date.now();
-      if (show && (!shown || now - lastLoad > 3000)) { lastLoad = now; loadReview(); }
+      if (show && !shown) { lastLoad = now; loadReview(); }
+      else if (show && now - lastLoad > 3000 && !inUse()) { lastLoad = now; loadReview(); }
       else if (!show && shown) { ++reviewLoad; review.list.replaceChildren(); }
       shown = show;
-      // The game links: only for admins, on Admin > Members.
-      const st = appState();
-      const showLinks = !!(membersList && st.user && st.user.is_admin && st.view === 'shop' && st.tab === 'admin_members');
-      links.section.hidden = !showLinks;
-      if (showLinks && (!linksShown || now - lastLinksLoad > 3000)) { lastLinksLoad = now; loadLinks(); }
-      else if (!showLinks && linksShown) { ++linkLoad; linkData = []; links.list.replaceChildren(); }
-      linksShown = showLinks;
     }, 80);
   }
+  // The game links (admins, Admin > Members): shown or hidden on every click, loaded only when they appear.
   let linksShown = false;
-  let lastLinksLoad = 0;
+  function syncLinks() {
+    const st = appState();
+    const showLinks = !!(membersList && st.user && st.user.is_admin && st.view === 'shop' && st.tab === 'admin_members');
+    links.section.hidden = !showLinks;
+    if (showLinks && !linksShown) loadLinks();
+    else if (!showLinks && linksShown) { ++linkLoad; linkData = []; links.list.replaceChildren(); }
+    linksShown = showLinks;
+  }
   new MutationObserver(sync).observe(reviewList, { attributes: true, attributeFilter: ['hidden'], childList: true });
-  if (membersList) new MutationObserver(sync).observe(membersList, { childList: true });
-  document.addEventListener('click', () => sync());
+  // After app.js handled the click (it changes the page first), so the state is already the new one.
+  document.addEventListener('click', () => setTimeout(syncLinks, 0));
   sync();
+  syncLinks();
 })();
