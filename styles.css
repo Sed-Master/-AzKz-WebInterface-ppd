@@ -1067,3 +1067,21 @@ footer a {
   .hev::before { background: linear-gradient(180deg, rgba(8,12,20,.92), rgba(8,12,20,.72)); }
   .hev-date, .hev-time, .hev-where { padding-left: 0; margin-left: 0; }
 }
+
+/* Scrollbars that follow the portal theme: thin, dark and without arrow buttons. They apply to the page, the
+   floating windows (wallet, Sell / Buy, My movements, details), the notifications panel, the lists with their
+   own scroll, text areas and the dropdown lists of the selectors. */
+:root {
+  color-scheme: dark;                       /* dark scrollbars, number spinners and dropdown lists */
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 165, 220, .38) transparent;   /* thumb, track */
+}
+/* Browsers without the standard properties (older Safari) */
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: rgba(120, 165, 220, .38); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+  *::-webkit-scrollbar-thumb:hover { background: rgba(77, 227, 240, .6); background-clip: content-box; }
+}

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=88">
+  <link rel="stylesheet" href="styles.css?v=89">
   <link rel="stylesheet" href="landing.css?v=88">
 </head>
 <body>
@@ -76,18 +76,6 @@
         </div>
       </div>
       <div id="home-summary" class="stats" hidden></div>
-      <div id="home-member" hidden>
-        <div class="section-head"><h2>My movements</h2>
-          <span class="toolbar" style="margin:0">
-            <span class="pills" id="movement-filter" role="group" aria-label="Filter">
-              <button type="button" data-filter="all" aria-pressed="true">All</button>
-              <button type="button" data-filter="pending">Pending</button>
-              <button type="button" data-filter="done">Done</button>
-            </span>
-            <button type="button" id="home-sell" class="primary">Sell to Org</button>
-          </span></div>
-        <div id="home-movements" class="card" aria-live="polite"></div>
-      </div>
       <div id="home-about" hidden>
         <div class="section-head"><h2>About us</h2></div>
         <p id="about-text" class="description"></p>
@@ -133,7 +121,7 @@
     <section data-page="shop" hidden>
       <div class="page-title">
         <h1 id="section-title">Market</h1>
-        <button id="new-listing" class="primary" data-tab="publish" hidden>+ New shop listing</button>
+        
       </div>
       <div class="toolbar">
         <div class="pills" id="tabs">
@@ -366,11 +354,23 @@
   <h2>Last transactions</h2>
   <div id="wallet-list"></div>
 </dialog>
+<dialog id="movements-dialog" aria-labelledby="movements-title">
+  <div class="dlg-head"><h3 id="movements-title">My movements</h3><button id="movements-close" type="button" aria-label="Close">✕</button></div>
+  <p class="muted">What you sent to the Org and asked from it: sales, purchases, requests and party loot. Tap a line to open it.</p>
+  <div class="pills" id="movement-filter" role="group" aria-label="Filter">
+    <button type="button" data-filter="all" aria-pressed="true">All</button>
+    <button type="button" data-filter="pending">Pending</button>
+    <button type="button" data-filter="done">Done</button>
+  </div>
+  <div id="home-movements" aria-live="polite"></div>
+</dialog>
 <dialog id="trade-dialog" aria-labelledby="trade-title">
   <div class="dlg-head"><h3 id="trade-title">Sell to Org</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
   <p id="trade-help" class="muted"></p>
   <div class="pills" id="trade-tabs" role="group" aria-label="Category"></div>
-  <div id="trade-cards" class="tiles"></div>
+  <label>Add an item
+    <select id="trade-pick" aria-label="Add an item to the order"></select></label>
+  <p id="trade-empty" class="muted" aria-live="polite"></p>
   <form id="trade-form">
     <h3 id="trade-cart-title">Selling</h3>
     <div id="trade-lines"></div>
@@ -400,7 +400,7 @@
 <script src="config.js?v=88"></script>
 <script src="api.js?v=88"></script>
 <script src="org.js?v=88"></script>
-<script src="app.js?v=97"></script>
+<script src="app.js?v=98"></script>
 <script src="loot.js?v=3"></script>
 <script src="landing.js?v=88"></script>
 <script src="images.js?v=88"></script>

@@ -34,7 +34,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected))/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -303,7 +303,8 @@ function adminPostCard(x) {
 }
 // Every tab of the shop page belongs to one section.
 const SECTIONS = {
-  wikelo: 'market', crafted: 'market', services: 'market', custom: 'market', publish: 'market',
+  wikelo: 'market', crafted: 'market', services: 'market', custom: 'market',
+  publish: 'admin', // services are posted from Admin > Shop listings only
   review: 'admin',
   admin_akp: 'admin', admin_listings: 'admin', admin_events: 'admin',
   admin_missions: 'admin', admin_inventory: 'admin', admin_items: 'admin', admin_requests: 'admin', admin_log: 'admin', admin_database: 'admin',
@@ -382,8 +383,6 @@ function updateTabs() {
   const canReview = !!(state.user && state.user.can_review);
   const isAdmin = !!(state.user && state.user.is_admin);
   $('section-title').textContent = TITLES[section];
-  // Items are not posted by hand: the Org's stock appears as cards. Only services are posted.
-  $('new-listing').hidden = !(isAdmin && state.tab === 'services');
   document.querySelectorAll('#tabs [data-tab]').forEach(b => {
     const tab = b.dataset.tab;
     const allowed = tab === 'custom' ? CUSTOM_SERVICE_ENABLED && isMember
@@ -673,11 +672,15 @@ const vaultPlace = r => {
     // My Account
     '.home-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start}@media (max-width:900px){.home-duo{grid-template-columns:minmax(0,1fr)}}' +
     '.stack.compact,.home-duo .stack{gap:8px}' +
-    '.card.mini{padding:10px 14px;border-radius:14px}.card.mini h3{margin:0;font-size:1rem}.card.mini p{margin:2px 0}' +
-    '.card.mini .description,.card.mini .goal small{display:none}.card.mini .goal{margin-top:6px}.card.mini .goal progress{height:6px}.card.mini .goal-label{font-size:.85rem}' +
-    '.hev.mini{min-height:92px;padding:12px 16px;gap:12px;grid-template-columns:minmax(0,1fr) auto;border-radius:14px}' +
-    '.hev.mini .hev-desc,.hev.mini .hev-where{display:none}.hev.mini .hev-title{font-size:1rem;margin:0 0 4px}' +
-    '.hev.mini .hev-date,.hev.mini .hev-time{padding-left:0;font-size:.95rem}.hev.mini .hev-btn{margin-top:6px;padding:4px 12px;font-size:.82rem}.hev.mini .hev-live{margin-bottom:4px}' +
+    // missions and events of My Account: they have the room that My movements used to take
+    '.home-duo{gap:0 24px}' +
+    '.card.cozy{padding:14px 18px}.card.cozy h3{margin:0 0 2px;font-size:1.05rem}.card.cozy p{margin:3px 0}' +
+    '.card.cozy .description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;white-space:normal}' +
+    '.card.cozy .goal{margin-top:8px}' +
+    '.hev.cozy{min-height:150px;padding:18px 22px;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,.9fr)}' +
+    '.hev.cozy .hev-title{font-size:1.15rem;margin:0 0 8px}.hev.cozy .hev-date,.hev.cozy .hev-time{padding-left:0;font-size:1.05rem}.hev.cozy .hev-where{margin-left:0}' +
+    '.hev.cozy .hev-desc{padding:14px 18px;font-size:.95rem}.hev.cozy .hev-desc p{-webkit-line-clamp:3;line-clamp:3}' +
+    '@media (max-width:760px){.hev.cozy{grid-template-columns:1fr}.hev.cozy .hev-desc{padding:0}}' +
     '.mv{display:grid;grid-template-columns:7rem 6.5rem minmax(0,1fr) 8.5rem 7.5rem;gap:10px;align-items:center;padding:9px 6px;border-top:1px solid var(--line);font-size:.9rem}' +
     '.mv-head{border-top:0;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}' +
     '.mv-type{font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--akp)}' +
@@ -686,20 +689,19 @@ const vaultPlace = r => {
     '@media (max-width:700px){.mv{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.mv-head{display:none}.mv-detail{grid-column:1/-1;white-space:normal}.mv-amount{text-align:right}}' +
     '#movement-filter{display:inline-flex}' +
     // Wallet and trade windows
-    '#wallet-dialog,#trade-dialog{width:min(760px,calc(100% - 24px))}.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.dlg-head h3{margin:0}' +
+    '#wallet-dialog,#trade-dialog{width:min(760px,calc(100% - 24px))}#movements-dialog{width:min(920px,calc(100% - 24px))}.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.dlg-head h3{margin:0}' +
     '.wl{display:grid;grid-template-columns:7rem minmax(0,1fr) auto;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:.9rem}.wl-reason{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '#wallet-list{display:block}#wallet-dialog form{max-width:none;margin-top:12px}' +
-    '.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin:12px 0}' +
-    '.tile{display:grid;justify-items:center;gap:4px;padding:8px;text-align:center;border-radius:14px;font-size:.85rem}.tile[aria-pressed=true]{border-color:var(--akp);background:#17283f}' +
-    '.tile b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}' +
-    '.thumb,.tile-img{position:relative;display:grid;place-content:center;overflow:hidden;color:#fff;font-weight:800;border-radius:10px}.thumb{width:46px;height:46px;font-size:.85rem}.tile-img{width:100%;aspect-ratio:4/3}' +
+    '.thumb{position:relative;display:grid;place-content:center;overflow:hidden;color:#fff;font-weight:800;border-radius:10px;width:46px;height:46px;font-size:.85rem}' +
+    '#trade-empty{margin:4px 0;min-height:1.2em}#trade-form{max-width:none}' +
+    '.trade-line>span:first-child{min-width:0;overflow-wrap:anywhere}' +
     '.thumb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}' +
-    '.trade-line{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(5rem,auto) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}.trade-line input{width:100%}' +
+    '.trade-line{display:grid;grid-template-columns:minmax(0,1fr) 136px minmax(5rem,auto) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}.trade-line input{width:100%}' +
     '@media (max-width:520px){.trade-line{grid-template-columns:minmax(0,1fr) auto}.trade-line input{grid-column:1}}' +
     // AzKz Vault
-    '.vault-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:10px}' +
+    '.vault-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media (max-width:820px){.vault-grid{grid-template-columns:minmax(0,1fr)}}' +
     '.vitem{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
-    '.vitem-info{display:grid;min-width:0}.vitem-info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.vitem-info{display:grid;min-width:0}.vitem-info strong{white-space:normal;overflow-wrap:anywhere;line-height:1.25}' +
     '.vitem-side{display:grid;justify-items:end;gap:4px;text-align:right}.vitem-tag{color:#4cd78a;font-size:.76rem}.vitem-side button{padding:4px 12px;font-size:.82rem}' +
     '#vault-q{flex:1 1 220px;min-width:0}#vault-type{flex:0 1 190px;min-width:0}' +
     '.vault-tools{align-items:center}.vault-tools label.check{margin:0}';
@@ -1473,11 +1475,50 @@ async function loadAuecPrices(code) {
     auecReady = false; // the AKP list keeps working without it
   }
 }
+// "Delete this item" in the Item list form, shown while an existing item is being edited (needs 20_delete_item.sql).
+// It only works when nothing uses the item; otherwise the server says what uses it and the item has to be disabled.
+const deleteItemBox = el('div', undefined, 'delete-row');
+const deleteItemReason = el('input');
+Object.assign(deleteItemReason, { maxLength: 300, placeholder: 'Reason (optional)' });
+deleteItemReason.setAttribute('aria-label', 'Reason for deleting this item');
+const deleteItemButton = el('button', 'Delete this item', 'danger');
+deleteItemButton.type = 'button';
+deleteItemBox.append(el('span', 'Delete this item from the Item list', 'muted'),
+  el('small', 'Only possible when nothing uses it: no vault stock, sales, party loot, missions or shop listings. Otherwise untick "Available in item selectors" instead.', 'muted'),
+  deleteItemReason, deleteItemButton);
+deleteItemBox.hidden = true;
+$('catalog-form').append(deleteItemBox);
+function showDeleteItem() {
+  deleteItemBox.hidden = !(editingEntry && !editingEntry.isNew);
+  if (deleteItemBox.hidden) deleteItemReason.value = '';
+}
+deleteItemButton.onclick = async () => {
+  if (!editingEntry || editingEntry.isNew) return;
+  const target = editingEntry;
+  const entry = adminCatalog.find(c => c.id === target.id);
+  const name = entry ? entry.item_name : 'this item';
+  if (!await askConfirm(`Delete "${name}" from the Item list? This cannot be undone. It only works when nothing uses the item.`)) return;
+  deleteItemButton.disabled = true;
+  const code = state.code;
+  try {
+    await rpc(code, 'delete_catalog_item', { p_item_id: target.id, p_version: target.version || '', p_reason: deleteItemReason.value });
+    if (code !== state.code) return;
+    if (editingEntry === target) resetCatalogForm();
+    $('status').textContent = `Item deleted: ${name}.`;
+    renderAdmin();
+  } catch (err) {
+    if (code === state.code) $('status').textContent = /could not find the function/i.test(err.message)
+      ? 'Run 20_delete_item.sql in Supabase to delete items.' : 'Not deleted: ' + err.message;
+  } finally {
+    deleteItemButton.disabled = false;
+  }
+};
 function resetCatalogForm() {
   editingEntry = null;
   $('catalog-form').reset();
   $('catalog-title').textContent = 'Add item to the list';
   document.querySelectorAll('#admin-catalog-list .vrow.editing').forEach(n => n.classList.remove('editing'));
+  showDeleteItem();
 }
 function catalogData(form) {
   const f = form.elements;
@@ -1497,6 +1538,7 @@ function editEntry(entry) {
   f.buying.checked = entry.buying;
   f.buying.disabled = !entry.active;
   $('catalog-title').textContent = 'Edit item: ' + entry.item_name;
+  showDeleteItem();
   showCatalog(); // highlight the row being edited
   $('catalog-form').scrollIntoView({ block: 'start' });
   f.item_name.focus();
@@ -2049,7 +2091,17 @@ function drawMovements() {
 document.querySelectorAll('#movement-filter button').forEach(b => {
   b.onclick = () => { movementFilter = b.dataset.filter; movementLimit = 30; drawMovements(); };
 });
-$('home-sell').onclick = () => openTrade('sell');
+// My movements is a floating window: it opens from the "Waiting for the Org" and "Needs your OK" tiles.
+function openMovements(filter) {
+  if (!state.user || !state.user.is_member || $('movements-dialog').open) return;
+  closeMenus();
+  movementLimit = 30;
+  // Nothing pending: show everything instead of an empty list.
+  movementFilter = filter || (movements.some(m => m.state === 'pending') ? 'pending' : 'all');
+  drawMovements();
+  $('movements-dialog').showModal();
+}
+$('movements-close').onclick = () => $('movements-dialog').close();
 const shuffled = list => {
   const copy = list.slice();
   for (let i = copy.length - 1; i > 0; i--) {
@@ -2101,7 +2153,6 @@ function renderHome() {
   }));
   $('join-box').hidden = !(ORG.joinSteps || []).length;
   $('join-steps').replaceChildren(...(ORG.joinSteps || []).map(text => el('li', text)));
-  $('home-member').hidden = !isMember;
   $('home-summary').hidden = !isMember;
   $('home-missions-box').hidden = !isMember;
   $('home-listings-box').hidden = true;
@@ -2117,9 +2168,9 @@ function renderHome() {
       }
     }
   };
-  // At most 3 upcoming events, as compact banners.
+  // At most 3 upcoming events.
   block('home-events', upcomingEvents, (box, events) => {
-    box.replaceChildren(...(events.length ? events.slice(0, 3).map(x => homeEventCard(x, true))
+    box.replaceChildren(...(events.length ? events.slice(0, 3).map(x => homeEventCard(x, 'cozy'))
       : [el('p', 'No upcoming events yet.', 'muted')]));
   });
   if (!isMember) return;
@@ -2128,11 +2179,11 @@ function renderHome() {
     box.replaceChildren(...services.slice(0, 3).map(postCard));
     $('home-listings-box').hidden = !services.length;
   });
-  // 3 missions at random, as compact cards.
+  // 3 missions at random.
   block('home-missions', () => api.getMissions(code), (box, missions) => {
     const running = missions.filter(m => m.phase === 'running');
     const pool = running.length ? running : missions;
-    box.replaceChildren(...(pool.length ? shuffled(pool).slice(0, 3).map(m => { const n = missionCard(m, false); n.classList.add('mini'); return n; })
+    box.replaceChildren(...(pool.length ? shuffled(pool).slice(0, 3).map(m => { const n = missionCard(m, false); n.classList.add('cozy'); return n; })
       : [el('p', 'No active missions right now.', 'muted')]));
   });
   block('home-movements', () => loadMovements(code), (box, list) => { movements = list; drawMovements(); });
@@ -2145,9 +2196,9 @@ function renderHome() {
       statButton('Available AKP', formatNumber(wallet.available),
         Number(wallet.reserved) ? formatNumber(wallet.reserved) + ' reserved · open the wallet' : 'Open the wallet', openWallet),
       statButton('Waiting for the Org', String(movements.filter(m => m.state === 'pending').length),
-        'sales, purchases and requests', () => { movementFilter = 'pending'; drawMovements(); $('home-movements').scrollIntoView({ block: 'nearest' }); }, false, 'stat-waiting'),
+        'open my movements', () => openMovements(), false, 'stat-waiting'),
       statButton('Needs your OK', String(alerts), alerts ? 'accept a price or confirm a delivery' : 'nothing waiting for you',
-        () => { movementFilter = 'pending'; drawMovements(); $('home-movements').scrollIntoView({ block: 'nearest' }); }, alerts),
+        () => openMovements('pending'), alerts),
       me.can_review ? statButton('Sales to review', String(reviews), reviews ? 'waiting for review' : 'all reviewed',
         () => { state.view = 'shop'; state.tab = 'review'; render(); }, reviews) : null,
     ].filter(Boolean));
@@ -2660,6 +2711,18 @@ function drawTradeShell() {
   $('trade-notes-label').textContent = buying ? 'Notes (where to meet, when you are online)' : 'Notes (quality, delivery location, availability)';
   $('trade-submit').textContent = buying ? 'Send purchase order' : 'Submit to Org';
 }
+// Short text under the dropdown: loading, errors, or why there is nothing to pick.
+function tradeNote(text, warn) {
+  $('trade-empty').textContent = text || '';
+  $('trade-empty').className = warn ? 'vwarn' : 'muted';
+}
+const tradeOption = (item, buying) => {
+  const text = `${item.priority ? '★ ' : ''}${item.item_name} · ${amount(item.akp_price)} AKP/${perUnit(item.unit)}` +
+    (buying ? ` · ${qtyText(item.stock, item.unit)} in stock` : '') + (item.mission ? ' · Mission' : '');
+  const option = new Option(text, item.id);
+  option.title = item.item_name;
+  return option;
+};
 function drawTrade() {
   drawTradeShell();
   const tabs = tradeTabs();
@@ -2673,23 +2736,18 @@ function drawTrade() {
   }));
   const pool = tradePool(tradeGroup);
   const buying = tradeMode === 'buy';
-  $('trade-cards').replaceChildren(...(pool.length ? pool.map(item => {
-    const on = tradeCart.some(c => c.id === item.id);
-    const tile = el('button', undefined, 'tile');
-    tile.type = 'button';
-    tile.setAttribute('aria-pressed', String(on));
-    tile.setAttribute('aria-label', (on ? 'Remove ' : 'Add ') + item.item_name);
-    tile.append(thumb(item, 'tile-img'), el('b', item.item_name),
-      el('span', `${amount(item.akp_price)} AKP/${perUnit(item.unit)}`, 'muted'),
-      item.priority ? el('span', '★ Priority', 'tag tag-priority') : buying ? el('span', `${qtyText(item.stock, item.unit)} in stock`, 'muted') : '');
-    tile.onclick = () => {
-      if (on) tradeCart = tradeCart.filter(c => c.id !== item.id);
-      else if (tradeCart.length < 20) tradeCart.push({ id: item.id, qty: '' });
-      drawTrade();
-    };
-    return tile;
-  }) : [el('p', tradeGroup === 'services' ? 'The Org has not listed services here yet.'
-    : buying ? 'Nothing in stock in this category.' : 'The Org is not buying anything in this category right now.', 'muted')]));
+  // The dropdown lists what is not in the order yet; choosing an item adds it below.
+  const added = new Set(tradeCart.map(c => c.id));
+  const available = pool.filter(item => !added.has(item.id));
+  const pick = $('trade-pick');
+  pick.replaceChildren(new Option(available.length ? `Choose an item to add… (${available.length})` : 'Nothing to add', ''),
+    ...available.map(item => tradeOption(item, buying)));
+  pick.value = '';
+  pick.disabled = !available.length;
+  tradeNote(!pool.length
+    ? (tradeGroup === 'services' ? 'The Org has not listed services here yet.'
+      : buying ? 'Nothing in stock in this category.' : 'The Org is not buying anything in this category right now.')
+    : !available.length ? 'You added every item of this category.' : '');
   // The chosen items, with their quantities.
   $('trade-lines').replaceChildren(...(tradeCart.length ? tradeCart.map(c => {
     const item = tradeItem(c.id);
@@ -2713,7 +2771,7 @@ function drawTrade() {
     row.append(el('span', item ? item.item_name : 'Unknown item'), qty, value, remove);
     refresh();
     return row;
-  }) : [el('p', buying ? 'Tap the cards of what you want to buy.' : 'Tap the cards of what you are selling.', 'muted')]));
+  }) : [el('p', buying ? 'Choose the items you want to buy in the list above.' : 'Choose the items you are selling in the list above.', 'muted')]));
   drawTradeTotal();
   $('trade-submit').disabled = !tradeCart.length;
 }
@@ -2725,7 +2783,9 @@ async function openTrade(mode, itemId) {
   $('trade-form').reset();
   $('trade-msg').textContent = '';
   drawTradeShell();
-  $('trade-cards').replaceChildren(el('p', 'Loading…', 'muted'));
+  $('trade-pick').replaceChildren(new Option('Loading…', ''));
+  $('trade-pick').disabled = true;
+  tradeNote('');
   $('trade-lines').replaceChildren();
   $('trade-submit').disabled = true;
   $('trade-dialog').showModal();
@@ -2749,10 +2809,28 @@ async function openTrade(mode, itemId) {
     const qty = $('trade-lines').querySelector('input');
     if (qty) qty.focus();
   } catch (err) {
-    if (code === state.code) $('trade-cards').replaceChildren(el('p', err.message, 'vwarn'));
+    if (code === state.code) {
+      $('trade-pick').replaceChildren(new Option('Nothing to add', ''));
+      tradeNote(err.message, true);
+    }
   }
 }
 $('trade-close').onclick = () => $('trade-dialog').close();
+// Choosing an item in the dropdown adds it to the order and puts the cursor in its quantity.
+$('trade-pick').addEventListener('change', () => {
+  const id = $('trade-pick').value;
+  if (!id || tradeCart.some(c => c.id === id)) return;
+  if (tradeCart.length >= 20) {
+    $('trade-msg').textContent = 'An order can have up to 20 items.';
+    $('trade-pick').value = '';
+    return;
+  }
+  $('trade-msg').textContent = '';
+  tradeCart.push({ id, qty: '' });
+  drawTrade();
+  const inputs = $('trade-lines').querySelectorAll('input');
+  if (inputs.length) inputs[inputs.length - 1].focus();
+});
 $('trade-form').addEventListener('submit', async e => {
   e.preventDefault();
   const msg = $('trade-msg');
@@ -2900,10 +2978,10 @@ function openEvent(x) {
 }
 // Wide event banner for the home page: event image as background, title, date and time on the left,
 // description framed in the middle.
-function homeEventCard(x, mini) {
+function homeEventCard(x, size) {
   const start = new Date(x.starts_at);
   const node = document.createElement('article');
-  node.className = 'hev' + (mini ? ' mini' : '');
+  node.className = 'hev' + (size ? ' ' + size : '');
   const bg = x.image_url ? image(x.image_url, '', 'hev-bg') : null;
   if (bg) node.append(bg);
   const info = el('div', undefined, 'hev-info');
@@ -3010,7 +3088,7 @@ function render() {
     $('notification-list').replaceChildren(); shownNotifications = [];
     resetEventForm(); resetMissionForm(); resetGrantForm();
     $('custom-form').reset();
-    ['trade-dialog', 'wallet-dialog', 'detail'].forEach(id => $(id).close());
+    ['trade-dialog', 'wallet-dialog', 'movements-dialog', 'detail'].forEach(id => $(id).close());
     $('detail-body').replaceChildren();
   }
   closeMenus();
