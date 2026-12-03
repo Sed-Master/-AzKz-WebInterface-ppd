@@ -1,11 +1,14 @@
-// Party loot in the website (needs 14_party_loot.sql and 18_org_trade_rework.sql). Load it AFTER app.js.
+// Party loot in the website (needs 14_party_loot.sql and 18_org_trade_rework.sql; 23_game_links.sql for the links).
+// Load it AFTER app.js.
 //   * Admin > Review sales: Directors and Executives review the party loot sent from the desktop app.
 //       - The value is the sum of the Item list prices; items without a price are not paid.
 //       - They enter the LOCATION of the loot and the ORGANIZER of the night (both required).
 //       - They can ADD members the app did not detect, and choose who is paid (equal parts).
 //       - They can review loot they sent or are part of themselves.
 //   * Party loot is only for Directors and Executives (the server refuses it to anybody else). They see what
-//     they sent in My Account > My movements.
+//     they sent in My Account > My movements. The desktop app sends ONE party loot per item.
+//   * A player the portal did not recognize can be LINKED to a portal member with one click (it is remembered by the
+//     game id of the player), and Admin > Members lists the links so a wrong one can be removed.
 (() => {
   const reviewList = document.getElementById('review-list');
   if (!reviewList || typeof rpc !== 'function') return;
@@ -35,7 +38,13 @@
     '.loot-x{padding:2px 8px;line-height:1}' +
     '.loot-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}.loot-row label{flex:1 1 180px;margin:0}' +
     '.loot-row input,.loot-row select{width:100%}.loot-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.loot-add select{flex:1 1 200px;min-width:0}' +
-    '.loot-value{margin:6px 0 0;font-weight:600}.loot-preview{margin:6px 0 0;font-size:.9rem}.loot-preview.bad{color:#ff8a8a}';
+    '.loot-value{margin:6px 0 0;font-weight:600}.loot-preview{margin:6px 0 0;font-size:.9rem}.loot-preview.bad{color:#ff8a8a}' +
+      '.loot-link{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px}' +
+      '.loot-link select{flex:1 1 200px;min-width:0}.loot-link small{flex:1 1 100%;color:var(--muted)}' +
+      '.gl-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.gl-tools input{flex:1 1 200px;min-width:0}' +
+      '.gl-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px}' +
+      '.gl-row small{display:block;color:var(--muted)}.gl-id{font-variant-numeric:tabular-nums}' +
+      '@media (max-width:700px){.gl-row{grid-template-columns:minmax(0,1fr) auto}.gl-row>div:nth-child(2),.gl-row>div:nth-child(3){grid-column:1}}';
   document.head.append(css);
 
   // ---------- equal split, the same rule as the server ----------
@@ -75,8 +84,10 @@
     // Rows of the party: the ones the app sent plus the ones added by hand here.
     const rows = (entry.members || []).map(m => ({
       handle: m.handle, percent: Number(m.percent), eligible: !!m.eligible, is_member: !!m.is_member,
-      manual: false, tick: !!m.is_member && !!m.eligible,
+      manual: false, tick: !!m.is_member && !!m.eligible, game_id: m.game_id || null, game_name: m.game_name || '',
     }));
+    // The links exist only once 23_game_links.sql is installed: its answers carry the game id of each player.
+    const linkReady = (entry.members || []).some(m => 'game_id' in m);
     const party = make('ul', undefined, 'loot-party');
     const amounts = new Map();
     const preview = make('p', '', 'loot-preview');
@@ -147,6 +158,10 @@
         box.addEventListener('change', () => { r.tick = box.checked; showSplit(); });
         const name = make('div', undefined, 'loot-name');
         name.append(make('strong', r.handle), document.createTextNode(r.manual ? ' · added by hand' : ` · ${num(r.percent)} %`));
+        // The portal found this player by game id: say what the game calls them when it is another name.
+        if (r.is_member && r.game_name && !same(r.game_name, r.handle)) {
+          name.append(document.createTextNode(` · in game: ${r.game_name}`));
+        }
         const amount = make('span', '', 'akp');
         amounts.set(r.handle, amount);
         name.append(document.createTextNode(' '), amount);
@@ -165,8 +180,52 @@
           });
           row.append(remove);
         } else row.append(make('span'));
+        if (linkReady && !r.is_member && !r.manual) row.append(linkControl(r));
         party.append(row);
       });
+    };
+    // One click: this player is that portal member. With a game id it is remembered for good.
+    const linkControl = r => {
+      const permanent = !!r.game_id;                 // with a game id the link is remembered for good
+      const wrap = make('div', undefined, 'loot-link');
+      const pick = make('select');
+      pick.setAttribute('aria-label', 'Portal member that is ' + r.handle);
+      const inParty = new Set(rows.map(x => x.handle.toLowerCase()));
+      const names = portalMembers.map(m => String(m.handle)).filter(h => !inParty.has(h.toLowerCase()))
+        .sort((a, b) => a.localeCompare(b));
+      pick.replaceChildren(new Option(names.length ? 'This player is…' : 'Everybody is already in the party', ''),
+        ...names.map(h => new Option(h, h)));
+      pick.disabled = !names.length;
+      const link = make('button', 'Link');
+      link.type = 'button';
+      link.addEventListener('click', async () => {
+        const chosen = pick.value;
+        if (!chosen) { say('Choose the portal member that ' + r.handle + ' is.'); pick.focus(); return; }
+        if (!await ask(`Link "${r.handle}"${permanent ? ' (game id ' + r.game_id + ')' : ''} to ${chosen}? ` +
+          (permanent ? 'The portal will recognize this player by the game id from now on. ' : 'Only for this loot: the app did not send a game id. ') +
+          'A wrong link pays the wrong person; it is recorded in the Change log.')) return;
+        pick.disabled = link.disabled = true;
+        const code = appState().code;
+        try {
+          const answer = await rpc(code, 'link_loot_member',
+            { p_loot_id: entry.id, p_member_handle: r.handle, p_profile_handle: chosen });
+          if (code !== appState().code) return;
+          r.game_name = r.game_name || r.handle;
+          r.handle = answer.handle;
+          r.is_member = true;
+          r.tick = !!r.eligible;
+          say(`${r.game_name} is ${r.handle}` + (answer.saved ? ': remembered by game id.' : '.'));
+          drawParty(); fillOrganizer(); fillAdd(); showSplit();
+        } catch (err) {
+          say(err.message);
+          pick.disabled = link.disabled = false;
+        }
+      });
+      wrap.append(pick, link);
+      wrap.append(make('small', permanent
+        ? 'Not a portal member yet. If you link it, the portal remembers this game id (' + r.game_id + ').'
+        : 'Not a portal member. The app did not send a game id, so the link only counts for this loot.'));
+      return wrap;
     };
     addSelect.addEventListener('change', () => {
       const handle = addSelect.value;
@@ -274,6 +333,74 @@
         : 'Could not load: ' + err.message, 'muted'));
     }
   }
+  // ---------- Admin > Members: the game links (needs 23_game_links.sql) ----------
+  // Which game id belongs to which portal member. A wrong link pays the wrong person, so an admin can remove it.
+  const links = box('Game links', () => loadLinks());
+  const linkSearch = make('input');
+  Object.assign(linkSearch, { type: 'search', placeholder: 'Search a name or a game id' });
+  linkSearch.setAttribute('aria-label', 'Search the game links');
+  const linkReason = make('input');
+  Object.assign(linkReason, { maxLength: 300, placeholder: 'Reason for removing (optional)' });
+  linkReason.setAttribute('aria-label', 'Reason for removing a link');
+  const linkTools = make('div', undefined, 'gl-tools');
+  linkTools.append(linkSearch, linkReason);
+  links.list.before(linkTools);
+  links.section.append(make('p', 'Made by themselves when a name matches a portal handle, or by a reviewer in Review sales. ' +
+    'The game id of a player never changes, even if the name does.', 'muted'));
+  const membersList = document.getElementById('members-list');
+  if (membersList) membersList.before(links.section);
+  let linkData = [];
+  let linkLoad = 0;
+  const shortDate = value => new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  function drawLinks() {
+    const term = linkSearch.value.trim().toLowerCase();
+    const shownLinks = linkData.filter(x => !term || `${x.handle} ${x.game_name} ${x.game_id}`.toLowerCase().includes(term));
+    links.title.textContent = 'Game links' + (linkData.length ? ` (${linkData.length})` : '');
+    links.list.replaceChildren(...(shownLinks.length ? shownLinks.map(x => {
+      const row = make('div', undefined, 'gl-row');
+      const who = make('div');
+      who.append(make('strong', x.handle), make('small', x.source === 'review' ? 'linked by ' + (x.created_by || 'a reviewer') : 'found by name'));
+      const player = make('div');
+      player.append(make('span', x.game_name || '—'), make('small', 'game id ' + x.game_id, 'gl-id'));
+      const when = make('div', shortDate(x.created_at), 'muted');
+      const remove = make('button', 'Remove');
+      remove.type = 'button';
+      remove.addEventListener('click', async () => {
+        if (!await ask(`Remove the link of ${x.game_name || x.game_id} (game id ${x.game_id}) with ${x.handle}? ` +
+          'The next party loot will not recognize this player by the game id.')) return;
+        remove.disabled = true;
+        const code = appState().code;
+        try {
+          await rpc(code, 'remove_game_link', { p_game_id: x.game_id, p_reason: linkReason.value });
+          if (code !== appState().code) return;
+          say('Link removed.');
+          linkReason.value = '';
+          loadLinks();
+        } catch (err) {
+          say(err.message);
+          remove.disabled = false;
+        }
+      });
+      row.append(who, player, when, remove);
+      return row;
+    }) : [make('p', linkData.length ? 'No link matches the search.' : 'No game links yet. They appear when a party loot is sent from the desktop app.', 'muted')]));
+  }
+  linkSearch.addEventListener('input', drawLinks);
+  async function loadLinks() {
+    const id = ++linkLoad;
+    const code = appState().code;
+    links.list.replaceChildren(make('p', 'Loading…', 'muted'));
+    try {
+      const data = await rpc(code, 'game_links_list');
+      if (id !== linkLoad || code !== appState().code) return;
+      linkData = Array.isArray(data) ? data : [];
+      drawLinks();
+    } catch (err) {
+      if (id !== linkLoad || code !== appState().code) return;
+      links.list.replaceChildren(make('p', notInstalled(err)
+        ? 'Game links are not set up in this portal yet (23_game_links.sql).' : 'Could not load: ' + err.message, 'muted'));
+    }
+  }
   // Follow app.js: it shows/hides and refills the review list on every render.
   let timer = null;
   let shown = false;
@@ -289,8 +416,19 @@
       if (show && (!shown || now - lastLoad > 3000)) { lastLoad = now; loadReview(); }
       else if (!show && shown) { ++reviewLoad; review.list.replaceChildren(); }
       shown = show;
+      // The game links: only for admins, on Admin > Members.
+      const st = appState();
+      const showLinks = !!(membersList && st.user && st.user.is_admin && st.view === 'shop' && st.tab === 'admin_members');
+      links.section.hidden = !showLinks;
+      if (showLinks && (!linksShown || now - lastLinksLoad > 3000)) { lastLinksLoad = now; loadLinks(); }
+      else if (!showLinks && linksShown) { ++linkLoad; linkData = []; links.list.replaceChildren(); }
+      linksShown = showLinks;
     }, 80);
   }
+  let linksShown = false;
+  let lastLinksLoad = 0;
   new MutationObserver(sync).observe(reviewList, { attributes: true, attributeFilter: ['hidden'], childList: true });
+  if (membersList) new MutationObserver(sync).observe(membersList, { childList: true });
+  document.addEventListener('click', () => sync());
   sync();
 })();
