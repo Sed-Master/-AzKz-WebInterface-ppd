@@ -2095,6 +2095,12 @@ function markButtons(m) {
 // its progress is the stock in the vault, and it is a priority when the vault has none.
 const isRestock = m => m.kind === 'restock';
 const isRestockPriority = m => isRestock(m) && !!m.priority;
+// The order of the missions a member sees. What the member marked always comes FIRST ("working on it", then favorites),
+// then the restock missions with nothing in the vault (priority for the Org), then everything else in the order the
+// server gave. The sort is stable, so inside each group the server order is kept.
+const missionRank = m => (m.in_progress ? 0 : m.favorite ? 1 : isRestockPriority(m) ? 2 : 3);
+const orderMissions = list => list.map((m, i) => ({ m, i }))
+  .sort((a, b) => (missionRank(a.m) - missionRank(b.m)) || (a.i - b.i)).map(x => x.m);
 function missionCard(m, forMember) {
   const restock = isRestock(m);
   const first = (m.items && m.items[0]) || {};
@@ -2155,8 +2161,8 @@ function renderMissions() {
   document.querySelectorAll('#mission-filter button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.filter === missionFilter));
   });
-  fill('missions-list', async () => (await api.getMissions(code))
-    .filter(m => missionFilter === 'all' || m[missionFilter]), m => missionCard(m, true));
+  fill('missions-list', async () => orderMissions((await api.getMissions(code))
+    .filter(m => missionFilter === 'all' || m[missionFilter])), m => missionCard(m, true));
 }
 document.querySelectorAll('#mission-filter button').forEach(button => {
   button.onclick = () => { missionFilter = button.dataset.filter; render(); };
@@ -2277,13 +2283,11 @@ $('movements-close').onclick = () => $('movements-dialog').close();
 // of the server); the free places are filled with random running missions, chosen once per session so the page does
 // not change every time it is redrawn.
 let homeRandomIds = [];
-// Fixed missions: a restock mission with nothing in the vault (priority for the Org), the ones you are working on,
-// and your favorites.
+// Fixed missions, in this order: the ones you are working on, your favorites, and then the restock missions with
+// nothing in the vault (priority for the Org). What you marked is never pushed out by a restock mission.
 const isFixedMission = m => m.in_progress || m.favorite || isRestockPriority(m);
 function homeMissions(missions, limit) {
-  const rank = m => (isRestockPriority(m) ? 0 : m.in_progress ? 1 : 2);
-  const marked = missions.filter(isFixedMission)
-    .map((m, i) => ({ m, i })).sort((a, b) => (rank(a.m) - rank(b.m)) || (a.i - b.i)).map(x => x.m);
+  const marked = orderMissions(missions.filter(isFixedMission));
   const fixed = marked.slice(0, limit);
   const room = limit - fixed.length;
   if (room <= 0) return fixed;
@@ -2934,7 +2938,7 @@ $('grant-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-// ---------- Night logs exported from the desktop app (needs 18_org_trade_rework.sql) ----------
+// ---------- Party Logs: the logs of events and sessions sent from the desktop app (needs 18_org_trade_rework.sql) ----------
 const timeText = value => new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 function logDuration(from, to) {
   const seconds = Math.max(0, Math.round((new Date(to) - new Date(from)) / 1000));
@@ -3003,7 +3007,7 @@ async function renderLogs() {
   } catch (err) {
     if (id !== renderId) return;
     box.replaceChildren(el('p', /could not find the function|not found/i.test(err.message)
-      ? 'Night logs are not set up in this portal yet (18_org_trade_rework.sql).' : 'Could not load: ' + err.message, 'muted'));
+      ? 'Party Logs are not set up in this portal yet (18_org_trade_rework.sql).' : 'Could not load: ' + err.message, 'muted'));
   }
 }
 // ---------- Sales to the organization ----------
