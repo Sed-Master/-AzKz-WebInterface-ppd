@@ -4,12 +4,11 @@
 //       - They enter the LOCATION of the loot and the ORGANIZER of the night (both required).
 //       - They can ADD members the app did not detect, and choose who is paid (equal parts).
 //       - They can review loot they sent or are part of themselves.
-//   * AKP Shop > Sell / Buy: members see "My party loot" (what they sent and what they were part of).
+//   * Party loot is only for Directors and Executives (the server refuses it to anybody else). They see what
+//     they sent in My Account > My movements.
 (() => {
   const reviewList = document.getElementById('review-list');
-  const mySales = document.getElementById('my-sales');
-  const sellPanel = document.getElementById('sell-panel');
-  if (!reviewList || !mySales || !sellPanel || typeof rpc !== 'function') return;
+  if (!reviewList || typeof rpc !== 'function') return;
 
   const appState = () => (window.AzKzApp && window.AzKzApp.state) || (typeof state !== 'undefined' ? state : {});
   const ask = message => (typeof askConfirm === 'function' ? askConfirm(message) : Promise.resolve(window.confirm(message)));
@@ -234,26 +233,7 @@
     return node;
   }
 
-  // ---------- my party loot (members) ----------
-  function mineCard(entry) {
-    const names = { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' };
-    const node = make('article', undefined, 'card');
-    node.append(make('h3', names[entry.status] || entry.status, 'status-' + entry.status),
-      make('p', `${when(entry.created_at)} · sent by ${entry.submitter || entry.organizer}`, 'muted'), linesList(entry));
-    if (entry.status === 'approved') {
-      node.append(make('p', `Value ${num(entry.total_akp)} AKP · your share ${num(entry.my_akp)} AKP`, 'akp'));
-      node.append(make('p', `Organizer: ${entry.organizer} · Location: ${entry.location || '—'}`, 'muted'));
-      const paidList = (entry.members || []).filter(m => m.included && Number(m.akp) > 0).map(m => `${m.handle} ${num(m.akp)}`);
-      node.append(make('p', 'Paid: ' + (paidList.join(', ') || 'nobody'), 'muted'));
-      const later = (entry.members || []).filter(m => !m.is_member).map(m => m.handle);
-      if (later.length) node.append(make('p', 'aUEC by the organizer: ' + later.join(', '), 'muted'));
-    }
-    if (entry.reviewer) node.append(make('p', 'Reviewed by: ' + entry.reviewer, 'muted'));
-    if (entry.review_note) node.append(make('p', 'Reviewer note: ' + entry.review_note));
-    return node;
-  }
-
-  // ---------- the two boxes ----------
+  // ---------- the review box ----------
   function box(titleText, refresh) {
     const section = make('section', undefined, 'loot-box');
     section.hidden = true;
@@ -269,12 +249,9 @@
     return { section, title, list };
   }
   const review = box('Party loot', force => loadReview(force));
-  const mine = box('My party loot', force => loadMine(force));
   reviewList.after(review.section);
-  mySales.after(mine.section);
 
   let reviewLoad = 0;
-  let mineLoad = 0;
   const notInstalled = err => /could not find the function|not found/i.test(err.message);
   async function loadReview() {
     const id = ++reviewLoad;
@@ -297,47 +274,23 @@
         : 'Could not load: ' + err.message, 'muted'));
     }
   }
-  async function loadMine() {
-    const id = ++mineLoad;
-    const code = appState().code;
-    mine.list.replaceChildren(make('p', 'Loading…', 'muted'));
-    try {
-      const data = await rpc(code, 'my_party_loot');
-      if (id !== mineLoad || code !== appState().code) return;
-      const items = Array.isArray(data) ? data : [];
-      mine.list.replaceChildren(...(items.length ? items.map(mineCard)
-        : [make('p', 'Nothing yet. Party loot is sent from AzKz Party Tracker.', 'muted')]));
-    } catch (err) {
-      if (id !== mineLoad || code !== appState().code) return;
-      mine.list.replaceChildren(make('p', notInstalled(err)
-        ? 'Party loot is not set up in this portal yet (14_party_loot.sql).' : 'Could not load: ' + err.message, 'muted'));
-    }
-  }
-
-  // Follow app.js: it shows/hides and refills these panels on every render.
+  // Follow app.js: it shows/hides and refills the review list on every render.
   let timer = null;
-  const lastShown = { review: false, mine: false };
-  const lastLoad = { review: 0, mine: 0 };
+  let shown = false;
+  let lastLoad = 0;
   function sync() {
     clearTimeout(timer);
     timer = setTimeout(() => {
       const user = appState().user;
-      const showReview = !reviewList.hidden && !!(user && user.can_review);
-      const showMine = !sellPanel.hidden && !!(user && user.is_member);
-      review.section.hidden = !showReview;
-      mine.section.hidden = !showMine;
-      // Reload when a box appears, or when app.js redraws the page a few seconds later.
+      const show = !reviewList.hidden && !!(user && user.can_review);
+      review.section.hidden = !show;
+      // Reload when the box appears, or when app.js redraws the page a few seconds later.
       const now = Date.now();
-      if (showReview && (!lastShown.review || now - lastLoad.review > 3000)) { lastLoad.review = now; loadReview(); }
-      else if (!showReview && lastShown.review) { ++reviewLoad; review.list.replaceChildren(); }
-      if (showMine && (!lastShown.mine || now - lastLoad.mine > 3000)) { lastLoad.mine = now; loadMine(); }
-      else if (!showMine && lastShown.mine) { ++mineLoad; mine.list.replaceChildren(); }
-      lastShown.review = showReview;
-      lastShown.mine = showMine;
+      if (show && (!shown || now - lastLoad > 3000)) { lastLoad = now; loadReview(); }
+      else if (!show && shown) { ++reviewLoad; review.list.replaceChildren(); }
+      shown = show;
     }, 80);
   }
   new MutationObserver(sync).observe(reviewList, { attributes: true, attributeFilter: ['hidden'], childList: true });
-  new MutationObserver(sync).observe(sellPanel, { attributes: true, attributeFilter: ['hidden'] });
-  new MutationObserver(sync).observe(mySales, { childList: true });
   sync();
 })();

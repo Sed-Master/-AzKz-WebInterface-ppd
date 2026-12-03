@@ -17,11 +17,11 @@
     <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">☰ Menu</button>
     <nav class="pills" id="nav">
       <button data-view="landing" data-visitor>Landing</button>
-      <button data-view="home" data-user hidden>Home</button>
-      <button data-view="shop" data-tab="inventory" data-section="market" data-member hidden>AKP Shop</button>
+      <button data-view="home" data-user hidden>My Account</button>
+      <button data-view="vault" data-member hidden>AzKz Vault</button>
+      <button data-view="shop" data-tab="wikelo" data-section="market" data-member hidden>AKP Shop</button>
       <button data-view="missions" data-member hidden>Missions</button>
-      <button data-view="events" data-user hidden>Events</button>
-      <button data-view="members" data-member hidden>Members</button>
+      
       <button data-view="about">About us</button>
       <button data-view="shop" data-tab="admin_akp" data-section="admin" id="admin-nav" hidden>Admin</button>
     </nav>
@@ -39,13 +39,7 @@
           <button id="notification-read" type="button" hidden>Mark all as read</button>
         </div>
       </div>
-      <div class="account-menu-wrap">
-        <button id="who" type="button" class="user-box" aria-expanded="false" aria-controls="account-menu" hidden></button>
-        <div id="account-menu" class="card" hidden>
-          <button data-view="shop" data-tab="requests" id="requests-menu" data-member hidden>Requests</button>
-          <button data-view="shop" data-tab="wallet" data-member hidden>Wallet</button>
-        </div>
-      </div>
+      <button id="who" type="button" class="user-box" hidden></button>
       <button id="discord-login" class="discord">Sign in with Discord</button>
       <button id="code-toggle" type="button">Use access code</button>
       <button id="manual-toggle" type="button" hidden>Manual sign in</button>
@@ -82,23 +76,17 @@
         </div>
       </div>
       <div id="home-summary" class="stats" hidden></div>
-      <div id="home-member" class="home-columns" hidden>
-        <div id="home-missions-box">
-          <div class="section-head"><h2>Missions</h2>
-            <span><button data-view="shop" data-tab="admin_missions" data-admin hidden>Manage</button>
-              <button data-view="missions">All missions</button></span></div>
-          <div id="home-missions" class="stack"></div>
-        </div>
-        <div>
-          <div class="section-head"><h2>My pending sales</h2>
-            <button data-view="shop" data-tab="sell">All my sales</button></div>
-          <div id="home-sales" class="stack"></div>
-        </div>
-        <div>
-          <div class="section-head"><h2>The Org is buying</h2>
-            <button class="primary" data-view="shop" data-tab="sell">Sell to Org</button></div>
-          <div id="home-buying"></div>
-        </div>
+      <div id="home-member" hidden>
+        <div class="section-head"><h2>My movements</h2>
+          <span class="toolbar" style="margin:0">
+            <span class="pills" id="movement-filter" role="group" aria-label="Filter">
+              <button type="button" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" data-filter="pending">Pending</button>
+              <button type="button" data-filter="done">Done</button>
+            </span>
+            <button type="button" id="home-sell" class="primary">Sell to Org</button>
+          </span></div>
+        <div id="home-movements" class="card" aria-live="polite"></div>
       </div>
       <div id="home-about" hidden>
         <div class="section-head"><h2>About us</h2></div>
@@ -109,14 +97,38 @@
           <ol id="join-steps" class="steps"></ol>
         </div>
       </div>
-      <div class="section-head"><h2>Upcoming events</h2>
-        <span><button data-view="shop" data-tab="admin_events" data-admin hidden>Manage</button>
-          <button data-view="events">All events</button></span></div>
-      <div id="home-events" class="grid"></div>
+      <div class="home-duo">
+        <div id="home-missions-box" hidden>
+          <div class="section-head"><h2>Missions</h2>
+            <span><button data-view="shop" data-tab="admin_missions" data-admin hidden>Manage</button>
+              <button data-view="missions">All missions</button></span></div>
+          <div id="home-missions" class="stack"></div>
+        </div>
+        <div id="home-events-box">
+          <div class="section-head"><h2>Upcoming events</h2>
+            <span><button data-view="shop" data-tab="admin_events" data-admin hidden>Manage</button></span></div>
+          <div id="home-events" class="stack"></div>
+        </div>
+      </div>
       <div id="home-listings-box" hidden>
         <div class="section-head"><h2>New in the AKP Shop</h2><button data-view="shop" data-tab="services">Open AKP Shop</button></div>
         <div id="home-listings" class="grid"></div>
       </div>
+    </section>
+    <section data-page="vault" hidden>
+      <div class="page-title">
+        <h1>AzKz Vault</h1>
+        <button id="vault-sell" class="primary" type="button">Sell to Org</button>
+      </div>
+      <p class="muted">What the Org holds, as totals. Open "Sell to Org" to sell it what it is buying.</p>
+      <div class="pills" id="vault-groups" role="group" aria-label="Category"></div>
+      <div class="toolbar vault-tools">
+        <input id="vault-q" type="search" placeholder="Search" aria-label="Search the vault">
+        <select id="vault-type" aria-label="Filter by type"></select>
+        <label class="check" id="vault-buying-label"><input type="checkbox" id="vault-buying"> The Org is buying</label>
+        <span id="vault-count" class="muted" aria-live="polite"></span>
+      </div>
+      <div id="vault-items" class="vault-grid" aria-live="polite"></div>
     </section>
     <section data-page="shop" hidden>
       <div class="page-title">
@@ -125,8 +137,8 @@
       </div>
       <div class="toolbar">
         <div class="pills" id="tabs">
-                      <button data-tab="inventory" data-group="market">Inventory</button>
-            <button data-tab="sell" data-group="market">Sell / Buy</button>
+                      <button data-tab="wikelo" data-group="market">Wikelo Items</button>
+            <button data-tab="crafted" data-group="market">Crafted Items</button>
             <button data-tab="services" data-group="market">Services</button>
             <button data-tab="custom" data-group="market">Custom service</button>
             <button data-tab="admin_akp" data-group="admin">AKP</button>
@@ -137,34 +149,14 @@
           <button data-tab="admin_events" data-group="admin">Events</button>
           <button data-tab="admin_missions" data-group="admin">Missions</button>
           <button data-tab="admin_requests" data-group="admin">Open requests</button>
+          <button data-tab="admin_members" data-group="admin">Members</button>
+          <button data-tab="admin_logs" data-group="admin">Night logs</button>
           <button data-tab="admin_log" data-group="admin">Change log</button>
-          <button data-tab="requests" data-group="account" id="requests-tab">Requests</button>
-                      <button data-tab="wallet" data-group="account">Wallet</button>
-            <button data-tab="logs" data-group="account">Night logs</button>
         </div>
         <button id="layout">View as list</button>
         <input id="search" type="search" placeholder="Search" aria-label="Search">
       </div>
       <div id="shop-list" class="grid"></div>
-      <div id="sell-panel" hidden>
-        <div class="split">
-        <form id="sale-form" class="card">
-                      <h3 id="sale-title">Sell items, ores and gems to the organization</h3>
-            <p id="sale-help" class="muted">The organization pays a fixed AKP price. A Captain or an Executive checks the delivery, enters where the items are and approves it.</p>
-          <p id="sale-empty" hidden>The organization is not buying any items right now.</p>
-          <div id="sale-lines"></div>
-          <button type="button" id="add-line">+ Add item</button>
-          <p id="sale-total" class="sale-total" aria-live="polite"></p>
-                      <label><span id="sale-notes-text">Notes (quality, delivery location, availability)</span>
-              <textarea name="notes" maxlength="500" rows="3"></textarea></label>
-            <button type="submit" class="primary" id="sale-submit">Submit sale</button>
-        </form>
-        <div class="split-side">
-                  <h2>My sales and purchases</h2>
-        <div id="my-sales" class="grid list"></div>
-        </div>
-        </div>
-      </div>
       <div id="admin_inventory-panel" hidden>
         <div class="split">
         <form id="inventory-form" class="card">
@@ -310,46 +302,30 @@
         </div>
       </div>
       <div id="admin_requests-panel" hidden>
-        <p class="muted">Pending and accepted requests. Check what happened with both parties before cancelling.</p>
+        <h2>Waiting for an answer</h2>
+        <p class="muted">Requests sent to the Org: send a price, accept, reject or confirm them here.</p>
+        <div id="received-list" class="grid list"></div>
+        <h2>Pending and accepted requests</h2>
+        <p class="muted">Check what happened with both parties before cancelling.</p>
         <div id="admin-requests-list" class="grid list"></div>
       </div>
       <div id="admin_log-panel" hidden>
         <p class="muted">Last 30 changes made from this panel.</p>
         <div id="admin-log-list" class="grid list"></div>
       </div>
-              <div id="logs-panel" hidden>
-          <p class="muted">Logs of your events and sessions sent from the desktop app, with the time of each extra and who was in the party at that moment. Admins see everyone's.</p>
-          <div id="logs-list" class="grid list"></div>
-        </div>
-        <div id="requests-panel" hidden>
-        <h2>Received</h2>
-        <div id="received-list" class="grid list"></div>
-        <h2>Sent</h2>
-        <div id="sent-list" class="grid list"></div>
+              <div id="admin_members-panel" hidden>
+        <p class="muted">Open the RSI profile to check the handle and add the player as a friend.</p>
+        <div id="members-list" class="grid"></div>
       </div>
-      <div id="wallet-panel" hidden>
-        <p id="wallet-balance" class="wallet-balance akp"></p>
-        <p id="wallet-detail" class="muted"></p>
-        <div class="split">
-        <form id="transfer-form" class="card">
-          <h3>Send AKP</h3>
-          <label>To <select name="recipient" required><option value="">Loading…</option></select></label>
-          <label>Amount in AKP <input name="amount" type="number" min="1" step="1" required></label>
-          <label>Reason <input name="reason" maxlength="200" required placeholder="Example: sale agreed on Discord"></label>
-          <p class="muted">Transfers are immediate and cannot be undone.</p>
-          <button type="submit" class="primary">Send AKP</button>
-        </form>
-        <div class="split-side">
-        <h2>History</h2>
-        <div id="wallet-list" class="grid list"></div>
-        </div>
-        </div>
+      <div id="admin_logs-panel" hidden>
+        <p class="muted">Logs of events and sessions sent from the desktop app, with the time of each extra and who was in the party at that moment.</p>
+        <div id="logs-list" class="grid list"></div>
       </div>
       <div id="review-list" class="grid list" hidden></div>
       <form id="post-form" class="card" hidden>
                   <label>Listing type
             <select name="type"><option value="service">Service</option></select></label>
-          <p class="muted">Items are not posted by hand: they appear in the Inventory when the Org is buying them (Item list > Start buying).</p>
+          <p class="muted">Only services are posted. Items appear as cards in the AKP Shop from the Org's stock.</p>
         <label><span id="catalog-label">Item name</span> <select name="catalog_id" required></select></label>
         <div id="preview" class="preview" aria-live="polite"><p class="muted">Choose an option to see its image</p></div>
         <label>Description <textarea name="description" maxlength="500" rows="3" required></textarea></label>
@@ -369,15 +345,42 @@
       </div>
       <div id="missions-list" class="grid missions-grid"></div>
     </section>
-    <section data-page="events" hidden><h1>Events</h1><div id="events-list" class="grid list"></div></section>
-    <section data-page="members" hidden>
-      <h1>Members</h1>
-      <p class="muted">Open the RSI profile to check the handle and add the player as a friend.</p>
-      <div id="members-list" class="grid"></div>
-    </section>
-  </main>
+    </main>
   <footer><a href="https://robertsspaceindustries.com/" target="_blank" rel="noopener noreferrer">Star Citizen official site ↗</a> <button id="motion-toggle">Pause background</button></footer>
 </div>
+<dialog id="wallet-dialog" aria-labelledby="wallet-title">
+  <div class="dlg-head"><h3 id="wallet-title">Wallet</h3><button id="wallet-close" type="button" aria-label="Close">✕</button></div>
+  <p id="wallet-balance" class="wallet-balance akp"></p>
+  <p id="wallet-detail" class="muted"></p>
+  <form id="transfer-form" class="card">
+    <h3>Send AKP</h3>
+    <div class="field-row">
+      <label>To <select name="recipient" required><option value="">Loading…</option></select></label>
+      <label>Amount in AKP <input name="amount" type="number" min="1" step="1" required></label>
+    </div>
+    <label>Reason <input name="reason" maxlength="200" required placeholder="Example: sale agreed on Discord"></label>
+    <p class="muted">Transfers are immediate and cannot be undone.</p>
+    <button type="submit" class="primary">Send AKP</button>
+    <p id="wallet-msg" class="muted" role="status" aria-live="polite"></p>
+  </form>
+  <h2>Last transactions</h2>
+  <div id="wallet-list"></div>
+</dialog>
+<dialog id="trade-dialog" aria-labelledby="trade-title">
+  <div class="dlg-head"><h3 id="trade-title">Sell to Org</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
+  <p id="trade-help" class="muted"></p>
+  <div class="pills" id="trade-tabs" role="group" aria-label="Category"></div>
+  <div id="trade-cards" class="tiles"></div>
+  <form id="trade-form">
+    <h3 id="trade-cart-title">Selling</h3>
+    <div id="trade-lines"></div>
+    <p id="trade-total" class="sale-total" aria-live="polite"></p>
+    <label><span id="trade-notes-label">Notes</span>
+      <textarea name="notes" maxlength="500" rows="2"></textarea></label>
+    <button type="submit" class="primary" id="trade-submit">Submit to Org</button>
+    <p id="trade-msg" class="muted" role="status" aria-live="polite"></p>
+  </form>
+</dialog>
 <dialog id="detail" aria-label="Listing details">
   <button id="detail-close">Close</button>
   <div id="detail-body"></div>
@@ -397,8 +400,8 @@
 <script src="config.js?v=88"></script>
 <script src="api.js?v=88"></script>
 <script src="org.js?v=88"></script>
-<script src="app.js?v=96"></script>
-<script src="loot.js?v=2"></script>
+<script src="app.js?v=97"></script>
+<script src="loot.js?v=3"></script>
 <script src="landing.js?v=88"></script>
 <script src="images.js?v=88"></script>
 </body>

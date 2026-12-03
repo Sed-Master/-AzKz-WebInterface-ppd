@@ -1,7 +1,7 @@
 
 const $ = id => document.getElementById(id);
 let manualEnabled = false; // set from the database switch (manual sign-in for testing)
-const state = { code: null, user: null, view: 'home', tab: 'inventory', list: false };
+const state = { code: null, user: null, view: 'home', tab: 'wikelo', list: false };
 // Every view or session change invalidates earlier loads,
 // so a slow response cannot overwrite the current screen.
 let renderId = 0;
@@ -221,23 +221,21 @@ function requestCard(r) {
     buttons.children.length ? buttons : null,
   ].filter(Boolean));
 }
-// One server call fills both lists.
-function renderRequests() {
-  const code = state.code;
-  refreshUser();
-  const data = api.getMyRequests(code);
-  const id = ++renderId;
-  [['received-list', 'received'], ['sent-list', 'sent']].forEach(async ([boxId, key]) => {
-    const box = $(boxId);
-    box.replaceChildren(el('p', 'Loading…', 'muted'));
-    try {
-      const list = (await data)[key];
-      if (id !== renderId) return;
-      box.replaceChildren(...(list.length ? list.map(requestCard) : [el('p', 'Nothing here yet', 'muted')]));
-    } catch (err) {
-      if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
-    }
-  });
+// A request opened from My movements shows its buttons inside the floating detail window.
+let detailRequest = false;
+// Admin > Open requests: the requests the Org has to answer (needs the right to answer them).
+async function renderReceived(code) {
+  const id = renderId;
+  const box = $('received-list');
+  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
+    const data = await api.getMyRequests(code);
+    if (id !== renderId || code !== state.code) return;
+    const list = data.received || [];
+    box.replaceChildren(...(list.length ? list.map(requestCard) : [el('p', 'Nothing waiting for an answer.', 'muted')]));
+  } catch (err) {
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+  }
 }
 function updatePreview() {
   const id = $('post-form').elements.catalog_id.value;
@@ -260,14 +258,14 @@ function price(x) {
   return line;
 }
 const formatNumber = value => Number(value).toLocaleString('en-US');
-async function fill(containerId, load, toCard) {
+async function fill(containerId, load, toCard, empty) {
   const id = ++renderId;
   const box = $(containerId);
   box.replaceChildren(el('p', 'Loading…', 'muted'));
   try {
     const data = await load();
     if (id !== renderId) return;
-    box.replaceChildren(...(data.length ? data.map(toCard) : [el('p', 'Nothing here yet', 'muted')]));
+    box.replaceChildren(...(data.length ? data.map(toCard) : [el('p', empty || 'Nothing here yet', 'muted')]));
     applySearch();
   } catch (err) {
     if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
@@ -305,15 +303,20 @@ function adminPostCard(x) {
 }
 // Every tab of the shop page belongs to one section.
 const SECTIONS = {
-  inventory: 'market', sell: 'market', services: 'market', custom: 'market', publish: 'market',
+  wikelo: 'market', crafted: 'market', services: 'market', custom: 'market', publish: 'market',
   review: 'admin',
-  wallet: 'account', requests: 'account', logs: 'account',
   admin_akp: 'admin', admin_listings: 'admin', admin_events: 'admin',
   admin_missions: 'admin', admin_inventory: 'admin', admin_items: 'admin', admin_requests: 'admin', admin_log: 'admin', admin_database: 'admin',
+  admin_members: 'admin', admin_logs: 'admin',
 };
-const TITLES = { market: 'AKP Shop', account: 'My account', admin: 'Admin' };
+const TITLES = { market: 'AKP Shop', admin: 'Admin' };
 const ADMIN_TABS = ['admin_akp', 'admin_listings', 'admin_events', 'admin_missions',
-  'admin_inventory', 'admin_items', 'admin_requests', 'admin_log', 'admin_database'];
+  'admin_inventory', 'admin_items', 'admin_requests', 'admin_log', 'admin_database', 'admin_members', 'admin_logs'];
+// Tabs of older versions (and of notifications) now live somewhere else.
+const LEGACY_TABS = { offers: 'wikelo', inventory: 'wikelo', sell: 'wikelo', wallet: 'wikelo', requests: 'wikelo', logs: 'admin_logs' };
+// "Custom service" stays switched off until further notice (its code is kept).
+const CUSTOM_SERVICE_ENABLED = false;
+const GROUP_NAMES = { operation: 'Operation Assets', wikelo: 'Wikelo Items', crafted: 'Crafted Assets', ores_gems: 'Ores / Gems' };
 // ---------- Admin > Database (needs 17_database_maintenance.sql) ----------
 let maintenanceHealth = null;
 let maintenanceTables = [];
@@ -379,50 +382,37 @@ function updateTabs() {
   const canReview = !!(state.user && state.user.can_review);
   const isAdmin = !!(state.user && state.user.is_admin);
   $('section-title').textContent = TITLES[section];
-  // Items are no longer posted by hand: they come from "Start buying" in the Item list. Only services are posted.
+  // Items are not posted by hand: the Org's stock appears as cards. Only services are posted.
   $('new-listing').hidden = !(isAdmin && state.tab === 'services');
   document.querySelectorAll('#tabs [data-tab]').forEach(b => {
     const tab = b.dataset.tab;
-    const allowed = b.dataset.group === 'admin' && tab !== 'review' ? isAdmin
-      : { review: canReview, wallet: isMember, logs: isMember }[tab];
-    b.hidden = b.dataset.group !== section || allowed === false;
+    const allowed = tab === 'custom' ? CUSTOM_SERVICE_ENABLED && isMember
+      : tab === 'review' ? canReview
+        : b.dataset.group === 'admin' ? isAdmin : isMember;
+    b.hidden = b.dataset.group !== section || !allowed;
     b.setAttribute('aria-pressed', b.dataset.tab === state.tab);
   });
 }
 function renderShop() {
   updateTabs();
   const publishing = state.tab === 'publish';
-  const selling = state.tab === 'sell';
   const reviewing = state.tab === 'review';
-  const wallet = state.tab === 'wallet';
-  const requests = state.tab === 'requests';
   const admin = ADMIN_TABS.includes(state.tab);
   const custom = state.tab === 'custom';
-  const logs = state.tab === 'logs';
-  const special = publishing || selling || reviewing || wallet || requests || admin || custom || logs;
+  const special = publishing || reviewing || admin || custom;
   $('custom-panel').hidden = !custom;
-  $('logs-panel').hidden = !logs;
   ADMIN_TABS.forEach(tab => { const panel = $(tab + '-panel'); if (panel) panel.hidden = state.tab !== tab; });
-  $('requests-panel').hidden = !requests;
   $('post-form').hidden = !publishing;
-  $('sell-panel').hidden = !selling;
   $('review-list').hidden = !reviewing;
-  $('wallet-panel').hidden = !wallet;
   ['shop-list', 'layout', 'search'].forEach(id => { $(id).hidden = special; });
-  // The vault is always a list (no cards view).
-  $('shop-list').classList.toggle('vault-list', state.tab === 'inventory');
-  if (state.tab === 'inventory') $('layout').hidden = true;
   if (custom) { ++renderId; return; }
-  if (logs) { renderLogs(); return; }
-  if (selling) { renderSell(); return; }
-  if (wallet) { renderWallet(); return; }
-  if (requests) { renderRequests(); return; }
   if (admin) { renderAdmin(); return; }
   if (reviewing) { refreshUser(); fill('review-list', () => api.getPendingSales(state.code), reviewCard); return; }
   if (publishing) { ++renderId; loadCatalog(); return; }
   const tabs = {
+    wikelo: [() => vaultBuyItems('wikelo'), vaultBuyCard, 'Nothing in stock in this category right now.'],
+    crafted: [() => vaultBuyItems('crafted'), vaultBuyCard, 'Nothing in stock in this category right now.'],
     services: [() => api.getServices(state.code), postCard],
-    inventory: [() => rpc(state.code, 'vault_totals'), vaultTotalRow],
   };
   fill('shop-list', ...tabs[state.tab]);
 }
@@ -470,21 +460,46 @@ function clearTransferReference() {
   unconfirmed = null;
   try { sessionStorage.removeItem('portal_transfer'); } catch (e) { /* ignore */ }
 }
-function renderWallet() {
-  loadRecipients();
+// The wallet is a floating window: balance, Send AKP and the last transactions.
+let walletLoad = 0;
+async function loadWallet() {
   const code = state.code;
-  $('wallet-balance').textContent = '';
-  fill('wallet-list', async () => {
+  const id = ++walletLoad;
+  const list = $('wallet-list');
+  if (!list.children.length) list.replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
     const wallet = await api.getWallet(code);
-    if (code === state.code && state.tab === 'wallet') {
-      $('wallet-balance').textContent = formatNumber(wallet.balance) + ' AKP';
-      $('wallet-detail').textContent = 'Reserved: ' + formatNumber(wallet.reserved) +
-        ' AKP · Available: ' + formatNumber(wallet.available) + ' AKP';
-      state.user.points_balance = wallet.balance;
-      updateHeader();
-    }
-    return wallet.entries;
-  }, walletCard);
+    if (id !== walletLoad || code !== state.code) return;
+    $('wallet-balance').textContent = formatNumber(wallet.balance) + ' AKP';
+    $('wallet-detail').textContent = 'Reserved: ' + formatNumber(wallet.reserved) +
+      ' AKP · Available: ' + formatNumber(wallet.available) + ' AKP';
+    if (state.user) { state.user.points_balance = wallet.balance; updateHeader(); }
+    const entries = wallet.entries.slice(0, 15);
+    list.replaceChildren(...(entries.length ? entries.map(walletRow) : [el('p', 'No transactions yet', 'muted')]));
+  } catch (err) {
+    if (id === walletLoad) list.replaceChildren(el('p', 'Could not load: ' + err.message));
+  }
+}
+function openWallet() {
+  if (!state.user || !state.user.is_member || $('wallet-dialog').open) return;
+  closeMenus();
+  $('wallet-msg').textContent = '';
+  $('wallet-dialog').showModal();
+  loadRecipients();
+  loadWallet();
+}
+// One line per transaction: when, what, how much.
+function walletRow(entry) {
+  const delta = Number(entry.delta);
+  const reason = String(entry.reason)
+    .replace(/^(Sale to organization) .*/, '$1')
+    .replace(/^(Purchase from organization) .*/, '$1')
+    .replace(/ \[(request|transfer) [^\]]*\]$/, '');
+  const row = el('div', undefined, 'wl');
+  row.append(el('span', new Date(entry.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), 'muted'),
+    el('span', reason + (entry.by ? ' · ' + entry.by : ''), 'wl-reason'),
+    el('span', (delta > 0 ? '+' : '') + formatNumber(delta) + ' AKP', delta > 0 ? 'status-approved' : 'status-rejected'));
+  return row;
 }
 // ---------- Admin panel ----------
 const INVENTORY_FIELDS = ['catalog_item_id', 'location', 'stock', 'unit_cost_points', 'notes'];
@@ -650,6 +665,44 @@ const vaultPlace = r => {
     '.log-entry small{grid-column:2}.log-entry .mono{font-variant-numeric:tabular-nums;color:var(--muted)}' +
     '.log-pre{max-height:40vh;overflow:auto;white-space:pre-wrap;font-size:.8rem;background:rgba(0,0,0,.25);padding:10px;border-radius:10px}' +
     '.sale-loc{display:grid;gap:4px;margin:8px 0}.sale-loc input{width:100%}';
+  document.head.append(css);
+})();
+(() => {
+  const css = document.createElement('style');
+  css.textContent =
+    // My Account
+    '.home-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start}@media (max-width:900px){.home-duo{grid-template-columns:minmax(0,1fr)}}' +
+    '.stack.compact,.home-duo .stack{gap:8px}' +
+    '.card.mini{padding:10px 14px;border-radius:14px}.card.mini h3{margin:0;font-size:1rem}.card.mini p{margin:2px 0}' +
+    '.card.mini .description,.card.mini .goal small{display:none}.card.mini .goal{margin-top:6px}.card.mini .goal progress{height:6px}.card.mini .goal-label{font-size:.85rem}' +
+    '.hev.mini{min-height:92px;padding:12px 16px;gap:12px;grid-template-columns:minmax(0,1fr) auto;border-radius:14px}' +
+    '.hev.mini .hev-desc,.hev.mini .hev-where{display:none}.hev.mini .hev-title{font-size:1rem;margin:0 0 4px}' +
+    '.hev.mini .hev-date,.hev.mini .hev-time{padding-left:0;font-size:.95rem}.hev.mini .hev-btn{margin-top:6px;padding:4px 12px;font-size:.82rem}.hev.mini .hev-live{margin-bottom:4px}' +
+    '.mv{display:grid;grid-template-columns:7rem 6.5rem minmax(0,1fr) 8.5rem 7.5rem;gap:10px;align-items:center;padding:9px 6px;border-top:1px solid var(--line);font-size:.9rem}' +
+    '.mv-head{border-top:0;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}' +
+    '.mv-type{font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--akp)}' +
+    '.mv-detail{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mv-amount{text-align:right;font-variant-numeric:tabular-nums}' +
+    '.mv.clickable:hover{background:rgba(255,255,255,.05)}' +
+    '@media (max-width:700px){.mv{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.mv-head{display:none}.mv-detail{grid-column:1/-1;white-space:normal}.mv-amount{text-align:right}}' +
+    '#movement-filter{display:inline-flex}' +
+    // Wallet and trade windows
+    '#wallet-dialog,#trade-dialog{width:min(760px,calc(100% - 24px))}.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.dlg-head h3{margin:0}' +
+    '.wl{display:grid;grid-template-columns:7rem minmax(0,1fr) auto;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:.9rem}.wl-reason{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '#wallet-list{display:block}#wallet-dialog form{max-width:none;margin-top:12px}' +
+    '.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin:12px 0}' +
+    '.tile{display:grid;justify-items:center;gap:4px;padding:8px;text-align:center;border-radius:14px;font-size:.85rem}.tile[aria-pressed=true]{border-color:var(--akp);background:#17283f}' +
+    '.tile b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}' +
+    '.thumb,.tile-img{position:relative;display:grid;place-content:center;overflow:hidden;color:#fff;font-weight:800;border-radius:10px}.thumb{width:46px;height:46px;font-size:.85rem}.tile-img{width:100%;aspect-ratio:4/3}' +
+    '.thumb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}' +
+    '.trade-line{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(5rem,auto) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}.trade-line input{width:100%}' +
+    '@media (max-width:520px){.trade-line{grid-template-columns:minmax(0,1fr) auto}.trade-line input{grid-column:1}}' +
+    // AzKz Vault
+    '.vault-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:10px}' +
+    '.vitem{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
+    '.vitem-info{display:grid;min-width:0}.vitem-info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.vitem-side{display:grid;justify-items:end;gap:4px;text-align:right}.vitem-tag{color:#4cd78a;font-size:.76rem}.vitem-side button{padding:4px 12px;font-size:.82rem}' +
+    '#vault-q{flex:1 1 220px;min-width:0}#vault-type{flex:0 1 190px;min-width:0}' +
+    '.vault-tools{align-items:center}.vault-tools label.check{margin:0}';
   document.head.append(css);
 })();
 // Short RSI link: its own column, the handle stays in "Held by".
@@ -1127,36 +1180,131 @@ deleteRowButton.onclick = async () => {
     deleteRowButton.disabled = false;
   }
 };
-// Members: AKP Shop > Inventory shows TOTALS only (no holder, no location). From a row you can sell the item
-// to the Org (when it is buying it) or buy it from the Org (when the vault has it).
-function vaultTotalRow(x) {
-  const stock = Number(x.stock);
-  const hasPrice = x.akp_price !== null && x.akp_price !== undefined;
-  const per = x.unit === 'SCU' ? 'SCU' : 'unit';
-  const node = el('article', undefined, 'vtotal');
-  const info = el('div', undefined, 'vtotal-info');
-  const name = el('strong', x.item_name, 'vtotal-name');
+// ---------- AKP Shop: Buy from Org cards, and the AzKz Vault page (needs 19_vault_groups.sql) ----------
+let vaultTotals = []; // totals of the vault with image and group, as members see them (no holder, no location)
+const groupsMissing = list => list.length > 0 && list.every(x => x.vault_group === undefined);
+const STEP19 = 'AzKz Vault needs 19_vault_groups.sql in Supabase.';
+async function fetchVault(code) {
+  const list = await rpc(code, 'vault_totals');
+  if (code !== state.code) return [];
+  if (groupsMissing(list)) throw new Error(STEP19);
+  vaultTotals = list;
+  return list;
+}
+// What can be bought from the Org: stock in the vault, a price, and a group that is for sale.
+async function vaultBuyItems(group) {
+  const list = await fetchVault(state.code);
+  return list.filter(x => x.vault_group === group && Number(x.stock) > 0 && hasPrice(x.akp_price));
+}
+const perUnit = unit => (unit === 'SCU' ? 'SCU' : 'unit');
+// "1 unit", "2 units", "14 SCU"
+const qtyText = (n, unit) => `${amount(n)} ${unit === 'units' && Number(n) === 1 ? 'unit' : unit}`;
+// Same structure as the service cards: image behind, dark fade from the bottom, text over it.
+function vaultBuyCard(x) {
+  const open = el('button', 'Buy from Org', 'primary');
+  open.type = 'button';
+  open.onclick = () => openTrade('buy', x.id);
+  const header = el('div', undefined, 'listing-title');
+  const title = el('h3', x.item_name);
+  title.title = x.item_name;
+  header.append(title);
+  const price = el('p', undefined, 'price');
+  price.append(el('span', `${amount(x.akp_price)} AKP per ${perUnit(x.unit)}`, 'akp'));
+  const content = el('div', undefined, 'listing-body');
+  const actions = el('div', undefined, 'listing-actions');
+  actions.append(open);
+  content.append(el('p', x.category, 'summary'), price,
+    listingLine(`${qtyText(x.stock, x.unit)} in stock`, 'muted'), actions);
+  const node = card(header, content);
+  node.classList.add('listing', 'clickable');
+  const bg = image(x.image_url, '', 'card-bg');
+  if (bg) node.prepend(bg);
+  node.addEventListener('click', e => { if (!e.target.closest('a, button')) openTrade('buy', x.id); });
+  return node;
+}
+// Thumbnail with the item image, or its initials over a colour made from its name.
+function thumb(item, className) {
+  const url = item.image_url || item.image;
+  const box = el('span', undefined, className || 'thumb');
+  box.setAttribute('aria-hidden', 'true');
+  const name = String(item.item_name || item.name || '?');
+  let hue = 0;
+  for (const ch of name) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
+  box.style.background = `linear-gradient(135deg, hsl(${hue},55%,42%), hsl(${(hue + 40) % 360},50%,24%))`;
+  box.append(document.createTextNode(name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()));
+  const img = image(url, '', 'thumb-img', () => {});
+  if (img) box.append(img);
+  return box;
+}
+// AzKz Vault: one tab per group, each with its own search and filters.
+const vaultView = { group: 'operation', filters: {} };
+const vaultFilter = group => (vaultView.filters[group] = vaultView.filters[group] || { q: '', type: '', buying: false });
+async function renderVault() {
+  const code = state.code;
+  const id = ++renderId;
+  $('vault-items').replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
+    await fetchVault(code);
+    if (id !== renderId || code !== state.code) return;
+    drawVault();
+  } catch (err) {
+    if (id === renderId) $('vault-items').replaceChildren(el('p', err.message, 'muted'));
+  }
+}
+function drawVault() {
+  const group = vaultView.group;
+  const f = vaultFilter(group);
+  const inGroup = g => vaultTotals.filter(x => x.vault_group === g);
+  const tabs = $('vault-groups');
+  tabs.replaceChildren(...Object.keys(GROUP_NAMES).map(g => {
+    const b = el('button', `${GROUP_NAMES[g]} (${inGroup(g).length})`);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(g === group));
+    b.onclick = () => { vaultView.group = g; drawVault(); };
+    return b;
+  }));
+  const rows = inGroup(group);
+  const types = [...new Set(rows.map(x => x.category))].sort((a, b) => a.localeCompare(b));
+  const type = $('vault-type');
+  type.replaceChildren(new Option('All types', ''), ...types.map(t => new Option(t, t)));
+  type.value = types.includes(f.type) ? f.type : '';
+  f.type = type.value;
+  $('vault-q').value = f.q;
+  $('vault-q').placeholder = 'Search in ' + GROUP_NAMES[group];
+  $('vault-buying').checked = f.buying;
+  const forSale = group !== 'ores_gems';
+  $('vault-buying-label').hidden = !forSale;
+  const term = f.q.trim().toLowerCase();
+  const shown = rows.filter(x => (!f.type || x.category === f.type) && (!f.buying || x.sellable) &&
+    (!term || `${x.item_name} ${x.category}`.toLowerCase().includes(term)));
+  $('vault-count').textContent = shown.length === rows.length ? plural(rows.length, 'item', 'items')
+    : `${shown.length} of ${plural(rows.length, 'item', 'items')}`;
+  $('vault-items').replaceChildren(...(shown.length ? shown.map(vaultItemRow)
+    : [el('p', rows.length ? 'No items match the search or the filters.' : 'Nothing in this category yet.', 'muted')]));
+}
+function vaultItemRow(x) {
+  const row = el('article', undefined, 'vitem');
+  const info = el('div', undefined, 'vitem-info');
+  const name = el('strong', x.item_name);
   name.title = x.item_name;
-  info.append(name, el('span', [x.category, hasPrice ? `${amount(x.akp_price)} AKP per ${per}` : 'No price'].filter(Boolean).join(' · '), 'muted'));
-  const total = el('div', undefined, 'vtotal-stock');
-  total.append(el('strong', stock > 0 ? `${amount(stock)} ${x.unit}` : 'None in the vault', stock > 0 ? 'akp' : 'muted'));
-  if (x.sellable) total.append(el('small', 'The Org is buying', 'vtotal-tag'));
-  const actions = el('div', undefined, 'vtotal-actions');
-  if (x.sellable) {
+  info.append(name, el('small', [x.category, hasPrice(x.akp_price) ? `${amount(x.akp_price)} AKP per ${perUnit(x.unit)}` : 'No price'].join(' · '), 'muted'));
+  const side = el('div', undefined, 'vitem-side');
+  const stock = Number(x.stock);
+  side.append(el('strong', stock > 0 ? qtyText(stock, x.unit) : 'None in the vault', stock > 0 ? 'akp' : 'muted'));
+  if (x.sellable && x.vault_group !== 'ores_gems') {
+    side.append(el('small', 'The Org is buying', 'vitem-tag'));
     const sell = el('button', 'Sell to Org');
     sell.type = 'button';
     sell.onclick = () => openTrade('sell', x.id);
-    actions.append(sell);
+    side.append(sell);
   }
-  if (stock > 0 && hasPrice) {
-    const buy = el('button', 'Buy from Org');
-    buy.type = 'button';
-    buy.onclick = () => openTrade('buy', x.id);
-    actions.append(buy);
-  }
-  node.append(info, total, actions);
-  return node;
+  row.append(thumb(x), info, side);
+  return row;
 }
+$('vault-q').addEventListener('input', () => { vaultFilter(vaultView.group).q = $('vault-q').value; drawVault(); $('vault-q').focus(); });
+$('vault-type').addEventListener('change', () => { vaultFilter(vaultView.group).type = $('vault-type').value; drawVault(); });
+$('vault-buying').addEventListener('change', () => { vaultFilter(vaultView.group).buying = $('vault-buying').checked; drawVault(); });
+$('vault-sell').onclick = () => openTrade('sell');
 function adminRequestCard(r) {
   const parts = [
     el('h3', r.title), el('p', STATUS_NAMES[r.status] || r.status, 'status-' + r.status),
@@ -1201,6 +1349,7 @@ const LOG_NAMES = {
   inventory_delete: 'Vault row deleted', inventory_cleanup: 'Vault cleanup done',
   inventory_cleanup_request: 'Vault cleanup requested', inventory_cleanup_reject: 'Vault cleanup rejected',
   inventory_cleanup_cancel: 'Vault cleanup cancelled', maintenance_notifications: 'Old notifications cleaned',
+  catalog_group: 'Item list: vault group changed',
   trade_review: 'Sell / Buy order reviewed', party_loot_approve: 'Party loot approved', party_loot_reject: 'Party loot rejected',
   catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
@@ -1290,6 +1439,29 @@ Object.assign(auecInput, { name: 'auec_price', type: 'number', min: '1', step: '
   const akp = $('catalog-form').elements.akp_price;
   (akp.closest('label') || akp).after(label);
 })();
+// Vault group of each item (needs 19_vault_groups.sql): where it shows in AzKz Vault and the Sell to Org window.
+const catalogGroups = new Map(); // item id -> group
+let groupsReady = false;
+const groupSelect = el('select');
+groupSelect.name = 'vault_group';
+Object.keys(GROUP_NAMES).forEach(g => groupSelect.add(new Option(
+  g === 'ores_gems' ? 'Ores / Gems (not offered for sale)' : GROUP_NAMES[g], g, g === 'wikelo', g === 'wikelo')));
+(() => {
+  const label = el('label', 'Vault group ');
+  label.append(groupSelect);
+  auecInput.closest('label').after(label);
+})();
+async function loadVaultGroups(code) {
+  try {
+    const list = await rpc(code, 'item_vault_groups');
+    if (code !== state.code) return;
+    catalogGroups.clear();
+    list.forEach(x => catalogGroups.set(String(x.id), x.vault_group));
+    groupsReady = true;
+  } catch (err) {
+    groupsReady = false; // the Item list keeps working without it
+  }
+}
 async function loadAuecPrices(code) {
   try {
     const list = await rpc(code, 'item_auec_prices');
@@ -1319,6 +1491,7 @@ function editEntry(entry) {
   const f = $('catalog-form').elements;
   f.akp_price.value = entry.akp_price === null ? '' : entry.akp_price;
   auecInput.value = catalogAuec.has(String(entry.id)) ? catalogAuec.get(String(entry.id)) : '';
+  groupSelect.value = catalogGroups.get(String(entry.id)) || 'wikelo';
   ['item_name', 'category', 'unit', 'image_url'].forEach(k => { f[k].value = entry[k]; });
   f.active.checked = entry.active;
   f.buying.checked = entry.buying;
@@ -1365,6 +1538,7 @@ function catalogRow(entry) {
   const row = el('div', undefined, 'vrow' + (editingEntry && editingEntry.id === entry.id ? ' editing' : ''));
   const name = el('div', undefined, 'vcell');
   name.append(el('strong', entry.item_name));
+  if (catalogGroups.has(String(entry.id))) name.append(el('small', GROUP_NAMES[catalogGroups.get(String(entry.id))] || '', 'muted'));
   name.title = entry.item_name;
   const per = entry.unit === 'SCU' ? 'SCU' : 'unit';
   const auec = catalogAuec.get(String(entry.id));
@@ -1448,7 +1622,7 @@ async function renderCatalog(code) {
   const box = $('admin-catalog-list');
   if (!box.children.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
   try {
-    const prices = loadAuecPrices(code);
+    const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code)]);
     if (!await loadAdminCatalog(code)) return;
     await prices;
     if (code !== state.code) return;
@@ -1499,6 +1673,19 @@ $('catalog-form').addEventListener('submit', async e => {
         }
       }
     }
+    // The vault group is saved next, only when it changed (a new item starts in Wikelo Items).
+    const groupBefore = catalogGroups.get(String(target.id)) || 'wikelo';
+    if (groupSelect.value !== groupBefore) {
+      if (!groupsReady) {
+        note += ' The vault group was not saved: run 19_vault_groups.sql in Supabase.';
+      } else {
+        try {
+          await rpc(code, 'set_item_vault_group', { p_item_id: target.id, p_group: groupSelect.value });
+        } catch (err) {
+          note += ' The vault group was not saved: ' + err.message;
+        }
+      }
+    }
     if (code !== state.code) return;
     if (editingEntry === target) resetCatalogForm();
     $('status').textContent = 'Item saved.' + note;
@@ -1530,7 +1717,15 @@ function renderAdmin() {
     fill('admin-missions-list', () => api.getAdminMissions(code), adminMissionCard);
     loadMissionItems(code);
   }
-  if (state.tab === 'admin_requests') fill('admin-requests-list', () => api.getAdminRequests(code), adminRequestCard);
+  if (state.tab === 'admin_requests') {
+    fill('admin-requests-list', () => api.getAdminRequests(code), adminRequestCard);
+    renderReceived(code);
+  }
+  if (state.tab === 'admin_members') {
+    fill('members-list', () => api.getMembers(code),
+      m => card(el('h3', m.handle), el('p', [m.rank, m.division].filter(Boolean).join(' · '), 'muted'), rsiLink(m.handle)));
+  }
+  if (state.tab === 'admin_logs') renderLogs();
   if (state.tab === 'admin_log') renderLog(code);
   if (state.tab === 'admin_database') renderDatabase();
 }
@@ -1592,9 +1787,12 @@ function notificationItem(n) {
   item.onclick = async e => {
     e.stopPropagation();
     // The page changes first; marking as read happens afterwards.
-    if (SECTIONS[n.target_tab]) {
-      state.view = 'shop';
-      state.tab = n.target_tab;
+    const target = n.target_tab === 'review' && state.user && state.user.can_review ? ['shop', 'review']
+      : ['sell', 'wallet', 'requests'].includes(n.target_tab) ? ['home', null]
+        : SECTIONS[n.target_tab] ? ['shop', n.target_tab] : null;
+    if (target) {
+      state.view = target[0];
+      if (target[1]) state.tab = target[1];
       $('status').textContent = '';
       render();
     }
@@ -1639,8 +1837,6 @@ $('notification-read').onclick = async () => {
 function closeMenus() {
   $('notification-panel').hidden = true;
   $('bell').setAttribute('aria-expanded', 'false');
-  $('account-menu').hidden = true;
-  $('who').setAttribute('aria-expanded', 'false');
   $('nav').classList.remove('open');
   $('menu-toggle').setAttribute('aria-expanded', 'false');
 }
@@ -1752,37 +1948,116 @@ function renderMissions() {
 document.querySelectorAll('#mission-filter button').forEach(button => {
   button.onclick = () => { missionFilter = button.dataset.filter; render(); };
 });
-function statCard(label, value, detail, tab, highlight) {
+// A stat tile of My Account. It opens a window, or goes to a tab of the shop/admin.
+function statButton(label, value, detail, onClick, highlight, id) {
   const node = el('button', undefined, 'stat' + (highlight ? ' highlight' : ''));
-  node.dataset.view = 'shop';
-  node.dataset.tab = tab;
-  node.append(el('span', label, 'muted'), el('strong', value), el('span', detail, 'muted'));
+  node.type = 'button';
+  node.onclick = onClick;
+  const strong = el('strong', value);
+  if (id) strong.id = id;
+  node.append(el('span', label, 'muted'), strong, el('span', detail, 'muted'));
   return node;
 }
-function buyingPanel(items) {
-  if (!items.length) return card(el('p', 'The Org is not buying anything right now.', 'muted'));
-  const list = el('ul', undefined, 'buy-list');
-  items.slice(0, 10).forEach(i => {
-    const row = el('li', undefined, i.priority ? 'is-priority' : '');
-    const name = el('span', i.name);
-    name.append(el('small', ` ${amount(i.price)} AKP`, 'akp'));
-    const tags = el('span', undefined, 'tags');
-    if (i.priority) tags.append(el('span', '★ Priority', 'tag tag-priority'));
-    if (i.mission) tags.append(el('span', 'Mission', 'tag'));
-    tags.append(el('span', i.unit, 'muted'));
-    row.append(name, tags);
-    list.append(row);
+// ---------- My Account: one list of what I sent to the Org and asked from it ----------
+let movements = [];
+let movementFilter = 'all'; // all | pending | done
+let movementLimit = 30;
+const OPEN_REQUEST = ['quote', 'quoted', 'pending', 'accepted'];
+const linesText = lines => (lines || []).map(l => `${l.item_name} ${amount(l.quantity)} ${l.unit || ''}`.trim()).join(', ');
+function openMovement(node, isRequest) {
+  detailRequest = !!isRequest;
+  $('detail-body').replaceChildren(node);
+  $('detail').showModal();
+}
+async function loadMovements(code) {
+  const reviewer = !!(state.user && state.user.can_review);
+  const [sales, requests, loot] = await Promise.all([
+    api.getMySales(code),
+    Promise.resolve(api.getMyRequests(code)).catch(() => ({ sent: [] })),
+    reviewer ? Promise.resolve(rpc(code, 'my_party_loot')).catch(() => []) : [],
+  ]);
+  const list = [];
+  sales.forEach(sale => {
+    const buying = sale.kind === 'buy';
+    const money = sale.status === 'approved' ? sale.awarded_akp : sale.total;
+    list.push({
+      at: sale.created_at, type: buying ? 'Purchase' : 'Sell to Org',
+      detail: linesText(sale.lines) + (sale.status === 'rejected' && sale.review_note ? ' · ' + sale.review_note : ''),
+      state: sale.status === 'pending' ? 'pending' : 'done',
+      status: { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[sale.status] || sale.status,
+      tone: 'status-' + sale.status,
+      amount: sale.status === 'rejected' || money === null || money === undefined || money === '' ? '—'
+        : (buying ? '-' : '+') + formatNumber(money) + ' AKP',
+      gain: !buying && sale.status !== 'rejected',
+      open: () => openMovement(saleCard(sale), false),
+    });
   });
-  const more = items.length > 10 ? el('p', `+ ${items.length - 10} more in Sell to Org`, 'muted') : null;
-  return card(...[list, more].filter(Boolean));
+  (requests.sent || []).forEach(r => {
+    const open = OPEN_REQUEST.includes(r.status);
+    list.push({
+      at: r.created_at, type: 'Request', detail: r.title + (r.details ? ' · ' + r.details : ''),
+      state: open ? 'pending' : 'done', status: STATUS_NAMES[r.status] || r.status, tone: 'status-' + r.status,
+      amount: r.amount === null || ['rejected', 'cancelled'].includes(r.status) ? '—'
+        : r.currency === 'AUEC' ? formatNumber(r.amount) + ' aUEC' : '-' + formatNumber(r.amount) + ' AKP',
+      gain: false,
+      open: () => openMovement(requestCard(r), true),
+    });
+  });
+  (Array.isArray(loot) ? loot : []).filter(x => x.is_own).forEach(x => list.push({
+    at: x.created_at, type: 'Party loot', detail: linesText(x.lines),
+    state: x.status === 'pending' ? 'pending' : 'done',
+    status: { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[x.status] || x.status,
+    tone: 'status-' + x.status,
+    amount: x.status === 'approved' ? (Number(x.my_akp) ? '+' + formatNumber(x.my_akp) + ' AKP' : '—')
+      : x.status === 'pending' && x.suggested_akp ? '~' + formatNumber(x.suggested_akp) + ' AKP' : '—',
+    gain: x.status === 'approved' && Number(x.my_akp) > 0,
+    open: null,
+  }));
+  list.sort((a, b) => new Date(b.at) - new Date(a.at));
+  return list;
 }
-// Compact version of a sale, for the home page.
-function pendingSaleCard(sale) {
-  const node = card(el('h3', sale.total === null ? 'Without price' : formatNumber(sale.total) + ' AKP',
-    sale.total === null ? 'status-pending' : 'akp'),
-    el('p', 'Pending review', 'status-pending'), ...saleSummary({ ...sale, status: '' }).filter(Boolean));
-  return node;
+function movementRow(m) {
+  const row = el('div', undefined, 'mv' + (m.open ? ' clickable' : ''));
+  row.append(el('span', new Date(m.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), 'muted'),
+    el('span', m.type, 'mv-type'), el('span', m.detail, 'mv-detail'), el('span', m.status, 'mv-status ' + m.tone),
+    el('span', m.amount, 'mv-amount' + (m.gain ? ' akp' : '')));
+  if (m.open) {
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.title = 'Open the details';
+    row.addEventListener('click', m.open);
+    row.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); m.open(); } });
+  }
+  return row;
 }
+function drawMovements() {
+  const box = $('home-movements');
+  const pending = movements.filter(m => m.state === 'pending').length;
+  const waiting = $('stat-waiting');
+  if (waiting) waiting.textContent = String(pending);
+  document.querySelectorAll('#movement-filter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === movementFilter)));
+  const rows = movements.filter(m => movementFilter === 'all' || m.state === movementFilter);
+  const head = el('div', undefined, 'mv mv-head');
+  ['When', 'Type', 'Detail', 'Status', 'AKP'].forEach((t, i) => head.append(el('span', t, i === 4 ? 'mv-amount' : '')));
+  const list = rows.slice(0, movementLimit).map(movementRow);
+  const more = rows.length > movementLimit ? el('button', `Show ${Math.min(50, rows.length - movementLimit)} more`) : null;
+  if (more) { more.type = 'button'; more.onclick = () => { movementLimit += 50; drawMovements(); }; }
+  box.replaceChildren(...(rows.length ? [head, ...list, more].filter(Boolean)
+    : [el('p', movementFilter === 'all' ? 'Nothing yet. Sell items to the Org from the AzKz Vault, or buy from the AKP Shop.'
+      : 'Nothing here.', 'muted')]));
+}
+document.querySelectorAll('#movement-filter button').forEach(b => {
+  b.onclick = () => { movementFilter = b.dataset.filter; movementLimit = 30; drawMovements(); };
+});
+$('home-sell').onclick = () => openTrade('sell');
+const shuffled = list => {
+  const copy = list.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+};
 // Title and description for a member's top Discord role. The texts live in org.js (ORG.roles).
 function roleInfo(rank) {
   const name = String(rank || '').trim();
@@ -1828,6 +2103,7 @@ function renderHome() {
   $('join-steps').replaceChildren(...(ORG.joinSteps || []).map(text => el('li', text)));
   $('home-member').hidden = !isMember;
   $('home-summary').hidden = !isMember;
+  $('home-missions-box').hidden = !isMember;
   $('home-listings-box').hidden = true;
   // Each block loads on its own, so one failure does not empty the page.
   const block = async (boxId, load, show) => {
@@ -1841,40 +2117,39 @@ function renderHome() {
       }
     }
   };
+  // At most 3 upcoming events, as compact banners.
   block('home-events', upcomingEvents, (box, events) => {
-    box.replaceChildren(...(events.length ? events.slice(0, 3).map(homeEventCard)
+    box.replaceChildren(...(events.length ? events.slice(0, 3).map(x => homeEventCard(x, true))
       : [el('p', 'No upcoming events yet.', 'muted')]));
   });
   if (!isMember) return;
   block('home-listings', () => api.getLatestListings(code), (box, posts) => {
     const services = posts.filter(p => p.type === 'service');
-    box.replaceChildren(...services.map(postCard));
+    box.replaceChildren(...services.slice(0, 3).map(postCard));
     $('home-listings-box').hidden = !services.length;
   });
-  $('home-missions-box').hidden = false;
-  const sales = api.getMySales(code);
-  block('home-sales', () => sales, (box, list) => {
-    const pending = list.filter(x => x.status === 'pending');
-    box.replaceChildren(...(pending.length ? pending.map(pendingSaleCard)
-      : [card(el('p', 'You have no sales waiting for review.', 'muted'))]));
-  });
+  // 3 missions at random, as compact cards.
   block('home-missions', () => api.getMissions(code), (box, missions) => {
-    // The server already puts the member's marked missions first.
-    box.replaceChildren(...(missions.length ? missions.slice(0, 3).map(m => missionCard(m, true))
-      : [card(el('p', 'No active missions right now.', 'muted'))]));
+    const running = missions.filter(m => m.phase === 'running');
+    const pool = running.length ? running : missions;
+    box.replaceChildren(...(pool.length ? shuffled(pool).slice(0, 3).map(m => { const n = missionCard(m, false); n.classList.add('mini'); return n; })
+      : [el('p', 'No active missions right now.', 'muted')]));
   });
-  block('home-buying', () => api.getBuyList(code), (box, items) => box.replaceChildren(buyingPanel(items)));
+  block('home-movements', () => loadMovements(code), (box, list) => { movements = list; drawMovements(); });
   block('home-summary', () => Promise.all([api.getWallet(code), api.me(code)]), (box, [wallet, me]) => {
     state.user = me;
     updateHeader();
     const alerts = me.request_alerts || 0;
     const reviews = me.pending_reviews || 0;
     box.replaceChildren(...[
-      statCard('Available AKP', formatNumber(wallet.available),
-        Number(wallet.reserved) ? formatNumber(wallet.reserved) + ' reserved' : 'Open wallet', 'wallet'),
-      statCard('Requests', String(alerts), alerts ? 'waiting for your OK' : 'nothing waiting for you', 'requests', alerts),
-      me.can_review ? statCard('Sales to review', String(reviews),
-        reviews ? 'waiting for review' : 'all reviewed', 'review', reviews) : null,
+      statButton('Available AKP', formatNumber(wallet.available),
+        Number(wallet.reserved) ? formatNumber(wallet.reserved) + ' reserved · open the wallet' : 'Open the wallet', openWallet),
+      statButton('Waiting for the Org', String(movements.filter(m => m.state === 'pending').length),
+        'sales, purchases and requests', () => { movementFilter = 'pending'; drawMovements(); $('home-movements').scrollIntoView({ block: 'nearest' }); }, false, 'stat-waiting'),
+      statButton('Needs your OK', String(alerts), alerts ? 'accept a price or confirm a delivery' : 'nothing waiting for you',
+        () => { movementFilter = 'pending'; drawMovements(); $('home-movements').scrollIntoView({ block: 'nearest' }); }, alerts),
+      me.can_review ? statButton('Sales to review', String(reviews), reviews ? 'waiting for review' : 'all reviewed',
+        () => { state.view = 'shop'; state.tab = 'review'; render(); }, reviews) : null,
     ].filter(Boolean));
   });
 }
@@ -2286,10 +2561,10 @@ async function renderLogs() {
   }
 }
 // ---------- Sales to the organization ----------
-let buyList = []; // what the Org is buying now (Sell to Org)
-let vaultTotals = []; // totals of the vault, as members see them (Buy from Org)
+let buyList = []; // what the Org is buying now: priority and mission of each item
 let tradeMode = 'sell'; // 'sell' = Sell to Org, 'buy' = Buy from Org
-let tradePick = null; // item chosen in the Inventory tab, applied when the form opens
+let tradeGroup = 'wikelo'; // tab shown in the window
+let tradeCart = []; // [{ id, qty }] items chosen in the window
 function updateHeader() {
   const unread = (state.user && state.user.unread_notifications) || 0;
   $('bell').hidden = !state.user;
@@ -2305,16 +2580,12 @@ function updateHeader() {
     el('span', state.user.handle || 'New user'),
     isMember ? el('span', formatNumber(state.user.points_balance) + ' AKP', 'akp balance')
              : el('span', 'External', 'muted'),
-    state.user.request_alerts ? el('span', String(state.user.request_alerts), 'badge') : '',
-    el('span', '▾', 'muted'),
   ] : []));
+  $('who').disabled = !isMember;
+  $('who').title = isMember ? 'Open the wallet' : '';
   const pending = state.user && state.user.can_review && state.user.pending_reviews;
   const suffix = pending ? ' (' + state.user.pending_reviews + ')' : '';
   $('review-tab').textContent = 'Review sales' + suffix;
-  const alerts = state.user && state.user.request_alerts;
-  const label = 'Requests' + (alerts ? ' (' + alerts + ')' : '');
-  $('requests-tab').textContent = label;
-  $('requests-menu').textContent = label;
   $('admin-nav').textContent = 'Admin' + suffix;
   // Permissions may have changed after a refresh.
   if (state.view === 'shop') updateTabs();
@@ -2334,156 +2605,193 @@ async function refreshUser() {
 // Same rounding as the server: each line becomes whole AKP.
 const lineValue = (quantity, unitPrice) =>
   Math.round(Math.round(Number(quantity) * 100) * Math.round(Number(unitPrice) * 100) / 10000);
-// The items the form can use: what the Org is buying (sell) or what the vault has with a price (buy).
-const tradeItems = () => (tradeMode === 'buy'
-  ? vaultTotals.filter(i => Number(i.stock) > 0 && i.akp_price !== null && i.akp_price !== undefined)
-    .map(i => ({ id: i.id, name: i.item_name, unit: i.unit, price: i.akp_price, priority: false, mission: null, stock: Number(i.stock) }))
-  : buyList);
-const perUnit = item => (item.unit === 'SCU' ? 'SCU' : 'unit');
-function saleEstimate() {
-  const items = tradeItems();
-  const buying = tradeMode === 'buy';
+// ---------- Sell to Org / Buy from Org: one floating window ----------
+const SELL_TABS = [['operation', 'Operation Assets'], ['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items'], ['services', 'AzKz Services']];
+const BUY_TABS = [['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items']];
+const tradeTabs = () => (tradeMode === 'buy' ? BUY_TABS : SELL_TABS);
+// What the window offers in a tab. Selling: what the Org is buying (never Ores / Gems). Buying: what is in stock.
+function tradePool(group) {
+  if (group === 'services') return [];
+  const info = new Map(buyList.map(i => [i.id, i]));
+  const base = tradeMode === 'buy'
+    ? vaultTotals.filter(x => x.vault_group === group && Number(x.stock) > 0 && hasPrice(x.akp_price))
+    : vaultTotals.filter(x => x.vault_group === group && x.vault_group !== 'ores_gems' && x.sellable);
+  return base.map(x => {
+    const b = info.get(x.id) || {};
+    return { ...x, stock: Number(x.stock), priority: !!b.priority, mission: b.mission || null };
+  }).sort((a, b) => (Number(b.priority) - Number(a.priority)) || a.item_name.localeCompare(b.item_name));
+}
+const tradeItem = id => {
+  const x = vaultTotals.find(v => v.id === id);
+  const b = buyList.find(i => i.id === id) || {};
+  return x ? { ...x, stock: Number(x.stock), priority: !!b.priority, mission: b.mission || null } : null;
+};
+const readQty = text => {
+  const n = Number(text);
+  return text !== '' && Number.isFinite(n) && n > 0 && n <= 1000000 ? Math.round(n * 100) / 100 : null;
+};
+function tradeTotal() {
   let total = 0;
-  [...$('sale-lines').children].forEach(row => {
-    const item = items.find(i => i.id === row.querySelector('select').value);
-    const quantity = Number(row.querySelector('input').value);
-    const info = row.querySelector('.line-info');
-    if (!item) { info.textContent = ''; return; }
-    const value = quantity > 0 ? lineValue(quantity, item.price) : 0;
-    total += value;
-    info.replaceChildren(el('span', `${amount(item.price)} AKP per ${perUnit(item)}`),
-      el('span', buying ? ` · ${amount(item.stock)} ${item.unit} in the vault` : ''),
-      el('span', quantity > 0 ? ` · This line: ${formatNumber(value)} AKP` : ''),
-      el('span', quantity > item.stock && buying ? ' · Only ' + amount(item.stock) + ' available' : '', 'vwarn'),
-      el('span', item.mission ? ` · Counts for mission "${item.mission}"` : ''));
+  tradeCart.forEach(c => {
+    const item = tradeItem(c.id);
+    const qty = readQty(c.qty);
+    if (item && qty) total += lineValue(qty, item.akp_price);
   });
-  const have = state.user && state.user.points_balance;
-  $('sale-total').replaceChildren(el('span', buying ? 'Estimated cost: ' : 'Estimated total: '),
-    el('span', formatNumber(total) + ' AKP', 'akp'),
-    buying && have !== undefined && have !== null
-      ? el('span', ` · you have ${formatNumber(have)} AKP` + (total > Number(have) ? ' (not enough)' : ''), total > Number(have) ? 'vwarn' : 'muted') : '');
-  $('sale-total').hidden = !items.length;
   return total;
 }
-function addSaleLine() {
-  const items = tradeItems();
+function drawTradeTotal() {
   const buying = tradeMode === 'buy';
-  if ($('sale-lines').children.length >= Math.min(30, items.length)) return;
-  const row = el('div', undefined, 'sale-line');
-  const select = el('select');
-  select.required = true;
-  select.setAttribute('aria-label', 'Item');
-  select.append(new Option('Choose an item', ''),
-    ...items.map(i => new Option(`${i.priority ? '★ ' : ''}${i.name} (${amount(i.price)} AKP/${perUnit(i)}` +
-      (buying ? ` · ${amount(i.stock)} in vault` : '') + ')' +
-      (i.priority ? ' · Priority' : '') + (i.mission ? ' · Mission' : ''), i.id)));
-  const quantity = el('input');
-  Object.assign(quantity, { type: 'number', min: '0.01', step: '0.01', required: true, placeholder: 'Quantity' });
-  quantity.setAttribute('aria-label', 'Quantity');
-  const remove = el('button', 'Remove');
-  remove.type = 'button';
-  remove.onclick = () => {
-    row.remove();
-    if (!$('sale-lines').children.length) addSaleLine();
-    saleEstimate();
-  };
-  select.onchange = saleEstimate;
-  quantity.oninput = saleEstimate;
-  row.append(select, quantity, remove, el('p', '', 'line-info muted'));
-  $('sale-lines').append(row);
-  saleEstimate();
+  const total = tradeTotal();
+  const have = state.user && state.user.points_balance;
+  const short = buying && have !== undefined && have !== null && total > Number(have);
+  $('trade-total').replaceChildren(el('span', buying ? 'Estimated cost: ' : 'Estimated total: '),
+    el('span', formatNumber(total) + ' AKP', 'akp'),
+    buying && have !== undefined && have !== null
+      ? el('span', ` · you have ${formatNumber(have)} AKP` + (short ? ' (not enough)' : ''), short ? 'vwarn' : 'muted') : '');
+  return total;
 }
-function resetSaleForm() {
-  $('sale-form').reset();
-  $('sale-lines').replaceChildren();
-  if (tradeItems().length) addSaleLine();
-  saleEstimate();
-}
-// Sell to Org | Buy from Org: one form with a tag on top.
-const tradeTags = el('div', undefined, 'trade-tags');
-tradeTags.setAttribute('role', 'group');
-tradeTags.setAttribute('aria-label', 'Type of order');
-const tradeButtons = {};
-[['sell', 'Sell to Org'], ['buy', 'Buy from Org']].forEach(([mode, text]) => {
-  const button = el('button', text);
-  button.type = 'button';
-  button.onclick = () => setTradeMode(mode);
-  tradeButtons[mode] = button;
-  tradeTags.append(button);
-});
-$('sale-form').prepend(tradeTags);
-function drawTradeMode() {
+function drawTradeShell() {
   const buying = tradeMode === 'buy';
-  Object.entries(tradeButtons).forEach(([mode, button]) => {
-    button.classList.toggle('on', mode === tradeMode);
-    button.setAttribute('aria-pressed', String(mode === tradeMode));
-  });
-  $('sale-title').textContent = buying ? 'Buy items from the organization' : 'Sell items, ores and gems to the organization';
-  $('sale-help').textContent = buying
+  $('trade-title').textContent = buying ? 'Buy from Org' : 'Sell to Org';
+  $('trade-help').textContent = buying
     ? 'You pay the Item list price in AKP. An admin hands the items over from their own vault stock and approves it: the AKP leave your balance then.'
-    : 'The organization pays a fixed AKP price. A Captain or an Executive checks the delivery, enters where the items are and approves it.';
-  $('sale-notes-text').textContent = buying ? 'Notes (where to meet, when you are online)' : 'Notes (quality, delivery location, availability)';
-  $('sale-submit').textContent = buying ? 'Send purchase order' : 'Submit sale';
+    : 'Only what the Org is buying is shown. The Org pays a fixed AKP price. A reviewer confirms the delivery and enters where the items are.';
+  $('trade-cart-title').textContent = buying ? 'Buying' : 'Selling';
+  $('trade-notes-label').textContent = buying ? 'Notes (where to meet, when you are online)' : 'Notes (quality, delivery location, availability)';
+  $('trade-submit').textContent = buying ? 'Send purchase order' : 'Submit to Org';
 }
-function showTradeItems(reset = true) {
-  const items = tradeItems();
-  $('sale-empty').textContent = tradeMode === 'buy'
-    ? 'There is nothing to buy right now: the vault has no priced items.'
-    : 'The organization is not buying any items right now.';
-  $('sale-empty').hidden = !!items.length;
-  ['sale-lines', 'add-line'].forEach(id => { $(id).hidden = !items.length; });
-  $('sale-submit').disabled = !items.length;
-  if (reset || !$('sale-lines').children.length) resetSaleForm();
+function drawTrade() {
+  drawTradeShell();
+  const tabs = tradeTabs();
+  if (!tabs.some(t => t[0] === tradeGroup)) tradeGroup = tabs[0][0];
+  $('trade-tabs').replaceChildren(...tabs.map(([group, label]) => {
+    const b = el('button', label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(group === tradeGroup));
+    b.onclick = () => { tradeGroup = group; drawTrade(); };
+    return b;
+  }));
+  const pool = tradePool(tradeGroup);
+  const buying = tradeMode === 'buy';
+  $('trade-cards').replaceChildren(...(pool.length ? pool.map(item => {
+    const on = tradeCart.some(c => c.id === item.id);
+    const tile = el('button', undefined, 'tile');
+    tile.type = 'button';
+    tile.setAttribute('aria-pressed', String(on));
+    tile.setAttribute('aria-label', (on ? 'Remove ' : 'Add ') + item.item_name);
+    tile.append(thumb(item, 'tile-img'), el('b', item.item_name),
+      el('span', `${amount(item.akp_price)} AKP/${perUnit(item.unit)}`, 'muted'),
+      item.priority ? el('span', '★ Priority', 'tag tag-priority') : buying ? el('span', `${qtyText(item.stock, item.unit)} in stock`, 'muted') : '');
+    tile.onclick = () => {
+      if (on) tradeCart = tradeCart.filter(c => c.id !== item.id);
+      else if (tradeCart.length < 20) tradeCart.push({ id: item.id, qty: '' });
+      drawTrade();
+    };
+    return tile;
+  }) : [el('p', tradeGroup === 'services' ? 'The Org has not listed services here yet.'
+    : buying ? 'Nothing in stock in this category.' : 'The Org is not buying anything in this category right now.', 'muted')]));
+  // The chosen items, with their quantities.
+  $('trade-lines').replaceChildren(...(tradeCart.length ? tradeCart.map(c => {
+    const item = tradeItem(c.id);
+    const row = el('div', undefined, 'trade-line');
+    const qty = el('input');
+    Object.assign(qty, { type: 'number', min: '0.01', step: '0.01', placeholder: 'Quantity', value: c.qty });
+    qty.setAttribute('aria-label', 'Quantity of ' + (item ? item.item_name : ''));
+    const value = el('span', '—', 'muted');
+    const refresh = () => {
+      const q = readQty(c.qty);
+      const bad = c.qty !== '' && q === null;
+      value.textContent = q && item ? formatNumber(lineValue(q, item.akp_price)) + ' AKP' : bad ? 'invalid' : '—';
+      value.className = q ? 'akp' : bad ? 'vwarn' : 'muted';
+      if (buying && item && q && q > item.stock) value.textContent += ` · only ${amount(item.stock)}`;
+    };
+    qty.addEventListener('input', () => { c.qty = qty.value; refresh(); drawTradeTotal(); });
+    const remove = el('button', '✕');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Remove ' + (item ? item.item_name : 'item'));
+    remove.onclick = () => { tradeCart = tradeCart.filter(x => x !== c); drawTrade(); };
+    row.append(el('span', item ? item.item_name : 'Unknown item'), qty, value, remove);
+    refresh();
+    return row;
+  }) : [el('p', buying ? 'Tap the cards of what you want to buy.' : 'Tap the cards of what you are selling.', 'muted')]));
+  drawTradeTotal();
+  $('trade-submit').disabled = !tradeCart.length;
 }
-function setTradeMode(mode) {
-  if (mode === tradeMode) return;
-  tradeMode = mode;
-  drawTradeMode();
-  showTradeItems(true);
-}
-// From the Inventory tab: open the form on the right side with the item already chosen.
-function openTrade(mode, itemId) {
-  tradeMode = mode;
-  tradePick = { mode, id: itemId };
-  state.view = 'shop';
-  state.tab = 'sell';
-  $('status').textContent = '';
-  render();
-}
-function applyTradePick() {
-  const pick = tradePick;
-  tradePick = null;
-  if (!pick) return;
-  if (tradeMode !== pick.mode) { tradeMode = pick.mode; drawTradeMode(); showTradeItems(true); }
-  const select = $('sale-lines').querySelector('select');
-  if (select && tradeItems().some(i => i.id === pick.id)) {
-    select.value = pick.id;
-    saleEstimate();
-    const quantity = $('sale-lines').querySelector('input');
-    if (quantity) quantity.focus();
-  }
-}
-async function renderSell() {
+async function openTrade(mode, itemId) {
+  if (!state.user || !state.user.is_member || $('trade-dialog').open) return;
   const code = state.code;
-  refreshUser();
-  fill('my-sales', () => api.getMySales(code), saleCard);
-  drawTradeMode();
+  tradeMode = mode;
+  tradeCart = [];
+  $('trade-form').reset();
+  $('trade-msg').textContent = '';
+  drawTradeShell();
+  $('trade-cards').replaceChildren(el('p', 'Loading…', 'muted'));
+  $('trade-lines').replaceChildren();
+  $('trade-submit').disabled = true;
+  $('trade-dialog').showModal();
   try {
-    const [items, totals] = await Promise.all([
-      api.getBuyList(code),
-      Promise.resolve(rpc(code, 'vault_totals')).catch(() => []), // before step 18 there are no totals: Buy stays empty
+    const [totals, buying] = await Promise.all([
+      fetchVault(code),
+      mode === 'sell' ? api.getBuyList(code) : Promise.resolve(buyList),
     ]);
     if (code !== state.code) return;
-    // Keep what the user already typed unless a list changed.
-    const changed = JSON.stringify([items, totals]) !== JSON.stringify([buyList, vaultTotals]);
-    buyList = items;
-    vaultTotals = Array.isArray(totals) ? totals : [];
-    showTradeItems(changed);
-    applyTradePick();
+    vaultTotals = totals;
+    buyList = buying;
+    const pre = itemId ? tradeItem(itemId) : null;
+    if (pre && tradePool(pre.vault_group).some(i => i.id === pre.id)) {
+      tradeGroup = pre.vault_group;
+      tradeCart.push({ id: pre.id, qty: '' });
+    } else {
+      // The first tab that has something to offer.
+      tradeGroup = (tradeTabs().find(t => tradePool(t[0]).length) || tradeTabs()[0])[0];
+    }
+    drawTrade();
+    const qty = $('trade-lines').querySelector('input');
+    if (qty) qty.focus();
   } catch (err) {
-    if (code === state.code) $('status').textContent = err.message;
+    if (code === state.code) $('trade-cards').replaceChildren(el('p', err.message, 'vwarn'));
   }
 }
+$('trade-close').onclick = () => $('trade-dialog').close();
+$('trade-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('trade-msg');
+  const lines = [];
+  for (const c of tradeCart) {
+    const item = tradeItem(c.id);
+    const qty = readQty(c.qty);
+    if (!item || !qty) { msg.textContent = `Enter a quantity between 0.01 and 1,000,000 for ${item ? item.item_name : 'every item'}.`; return; }
+    if (tradeMode === 'buy' && qty > item.stock) { msg.textContent = `There is only ${amount(item.stock)} ${item.unit} of ${item.item_name} in the vault.`; return; }
+    lines.push({ item_id: c.id, quantity: String(qty) });
+  }
+  if (!lines.length) { msg.textContent = 'Choose at least one item.'; return; }
+  const total = tradeTotal();
+  if (tradeMode === 'buy' && total > Number(state.user.points_balance || 0)) { msg.textContent = `Not enough AKP: this order costs ${formatNumber(total)} AKP and you have ${formatNumber(state.user.points_balance || 0)}.`; return; }
+  const button = $('trade-submit');
+  button.disabled = true;
+  msg.textContent = 'Submitting…';
+  const code = state.code;
+  const kind = tradeMode;
+  try {
+    await rpc(code, 'create_trade', { p_kind: kind, p_lines: lines, p_notes: e.target.elements.notes.value, p_expected_total: total });
+    if (code !== state.code) return;
+    $('trade-dialog').close();
+    tradeCart = [];
+    $('status').textContent = kind === 'buy' ? 'Purchase order sent for review.' : 'Sale submitted for review.';
+    state.view = 'home';
+    render();
+  } catch (err) {
+    // Prices or stock may have changed: load them again so the new total can be reviewed.
+    msg.textContent = 'Could not submit: ' + err.message;
+    if (/prices changed|from the list|in the vault|not buying/.test(err.message)) {
+      try {
+        const [totals, buying] = await Promise.all([fetchVault(code), api.getBuyList(code)]);
+        vaultTotals = totals; buyList = buying; tradeCart = tradeCart.filter(c => tradeItem(c.id)); drawTrade();
+      } catch (e2) { /* the message above stays */ }
+    }
+    button.disabled = !tradeCart.length;
+  }
+});
 function saleSummary(sale) {
   const list = el('ul');
   list.append(...sale.lines.map(l => el('li', `${l.item_name}: ${formatNumber(l.quantity)} ${l.unit}` +
@@ -2592,10 +2900,10 @@ function openEvent(x) {
 }
 // Wide event banner for the home page: event image as background, title, date and time on the left,
 // description framed in the middle.
-function homeEventCard(x) {
+function homeEventCard(x, mini) {
   const start = new Date(x.starts_at);
   const node = document.createElement('article');
-  node.className = 'hev';
+  node.className = 'hev' + (mini ? ' mini' : '');
   const bg = x.image_url ? image(x.image_url, '', 'hev-bg') : null;
   if (bg) node.append(bg);
   const info = el('div', undefined, 'hev-info');
@@ -2651,21 +2959,24 @@ function eventCard(x) {
   return node;
 }
 const eventImage = x => image(x.image_url, '', 'event-image');
-function renderEvents() {
-  fill('events-list', upcomingEvents, eventCard);
-}
 function render() {
   const isMember = !!(state.user && state.user.is_member);
-  // Only members use the shop, Org Trade, missions and their account.
-  if (['members', 'missions', 'shop'].includes(state.view) && !isMember) state.view = 'home';
-  // Visitors see the landing page; Home and Events are only for people who signed in.
-  if (!state.user && ['home', 'events'].includes(state.view)) state.view = 'landing';
+  // Events and Members are managed from Admin now; the old pages are gone.
+  if (['events', 'members'].includes(state.view)) state.view = 'home';
+  // Only members use the vault, the shop, missions and their account.
+  if (['vault', 'missions', 'shop'].includes(state.view) && !isMember) state.view = 'home';
+  // Visitors see the landing page; My Account is only for people who signed in.
+  if (!state.user && state.view === 'home') state.view = 'landing';
   if (state.user && state.view === 'landing') state.view = 'home';
-  if (state.tab === 'offers') state.tab = 'inventory'; // the Items tab was replaced by the Inventory totals
+  if (LEGACY_TABS[state.tab]) state.tab = LEGACY_TABS[state.tab];
+  if (state.tab === 'custom' && !CUSTOM_SERVICE_ENABLED) state.tab = 'services';
   if ((ADMIN_TABS.includes(state.tab) || state.tab === 'publish') && !(state.user && state.user.is_admin)) {
-    state.tab = 'inventory';
+    state.tab = 'wikelo';
   }
-  if (state.tab === 'review' && !(state.user && state.user.can_review)) state.tab = 'inventory';
+  if (state.tab === 'review' && !(state.user && state.user.can_review)) state.tab = 'wikelo';
+  if (state.tab === 'admin_logs' && !(state.user && state.user.is_admin)) state.tab = 'wikelo';
+  // A request opened from My movements closes when it changes something.
+  if (detailRequest) { detailRequest = false; $('detail').close(); }
   document.querySelectorAll('[data-member]').forEach(n => { n.hidden = !isMember; });
   document.querySelectorAll('[data-user]').forEach(n => { n.hidden = !state.user; });
   document.querySelectorAll('[data-visitor]').forEach(n => { n.hidden = !!state.user; });
@@ -2688,24 +2999,19 @@ function render() {
   updateHeader();
   // Leaving a section removes its private data from the page.
   $('members-list').replaceChildren();
-  $('events-list').replaceChildren();
   $('shop-list').replaceChildren();
-  $('my-sales').replaceChildren();
   $('review-list').replaceChildren();
-  $('wallet-list').replaceChildren();
-  $('wallet-balance').textContent = '';
-  $('wallet-detail').textContent = '';
   $('received-list').replaceChildren();
-  $('sent-list').replaceChildren();
   ['admin-inventory-list', 'admin-catalog-list', 'admin-requests-list', 'admin-log-list',
-    'admin-events-list', 'admin-missions-list', 'admin-database-list', 'home-missions', 'home-buying', 'home-events',
-    'home-listings', 'home-summary', 'missions-list', 'admin-listings-list', 'home-sales',
-    'grant-members', 'admin-ledger-list', 'logs-list'].forEach(id => $(id).replaceChildren());
+    'admin-events-list', 'admin-missions-list', 'admin-database-list', 'home-missions', 'home-events',
+    'home-listings', 'home-summary', 'home-movements', 'missions-list', 'admin-listings-list',
+    'grant-members', 'admin-ledger-list', 'logs-list', 'vault-items'].forEach(id => $(id).replaceChildren());
   if (!state.user) {
     $('notification-list').replaceChildren(); shownNotifications = [];
     resetEventForm(); resetMissionForm(); resetGrantForm();
-    $('custom-form').reset(); resetSaleForm();
-    $('detail').close(); $('detail-body').replaceChildren();
+    $('custom-form').reset();
+    ['trade-dialog', 'wallet-dialog', 'detail'].forEach(id => $(id).close());
+    $('detail-body').replaceChildren();
   }
   closeMenus();
   ++renderId;
@@ -2713,12 +3019,8 @@ function render() {
   if (state.view === 'landing' && window.renderLanding) window.renderLanding();
   if (state.view === 'about' && window.renderAbout) window.renderAbout();
   if (state.view === 'missions') renderMissions();
+  if (state.view === 'vault') renderVault();
   if (state.view === 'shop') renderShop();
-  if (state.view === 'events') renderEvents();
-  if (state.view === 'members') {
-    fill('members-list', () => api.getMembers(state.code),
-      m => card(el('h3', m.handle), el('p', [m.rank, m.division].filter(Boolean).join(' · '), 'muted'), rsiLink(m.handle)));
-  }
 }
 function saveCode(code) {
   try {
@@ -2746,23 +3048,20 @@ async function login(code) {
 document.addEventListener('click', e => {
   const target = e.target.closest('[data-view], [data-tab]');
   if (!target) {
-    if (!e.target.closest('#who, #account-menu, #menu-toggle, #nav, #bell, #notification-panel')) closeMenus();
+    if (!e.target.closest('#who, #menu-toggle, #nav, #bell, #notification-panel')) closeMenus();
     return;
   }
   if (target.dataset.view) state.view = target.dataset.view;
   if (target.dataset.tab) state.tab = target.dataset.tab;
   $('status').textContent = '';
   render();
-  // Counters update while browsing; these three tabs already refresh on their own.
-  const selfRefreshing = state.view === 'shop' && ['sell', 'review', 'requests'].includes(state.tab);
+  // Counters update while browsing; the review tab already refreshes on its own.
+  const selfRefreshing = state.view === 'shop' && state.tab === 'review';
   if (state.user && !selfRefreshing) refreshUser();
 });
-$('who').onclick = () => {
-  const open = $('account-menu').hidden;
-  closeMenus();
-  $('account-menu').hidden = !open;
-  $('who').setAttribute('aria-expanded', open);
-};
+// The balance in the header opens the wallet.
+$('who').onclick = openWallet;
+$('wallet-close').onclick = () => $('wallet-dialog').close();
 $('menu-toggle').onclick = () => {
   const open = !$('nav').classList.contains('open');
   closeMenus();
@@ -2804,8 +3103,13 @@ $('logout').onclick = () => {
   buyList = [];
   vaultTotals = [];
   tradeMode = 'sell';
-  tradePick = null;
-  resetSaleForm();
+  tradeCart = [];
+  movements = [];
+  movementFilter = 'all';
+  vaultView.group = 'operation';
+  vaultView.filters = {};
+  catalogGroups.clear();
+  groupsReady = false;
   saveCode(null);
   $('post-form').reset();
   $('transfer-form').reset();
@@ -2819,6 +3123,7 @@ $('search').addEventListener('input', applySearch);
 $('post-form').elements.catalog_id.addEventListener('change', updatePreview);
 $('post-form').elements.type.addEventListener('change', loadCatalog);
 $('detail-close').onclick = () => $('detail').close();
+$('detail').addEventListener('close', () => { detailRequest = false; });
 $('layout').onclick = () => {
   state.list = !state.list;
   $('shop-list').classList.toggle('list', state.list);
@@ -2829,7 +3134,7 @@ $('transfer-form').addEventListener('submit', async e => {
   const form = e.target;
   const data = Object.fromEntries(new FormData(form));
   data.reason = data.reason.trim();
-  if (!data.reason) { $('status').textContent = 'Enter a reason.'; return; }
+  if (!data.reason) { $('status').textContent = 'Enter a reason.'; $('wallet-msg').textContent = 'Enter a reason.'; return; }
   if (!await askConfirm(`Send ${formatNumber(data.amount)} AKP to ${data.recipient}? This cannot be undone.`)) return;
   const button = form.querySelector('[type=submit]');
   button.disabled = true;
@@ -2843,47 +3148,18 @@ $('transfer-form').addEventListener('submit', async e => {
     clearTransferReference();
     if (code !== state.code) return;
     form.reset();
-    $('status').textContent = result.repeated
+    const done = result.repeated
       ? 'This transfer had already been sent. It was not sent again.'
       : `Sent ${formatNumber(data.amount)} AKP to ${data.recipient}.`;
-    renderWallet();
+    $('status').textContent = done;
+    $('wallet-msg').textContent = done;
+    loadWallet();
   } catch (err) {
     if (code === state.code) {
-      $('status').textContent = 'Not confirmed: ' + err.message + '. Check your history before trying again.';
+      const text = 'Not confirmed: ' + err.message + '. Check your history before trying again.';
+      $('status').textContent = text;
+      $('wallet-msg').textContent = text;
     }
-  } finally {
-    button.disabled = false;
-  }
-});
-$('add-line').onclick = addSaleLine;
-$('sale-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const lines = [...$('sale-lines').children].map(row => ({
-    item_id: row.querySelector('select').value,
-    quantity: row.querySelector('input').value,
-  }));
-  if (!lines.length) { $('status').textContent = 'The item list is not available yet.'; return; }
-  const total = saleEstimate();
-  if (new Set(lines.map(l => l.item_id)).size !== lines.length) {
-    $('status').textContent = 'Each item can appear only once.';
-    return;
-  }
-  const button = e.target.querySelector('[type=submit]');
-  button.disabled = true;
-  $('status').textContent = 'Submitting…';
-  const code = state.code;
-  try {
-    await rpc(code, 'create_trade', {
-      p_kind: tradeMode, p_lines: lines, p_notes: e.target.elements.notes.value, p_expected_total: total,
-    });
-    if (code !== state.code) return;
-    resetSaleForm();
-    $('status').textContent = tradeMode === 'buy' ? 'Purchase order sent for review.' : 'Sale submitted for review.';
-    render();
-  } catch (err) {
-    // Prices or stock may have changed: load them again so the new total can be reviewed.
-    if (/prices changed|from the list|in the vault|not buying/.test(err.message)) renderSell();
-    $('status').textContent = 'Could not submit: ' + err.message;
   } finally {
     button.disabled = false;
   }
