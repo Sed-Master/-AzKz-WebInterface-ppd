@@ -18,8 +18,7 @@
     <nav class="pills" id="nav">
       <button data-view="landing" data-visitor>Landing</button>
       <button data-view="home" data-user hidden>Home</button>
-      <button data-view="shop" data-tab="offers" data-section="market" data-member hidden>AKP Shop</button>
-      <button data-view="shop" data-tab="sell" data-section="org" id="org-nav" data-member hidden>Org Trade</button>
+      <button data-view="shop" data-tab="inventory" data-section="market" data-member hidden>AKP Shop</button>
       <button data-view="missions" data-member hidden>Missions</button>
       <button data-view="events" data-user hidden>Events</button>
       <button data-view="members" data-member hidden>Members</button>
@@ -115,7 +114,7 @@
           <button data-view="events">All events</button></span></div>
       <div id="home-events" class="grid"></div>
       <div id="home-listings-box" hidden>
-        <div class="section-head"><h2>New in the AKP Shop</h2><button data-view="shop" data-tab="offers">Open AKP Shop</button></div>
+        <div class="section-head"><h2>New in the AKP Shop</h2><button data-view="shop" data-tab="services">Open AKP Shop</button></div>
         <div id="home-listings" class="grid"></div>
       </div>
     </section>
@@ -126,13 +125,12 @@
       </div>
       <div class="toolbar">
         <div class="pills" id="tabs">
-          <button data-tab="offers" data-group="market">Items</button>
-          <button data-tab="services" data-group="market">Services</button>
-          <button data-tab="custom" data-group="market">Custom service</button>
-          <button data-tab="sell" data-group="org">Sell to Org</button>
-          <button data-tab="inventory" data-group="org">Inventory</button>
-          <button data-tab="review" data-group="org" id="review-tab">Review sales</button>
-          <button data-tab="admin_akp" data-group="admin">AKP</button>
+                      <button data-tab="inventory" data-group="market">Inventory</button>
+            <button data-tab="sell" data-group="market">Sell / Buy</button>
+            <button data-tab="services" data-group="market">Services</button>
+            <button data-tab="custom" data-group="market">Custom service</button>
+            <button data-tab="admin_akp" data-group="admin">AKP</button>
+            <button data-tab="review" data-group="admin" id="review-tab">Review sales</button>
           <button data-tab="admin_listings" data-group="admin">Shop listings</button>
           <button data-tab="admin_inventory" data-group="admin">Inventory</button>
           <button data-tab="admin_items" data-group="admin">Item list</button>
@@ -141,7 +139,8 @@
           <button data-tab="admin_requests" data-group="admin">Open requests</button>
           <button data-tab="admin_log" data-group="admin">Change log</button>
           <button data-tab="requests" data-group="account" id="requests-tab">Requests</button>
-          <button data-tab="wallet" data-group="account">Wallet</button>
+                      <button data-tab="wallet" data-group="account">Wallet</button>
+            <button data-tab="logs" data-group="account">Night logs</button>
         </div>
         <button id="layout">View as list</button>
         <input id="search" type="search" placeholder="Search" aria-label="Search">
@@ -150,18 +149,18 @@
       <div id="sell-panel" hidden>
         <div class="split">
         <form id="sale-form" class="card">
-          <h3>Sell items, ores and gems to the organization</h3>
-          <p class="muted">The organization pays a fixed AKP price. A Captain or an Executive checks the delivery and approves it.</p>
+                      <h3 id="sale-title">Sell items, ores and gems to the organization</h3>
+            <p id="sale-help" class="muted">The organization pays a fixed AKP price. A Captain or an Executive checks the delivery, enters where the items are and approves it.</p>
           <p id="sale-empty" hidden>The organization is not buying any items right now.</p>
           <div id="sale-lines"></div>
           <button type="button" id="add-line">+ Add item</button>
           <p id="sale-total" class="sale-total" aria-live="polite"></p>
-          <label>Notes (quality, delivery location, availability)
-            <textarea name="notes" maxlength="500" rows="3"></textarea></label>
-          <button type="submit" class="primary">Submit sale</button>
+                      <label><span id="sale-notes-text">Notes (quality, delivery location, availability)</span>
+              <textarea name="notes" maxlength="500" rows="3"></textarea></label>
+            <button type="submit" class="primary" id="sale-submit">Submit sale</button>
         </form>
         <div class="split-side">
-        <h2>My sales</h2>
+                  <h2>My sales and purchases</h2>
         <div id="my-sales" class="grid list"></div>
         </div>
         </div>
@@ -251,7 +250,7 @@
         </div>
       </div>
       <div id="admin_listings-panel" hidden>
-        <p class="muted">Active listings of the AKP Shop. Use "+ New shop listing" in the Items or Services tabs to add one.</p>
+        <p class="muted">Active listings of the AKP Shop. Use "+ New shop listing" in the Services tab to add a service.</p>
         <p><button class="primary" data-tab="publish">+ New shop listing</button></p>
         <div id="admin-listings-list" class="grid"></div>
       </div>
@@ -318,7 +317,11 @@
         <p class="muted">Last 30 changes made from this panel.</p>
         <div id="admin-log-list" class="grid list"></div>
       </div>
-      <div id="requests-panel" hidden>
+              <div id="logs-panel" hidden>
+          <p class="muted">Logs of your events and sessions sent from the desktop app, with the time of each extra and who was in the party at that moment. Admins see everyone's.</p>
+          <div id="logs-list" class="grid list"></div>
+        </div>
+        <div id="requests-panel" hidden>
         <h2>Received</h2>
         <div id="received-list" class="grid list"></div>
         <h2>Sent</h2>
@@ -344,8 +347,9 @@
       </div>
       <div id="review-list" class="grid list" hidden></div>
       <form id="post-form" class="card" hidden>
-        <label>Listing type
-          <select name="type"><option value="item">Item</option><option value="service">Service</option></select></label>
+                  <label>Listing type
+            <select name="type"><option value="service">Service</option></select></label>
+          <p class="muted">Items are not posted by hand: they appear in the Inventory when the Org is buying them (Item list > Start buying).</p>
         <label><span id="catalog-label">Item name</span> <select name="catalog_id" required></select></label>
         <div id="preview" class="preview" aria-live="polite"><p class="muted">Choose an option to see its image</p></div>
         <label>Description <textarea name="description" maxlength="500" rows="3" required></textarea></label>
@@ -393,8 +397,8 @@
 <script src="config.js?v=88"></script>
 <script src="api.js?v=88"></script>
 <script src="org.js?v=88"></script>
-<script src="app.js?v=95"></script>
-<script src="loot.js?v=1"></script>
+<script src="app.js?v=96"></script>
+<script src="loot.js?v=2"></script>
 <script src="landing.js?v=88"></script>
 <script src="images.js?v=88"></script>
 </body>

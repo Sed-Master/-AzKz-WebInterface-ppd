@@ -1,8 +1,10 @@
-// Party loot in the website (needs 14_party_loot.sql). Load it AFTER app.js: app.js does not change.
-//   * Org Trade > Review sales: Directors and Executives see the party loot waiting for review, set its
-//     value, choose who is paid and approve or reject it.
-//   * Org Trade > Sell to Org: members see "My party loot" (what they sent and what they were part of).
-// Party loot is sent from AzKz Party Tracker (desktop app), which knows who was in the party and for how long.
+// Party loot in the website (needs 14_party_loot.sql and 18_org_trade_rework.sql). Load it AFTER app.js.
+//   * Admin > Review sales: Directors and Executives review the party loot sent from the desktop app.
+//       - The value is the sum of the Item list prices; items without a price are not paid.
+//       - They enter the LOCATION of the loot and the ORGANIZER of the night (both required).
+//       - They can ADD members the app did not detect, and choose who is paid (equal parts).
+//       - They can review loot they sent or are part of themselves.
+//   * AKP Shop > Sell / Buy: members see "My party loot" (what they sent and what they were part of).
 (() => {
   const reviewList = document.getElementById('review-list');
   const mySales = document.getElementById('my-sales');
@@ -21,139 +23,203 @@
   const num = value => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
   const when = value => new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   const MAX_VALUE = 10000000;
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
   const css = document.createElement('style');
   css.textContent = '.loot-box{margin-top:18px}.loot-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}' +
     '.loot-head h2{margin:0;font-size:1.2rem}.loot-list{display:grid;gap:12px}' +
     '.loot-chip{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid var(--line);color:var(--muted);vertical-align:middle}' +
     '.loot-party{display:grid;gap:4px;margin:8px 0;padding:0;list-style:none}' +
-    '.loot-party li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px}' +
+    '.loot-party li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px}' +
     '.loot-party input{width:18px;height:18px;margin:0}.loot-name{min-width:0;overflow-wrap:anywhere}' +
     '.loot-tag{font-size:.78rem;color:var(--muted);text-align:right}.loot-tag.warn{color:#f0b323}' +
-    '.loot-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}.loot-row label{flex:1 1 160px;margin:0}' +
-    '.loot-row input{width:100%}.loot-preview{margin:6px 0 0;font-size:.9rem}.loot-preview.bad{color:#ff8a8a}';
+    '.loot-x{padding:2px 8px;line-height:1}' +
+    '.loot-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}.loot-row label{flex:1 1 180px;margin:0}' +
+    '.loot-row input,.loot-row select{width:100%}.loot-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.loot-add select{flex:1 1 200px;min-width:0}' +
+    '.loot-value{margin:6px 0 0;font-weight:600}.loot-preview{margin:6px 0 0;font-size:.9rem}.loot-preview.bad{color:#ff8a8a}';
   document.head.append(css);
 
   // ---------- equal split, the same rule as the server ----------
-  // Rest of the division: the organizer, or the paid member with the most time.
-  function split(total, members, paid) {
-    const chosen = members.filter(m => paid.has(m.handle));
+  // The rest of the division goes to the organizer if he is paid, otherwise to the paid member with the most time.
+  function split(total, rows, organizer) {
+    const chosen = rows.filter(r => r.tick && r.is_member);
     const result = new Map();
-    if (!chosen.length || !Number.isInteger(total) || total < chosen.length) return result;
+    if (!chosen.length || !Number.isInteger(total) || total <= 0) return result;
     const share = Math.floor(total / chosen.length);
     const rest = total - share * chosen.length;
-    const restTo = chosen.slice().sort((a, b) => (b.is_organizer - a.is_organizer) ||
-      (Number(b.percent) - Number(a.percent)) || a.handle.toLowerCase().localeCompare(b.handle.toLowerCase()))[0];
-    chosen.forEach(m => result.set(m.handle, share + (m === restTo ? rest : 0)));
+    const order = chosen.slice().sort((a, b) =>
+      (Number(same(b.handle, organizer)) - Number(same(a.handle, organizer))) ||
+      (Number(b.percent) - Number(a.percent)) || a.handle.toLowerCase().localeCompare(b.handle.toLowerCase()));
+    chosen.forEach(r => result.set(r.handle, share + (r === order[0] ? rest : 0)));
     return result;
   }
 
   function linesList(entry) {
     const list = make('ul');
     (entry.lines || []).forEach(l => list.append(make('li', `${l.item_name}: ${num(l.quantity)} ${l.unit || ''}` +
-      (l.value === null || l.value === undefined ? ' · no price in the Item list' : ` · Item list ${num(l.value)} AKP`))));
+      (l.value === null || l.value === undefined ? ' · no price in the Item list: not paid' : ` · ${num(l.value)} AKP`))));
     return list;
   }
 
   // ---------- review (Directors and Executives) ----------
-  function reviewCard(entry) {
+  function reviewCard(entry, portalMembers) {
+    const me = String((appState().user || {}).handle || '');
     const node = make('article', undefined, 'card');
-    const title = make('h3', 'Party loot from ' + entry.organizer);
+    const title = make('h3', 'Party loot from ' + (entry.submitter || entry.organizer));
     title.append(make('span', entry.source === 'app' ? 'Desktop app' : 'Website', 'loot-chip'));
     node.append(title, make('p', when(entry.created_at) + ` · minimum time ${entry.min_percent} %`, 'muted'), linesList(entry));
     if (entry.notes) node.append(make('p', 'Notes: ' + entry.notes, 'description'));
-    const members = entry.members || [];
-    const paid = new Set(members.filter(m => m.is_member && !m.is_me && m.eligible).map(m => m.handle));
+    const total = Number(entry.suggested_akp || 0);
+    node.append(make('p', `Value from the Item list: ${num(total)} AKP` +
+      (entry.all_priced ? '' : ' · items without a price are not paid, but they enter the Vault'), 'loot-value akp'));
+
+    // Rows of the party: the ones the app sent plus the ones added by hand here.
+    const rows = (entry.members || []).map(m => ({
+      handle: m.handle, percent: Number(m.percent), eligible: !!m.eligible, is_member: !!m.is_member,
+      manual: false, tick: !!m.is_member && !!m.eligible,
+    }));
     const party = make('ul', undefined, 'loot-party');
-    const value = make('input');
-    Object.assign(value, { type: 'number', min: '1', max: String(MAX_VALUE), step: '1', inputMode: 'numeric' });
-    if (entry.suggested_akp !== null && entry.suggested_akp !== undefined) value.value = String(entry.suggested_akp);
+    const amounts = new Map();
     const preview = make('p', '', 'loot-preview');
     preview.setAttribute('aria-live', 'polite');
-    const amounts = new Map();
-    const readValue = () => {
-      const text = value.value.trim();
-      return /^[0-9]{1,8}$/.test(text) ? Number(text) : NaN;
-    };
-    const showSplit = () => {
-      const total = readValue();
-      const count = paid.size;
-      const shares = split(total, members, paid);
-      amounts.forEach((cell, handle) => { cell.textContent = shares.has(handle) ? `+${num(shares.get(handle))} AKP` : ''; });
-      preview.classList.remove('bad');
-      if (!count) { preview.textContent = 'Tick at least one member to pay.'; preview.classList.add('bad'); return false; }
-      if (!Number.isInteger(total) || total < count || total > MAX_VALUE) {
-        preview.textContent = `Enter a whole value between ${count} and ${num(MAX_VALUE)} AKP.`;
-        preview.classList.add('bad');
-        return false;
-      }
-      const share = Math.floor(total / count);
-      const rest = total - share * count;
-      const restTo = [...shares].find(([, v]) => v === share + rest && rest > 0);
-      preview.textContent = `${count} paid · ${num(share)} AKP each` + (rest && restTo ? ` · +${rest} to ${restTo[0]}` : '');
-      return true;
-    };
-    members.forEach(m => {
-      const row = make('li');
-      const box = make('input');
-      box.type = 'checkbox';
-      const canPay = m.is_member && !m.is_me;
-      box.disabled = !canPay;
-      box.checked = paid.has(m.handle);
-      box.setAttribute('aria-label', 'Pay ' + m.handle);
-      box.addEventListener('change', () => { if (box.checked) paid.add(m.handle); else paid.delete(m.handle); showSplit(); });
-      const name = make('div', undefined, 'loot-name');
-      name.append(make('strong', m.handle), document.createTextNode(` · ${num(m.percent)} %`));
-      const amount = make('span', '', 'akp');
-      amounts.set(m.handle, amount);
-      name.append(document.createTextNode(' '), amount);
-      let tag = '', warn = false;
-      if (!m.is_member) { tag = 'not a portal member: aUEC by the organizer'; warn = true; }
-      else if (m.is_me) { tag = 'you (you cannot pay yourself)'; warn = true; }
-      else if (m.is_organizer) tag = 'organizer';
-      else if (!m.eligible) { tag = `under ${entry.min_percent} %`; warn = true; }
-      row.append(box, name, make('span', tag, 'loot-tag' + (warn ? ' warn' : '')));
-      party.append(row);
-    });
-    node.append(make('p', 'Party (time present). Ticked members share the value in equal parts:', 'muted'), party);
-    if (entry.is_own) {
-      node.append(make('p', 'You sent this. Another Director or Executive must review it.', 'muted'));
-      showSplit();
-      return node;
-    }
-    const valueLabel = make('label', 'Total value in AKP' + (entry.all_priced ? '' : ' (some items have no price)'));
-    valueLabel.append(value);
+    const organizerSelect = make('select');
+    organizerSelect.setAttribute('aria-label', 'Organizer of the night');
+    const addSelect = make('select');
+    addSelect.setAttribute('aria-label', 'Add a member to the party');
+    const place = make('input');
+    Object.assign(place, { maxLength: 100, placeholder: 'For example: Port Olisar, Hangar 3' });
     const note = make('input');
     note.maxLength = 500;
+
+    const check = () => {
+      const organizer = organizerSelect.value;
+      const location = place.value.trim();
+      const paid = rows.filter(r => r.tick && r.is_member).length;
+      if (location.length < 2) return 'Enter the location of the loot.';
+      if (!organizer) return 'Choose who organized the night.';
+      if (total > MAX_VALUE) return 'The value is too large: ask an owner to check the Item list prices.';
+      if (total > 0 && !paid) return 'Tick at least one member to pay.';
+      return '';
+    };
+    const showSplit = () => {
+      const organizer = organizerSelect.value;
+      const shares = split(total, rows, organizer);
+      amounts.forEach((cell, handle) => { cell.textContent = shares.has(handle) ? `+${num(shares.get(handle))} AKP` : ''; });
+      const problem = check();
+      preview.classList.toggle('bad', !!problem);
+      if (problem) { preview.textContent = problem; return false; }
+      if (total <= 0) {
+        preview.textContent = 'No payout: none of the items has a price. They still enter the Vault.';
+        return true;
+      }
+      const paid = rows.filter(r => r.tick && r.is_member).length;
+      const share = Math.floor(total / paid);
+      const rest = total - share * paid;
+      const restTo = rest ? [...shares].find(([, v]) => v === share + rest) : null;
+      preview.textContent = `${paid} paid · ${num(share)} AKP each` + (restTo ? ` · +${rest} to ${restTo[0]}` : '');
+      return true;
+    };
+    const fillOrganizer = () => {
+      const keep = organizerSelect.value;
+      const options = rows.filter(r => r.is_member);
+      organizerSelect.replaceChildren(new Option('Choose the organizer', ''),
+        ...options.map(r => new Option(r.handle + (same(r.handle, me) ? ' (you)' : ''), r.handle)));
+      const wanted = options.find(r => same(r.handle, keep)) || options.find(r => same(r.handle, me)) ||
+        options.find(r => same(r.handle, entry.submitter || ''));
+      organizerSelect.value = wanted ? wanted.handle : '';
+    };
+    const fillAdd = () => {
+      const inParty = new Set(rows.map(r => r.handle.toLowerCase()));
+      const names = portalMembers.map(m => String(m.handle)).filter(h => !inParty.has(h.toLowerCase()))
+        .sort((a, b) => a.localeCompare(b));
+      addSelect.replaceChildren(new Option(names.length ? 'Add a member the app missed…' : 'Everybody is in the list', ''),
+        ...names.map(h => new Option(h + (same(h, me) ? ' (you)' : ''), h)));
+    };
+    const drawParty = () => {
+      party.replaceChildren();
+      amounts.clear();
+      rows.forEach(r => {
+        const row = make('li');
+        const box = make('input');
+        box.type = 'checkbox';
+        box.disabled = !r.is_member;
+        box.checked = r.tick;
+        box.setAttribute('aria-label', 'Pay ' + r.handle);
+        box.addEventListener('change', () => { r.tick = box.checked; showSplit(); });
+        const name = make('div', undefined, 'loot-name');
+        name.append(make('strong', r.handle), document.createTextNode(r.manual ? ' · added by hand' : ` · ${num(r.percent)} %`));
+        const amount = make('span', '', 'akp');
+        amounts.set(r.handle, amount);
+        name.append(document.createTextNode(' '), amount);
+        let tag = '';
+        let warn = false;
+        if (!r.is_member) { tag = 'not a portal member: aUEC by the organizer'; warn = true; }
+        else if (!r.eligible && !r.manual) { tag = `under ${entry.min_percent} %`; warn = true; }
+        row.append(box, name, make('span', tag, 'loot-tag' + (warn ? ' warn' : '')));
+        if (r.manual) {
+          const remove = make('button', '✕', 'loot-x');
+          remove.type = 'button';
+          remove.setAttribute('aria-label', 'Remove ' + r.handle);
+          remove.addEventListener('click', () => {
+            rows.splice(rows.indexOf(r), 1);
+            drawParty(); fillOrganizer(); fillAdd(); showSplit();
+          });
+          row.append(remove);
+        } else row.append(make('span'));
+        party.append(row);
+      });
+    };
+    addSelect.addEventListener('change', () => {
+      const handle = addSelect.value;
+      if (!handle) return;
+      rows.push({ handle, percent: 100, eligible: true, is_member: true, manual: true, tick: true });
+      drawParty(); fillOrganizer(); fillAdd(); showSplit();
+    });
+    [place, organizerSelect].forEach(x => x.addEventListener('input', showSplit));
+    organizerSelect.addEventListener('change', showSplit);
+
+    node.append(make('p', 'Party (time present). Ticked members share the value in equal parts:', 'muted'), party);
+    const add = make('div', undefined, 'loot-add');
+    add.append(addSelect);
+    node.append(add);
+    if (entry.is_own) node.append(make('p', 'You sent this loot: you can review it yourself. It is recorded in the Change log.', 'muted'));
+
+    const placeLabel = make('label', 'Location (required): where the loot is now');
+    placeLabel.append(place);
+    const orgLabel = make('label', 'Organizer of the night (required): holds the loot in the Vault');
+    orgLabel.append(organizerSelect);
     const noteLabel = make('label', 'Note (required to reject)');
     noteLabel.append(note);
-    const settings = make('div', undefined, 'loot-row');
-    settings.append(valueLabel, noteLabel);
+    const fields = make('div', undefined, 'loot-row');
+    fields.append(placeLabel, orgLabel, noteLabel);
     const approve = make('button', 'Approve', 'primary');
     const reject = make('button', 'Reject');
     approve.type = reject.type = 'button';
     const actions = make('div', undefined, 'toolbar');
     actions.append(approve, reject);
-    value.addEventListener('input', showSplit);
+
     const send = async decision => {
-      const total = readValue();
       if (decision === 'reject' && !note.value.trim()) { say('Add a note explaining the rejection.'); note.focus(); return; }
-      if (decision === 'approve' && !showSplit()) { value.focus(); return; }
-      const shares = split(total, members, paid);
+      if (decision === 'approve' && !showSplit()) { say(check()); (place.value.trim().length < 2 ? place : organizerSelect).focus(); return; }
+      const shares = split(total, rows, organizerSelect.value);
       const question = decision === 'approve'
-        ? `Approve this party loot for ${num(total)} AKP? ` +
-          [...shares].map(([h, v]) => `${h} +${num(v)}`).join(', ') + '. The items go to your vault stock.'
-        : `Reject the party loot from ${entry.organizer}?`;
+        ? `Approve this party loot? The items go to ${organizerSelect.value}'s vault stock at "${place.value.trim()}".` +
+          (shares.size ? ' ' + [...shares].map(([h, v]) => `${h} +${num(v)}`).join(', ') + '.' : ' No AKP are paid.')
+        : `Reject the party loot from ${entry.submitter || entry.organizer}?`;
       if (!await ask(question)) return;
       approve.disabled = reject.disabled = true;
       const code = appState().code;
+      const approving = decision === 'approve';
       try {
         await rpc(code, 'review_party_loot', {
           p_loot_id: entry.id, p_decision: decision, p_note: note.value,
-          p_total_akp: decision === 'approve' ? total : null, p_paid: decision === 'approve' ? [...paid] : [],
+          p_location: approving ? place.value.trim() : null,
+          p_organizer: approving ? organizerSelect.value : null,
+          p_add: approving ? rows.filter(r => r.manual).map(r => r.handle) : null,
+          p_paid: approving ? rows.filter(r => r.tick && r.is_member).map(r => r.handle) : null,
         });
         if (code !== appState().code) return;
-        say(decision === 'approve' ? 'Party loot approved.' : 'Party loot rejected.');
+        say(approving ? 'Party loot approved.' : 'Party loot rejected.');
         if (typeof refreshUser === 'function') refreshUser();
         loadReview(true);
       } catch (err) {
@@ -163,8 +229,8 @@
     };
     approve.addEventListener('click', () => send('approve'));
     reject.addEventListener('click', () => send('reject'));
-    node.append(settings, preview, actions);
-    showSplit();
+    node.append(fields, preview, actions);
+    drawParty(); fillOrganizer(); fillAdd(); showSplit();
     return node;
   }
 
@@ -173,10 +239,11 @@
     const names = { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' };
     const node = make('article', undefined, 'card');
     node.append(make('h3', names[entry.status] || entry.status, 'status-' + entry.status),
-      make('p', `${when(entry.created_at)} · organizer ${entry.organizer}`, 'muted'), linesList(entry));
+      make('p', `${when(entry.created_at)} · sent by ${entry.submitter || entry.organizer}`, 'muted'), linesList(entry));
     if (entry.status === 'approved') {
       node.append(make('p', `Value ${num(entry.total_akp)} AKP · your share ${num(entry.my_akp)} AKP`, 'akp'));
-      const paidList = (entry.members || []).filter(m => m.included).map(m => `${m.handle} ${num(m.akp)}`);
+      node.append(make('p', `Organizer: ${entry.organizer} · Location: ${entry.location || '—'}`, 'muted'));
+      const paidList = (entry.members || []).filter(m => m.included && Number(m.akp) > 0).map(m => `${m.handle} ${num(m.akp)}`);
       node.append(make('p', 'Paid: ' + (paidList.join(', ') || 'nobody'), 'muted'));
       const later = (entry.members || []).filter(m => !m.is_member).map(m => m.handle);
       if (later.length) node.append(make('p', 'aUEC by the organizer: ' + later.join(', '), 'muted'));
@@ -208,30 +275,43 @@
 
   let reviewLoad = 0;
   let mineLoad = 0;
-  async function fillBox(target, counter, call, toCard, empty, titleText) {
+  const notInstalled = err => /could not find the function|not found/i.test(err.message);
+  async function loadReview() {
+    const id = ++reviewLoad;
     const code = appState().code;
-    target.list.replaceChildren(make('p', 'Loading…', 'muted'));
+    review.list.replaceChildren(make('p', 'Loading…', 'muted'));
     try {
-      const data = await rpc(code, call);
-      if (counter() || code !== appState().code) return;
+      const [data, portalMembers] = await Promise.all([
+        rpc(code, 'pending_party_loot'),
+        Promise.resolve(typeof api !== 'undefined' ? api.getMembers(code) : []).catch(() => []),
+      ]);
+      if (id !== reviewLoad || code !== appState().code) return;
       const items = Array.isArray(data) ? data : [];
-      target.title.textContent = titleText + (call === 'pending_party_loot' && items.length ? ` (${items.length})` : '');
-      target.list.replaceChildren(...(items.length ? items.map(toCard) : [make('p', empty, 'muted')]));
+      review.title.textContent = 'Party loot' + (items.length ? ` (${items.length})` : '');
+      review.list.replaceChildren(...(items.length ? items.map(x => reviewCard(x, Array.isArray(portalMembers) ? portalMembers : []))
+        : [make('p', 'No party loot waiting for review.', 'muted')]));
     } catch (err) {
-      if (counter() || code !== appState().code) return;
-      const missing = /could not find the function|not found/i.test(err.message);
-      target.list.replaceChildren(make('p', missing ? 'Party loot is not set up in this portal yet (14_party_loot.sql).'
+      if (id !== reviewLoad || code !== appState().code) return;
+      review.list.replaceChildren(make('p', notInstalled(err)
+        ? 'Party loot is not set up in this portal yet (14_party_loot.sql and 18_org_trade_rework.sql).'
         : 'Could not load: ' + err.message, 'muted'));
     }
   }
-  function loadReview() {
-    const id = ++reviewLoad;
-    fillBox(review, () => id !== reviewLoad, 'pending_party_loot', reviewCard, 'No party loot waiting for review.', 'Party loot');
-  }
-  function loadMine() {
+  async function loadMine() {
     const id = ++mineLoad;
-    fillBox(mine, () => id !== mineLoad, 'my_party_loot', mineCard,
-      'Nothing yet. Party loot is sent from AzKz Party Tracker.', 'My party loot');
+    const code = appState().code;
+    mine.list.replaceChildren(make('p', 'Loading…', 'muted'));
+    try {
+      const data = await rpc(code, 'my_party_loot');
+      if (id !== mineLoad || code !== appState().code) return;
+      const items = Array.isArray(data) ? data : [];
+      mine.list.replaceChildren(...(items.length ? items.map(mineCard)
+        : [make('p', 'Nothing yet. Party loot is sent from AzKz Party Tracker.', 'muted')]));
+    } catch (err) {
+      if (id !== mineLoad || code !== appState().code) return;
+      mine.list.replaceChildren(make('p', notInstalled(err)
+        ? 'Party loot is not set up in this portal yet (14_party_loot.sql).' : 'Could not load: ' + err.message, 'muted'));
+    }
   }
 
   // Follow app.js: it shows/hides and refills these panels on every render.
