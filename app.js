@@ -1476,41 +1476,115 @@ async function loadAuecPrices(code) {
   }
 }
 // "Delete this item" in the Item list form, shown while an existing item is being edited (needs 20_delete_item.sql).
-// It only works when nothing uses the item; otherwise the server says what uses it and the item has to be disabled.
+// It first asks the server what uses the item (also the things the website does not show: listings that were already
+// removed, finished missions, vault rows with no stock). Deleting removes the item together with its shop listings,
+// its mission lines and its vault rows; finished sales and party loot stay as history. Pending sales, pending party
+// loot, a pending vault cleanup or more than 5 vault rows with stock block it, and the message says where to fix it.
 const deleteItemBox = el('div', undefined, 'delete-row');
+const deleteItemUses = el('p', undefined, 'muted');
+deleteItemUses.setAttribute('aria-live', 'polite');
 const deleteItemReason = el('input');
 Object.assign(deleteItemReason, { maxLength: 300, placeholder: 'Reason (optional)' });
 deleteItemReason.setAttribute('aria-label', 'Reason for deleting this item');
 const deleteItemButton = el('button', 'Delete this item', 'danger');
 deleteItemButton.type = 'button';
-deleteItemBox.append(el('span', 'Delete this item from the Item list', 'muted'),
-  el('small', 'Only possible when nothing uses it: no vault stock, sales, party loot, missions or shop listings. Otherwise untick "Available in item selectors" instead.', 'muted'),
-  deleteItemReason, deleteItemButton);
+deleteItemBox.append(el('span', 'Delete this item from the Item list', 'muted'), deleteItemUses, deleteItemReason, deleteItemButton);
 deleteItemBox.hidden = true;
 $('catalog-form').append(deleteItemBox);
+const countText = (n, one, many) => `${formatNumber(n)} ${Number(n) === 1 ? one : many}`;
+// Turns the answer of catalog_item_uses into three short lists.
+function describeUses(u) {
+  const removes = [];
+  if (u.shop_listings) {
+    removes.push(countText(u.shop_listings, 'shop listing', 'shop listings') +
+      (u.shop_removed ? ` (${u.shop_removed} already removed)` : ''));
+  }
+  const missions = u.missions || [];
+  const quote = list => list.slice(0, 3).map(m => `"${m.title}"`).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '');
+  const whole = missions.filter(m => !Number(m.other_items));
+  const lines = missions.filter(m => Number(m.other_items));
+  if (lines.length) removes.push(`its line in ${countText(lines.length, 'mission', 'missions')} (${quote(lines)})`);
+  if (whole.length) removes.push(`${countText(whole.length, 'mission', 'missions')} that only had this item (${quote(whole)})`);
+  if (u.vault_rows) {
+    removes.push(countText(u.vault_rows, 'vault row', 'vault rows') +
+      (Number(u.vault_stock) > 0 ? ` with ${amount(u.vault_stock)} ${u.unit} in stock` : ' with no stock'));
+  }
+  const keeps = [];
+  if (u.sales_finished) keeps.push(countText(u.sales_finished, 'finished sale or purchase', 'finished sales or purchases'));
+  if (u.loot_finished) keeps.push(countText(u.loot_finished, 'finished party loot', 'finished party loots'));
+  if (u.open_requests) keeps.push(countText(u.open_requests, 'open request', 'open requests') + ' made from its listings (they keep working)');
+  return { removes, keeps, blockers: u.blockers || [] };
+}
+let deleteUsesLoad = 0;
+// Shows what uses the item that is being edited, so nothing is a surprise (and nothing is "hidden").
+async function refreshDeleteUses() {
+  const target = editingEntry;
+  const code = state.code;
+  const id = ++deleteUsesLoad;
+  deleteItemButton.disabled = false;
+  if (!target || target.isNew || !code) return;
+  deleteItemUses.textContent = 'Checking what uses this item…';
+  try {
+    const d = describeUses(await rpc(code, 'catalog_item_uses', { p_item_id: target.id }));
+    if (id !== deleteUsesLoad || editingEntry !== target) return;
+    const parts = [];
+    if (d.blockers.length) parts.push('Cannot be deleted yet: ' + d.blockers.join('; ') + '.');
+    else if (!d.removes.length && !d.keeps.length) parts.push('Nothing uses this item: it can be deleted.');
+    else parts.push('Deleting it also removes: ' + (d.removes.join('; ') || 'nothing else') + '.');
+    if (d.keeps.length && !d.blockers.length) parts.push('Kept as history: ' + d.keeps.join('; ') + '.');
+    deleteItemUses.textContent = parts.join(' ');
+    deleteItemUses.className = d.blockers.length ? 'vwarn' : 'muted';
+    deleteItemButton.disabled = d.blockers.length > 0;
+  } catch (err) {
+    if (id !== deleteUsesLoad || editingEntry !== target) return;
+    const missing = /could not find the function/i.test(err.message);
+    deleteItemUses.textContent = missing ? 'Run 20_delete_item.sql in Supabase to delete items.' : 'Could not check what uses this item: ' + err.message;
+    deleteItemUses.className = 'vwarn';
+    deleteItemButton.disabled = missing;
+  }
+}
 function showDeleteItem() {
   deleteItemBox.hidden = !(editingEntry && !editingEntry.isNew);
-  if (deleteItemBox.hidden) deleteItemReason.value = '';
+  if (deleteItemBox.hidden) { ++deleteUsesLoad; deleteItemReason.value = ''; deleteItemUses.textContent = ''; return; }
+  refreshDeleteUses();
 }
 deleteItemButton.onclick = async () => {
   if (!editingEntry || editingEntry.isNew) return;
   const target = editingEntry;
   const entry = adminCatalog.find(c => c.id === target.id);
   const name = entry ? entry.item_name : 'this item';
-  if (!await askConfirm(`Delete "${name}" from the Item list? This cannot be undone. It only works when nothing uses the item.`)) return;
-  deleteItemButton.disabled = true;
   const code = state.code;
+  deleteItemButton.disabled = true;
   try {
-    await rpc(code, 'delete_catalog_item', { p_item_id: target.id, p_version: target.version || '', p_reason: deleteItemReason.value });
+    // A fresh look right before deleting: something may have changed since the form was opened.
+    const d = describeUses(await rpc(code, 'catalog_item_uses', { p_item_id: target.id }));
+    if (code !== state.code) return;
+    if (d.blockers.length) {
+      $('status').textContent = `Cannot delete ${name} yet: ${d.blockers.join('; ')}.`;
+      refreshDeleteUses();
+      return;
+    }
+    const question = `Delete "${name}" from the Item list?` +
+      (d.removes.length ? ` This also removes: ${d.removes.join('; ')}.` : '') +
+      (d.keeps.length ? ` Kept as history: ${d.keeps.join('; ')}.` : '') + ' This cannot be undone.';
+    if (!await askConfirm(question)) { deleteItemButton.disabled = false; return; }
+    const done = await rpc(code, 'delete_catalog_item', {
+      p_item_id: target.id, p_version: target.version || '', p_reason: deleteItemReason.value, p_cascade: true });
     if (code !== state.code) return;
     if (editingEntry === target) resetCatalogForm();
-    $('status').textContent = `Item deleted: ${name}.`;
+    const r = (done && done.removed) || {};
+    const gone = [r.shop_listings && countText(r.shop_listings, 'shop listing', 'shop listings'),
+      r.mission_lines && countText(r.mission_lines, 'mission line', 'mission lines'),
+      r.missions_deleted && countText(r.missions_deleted, 'empty mission', 'empty missions'),
+      r.vault_rows && countText(r.vault_rows, 'vault row', 'vault rows')].filter(Boolean);
+    $('status').textContent = `Item deleted: ${name}` + (gone.length ? ` (and ${gone.join(', ')}).` : '.');
     renderAdmin();
   } catch (err) {
-    if (code === state.code) $('status').textContent = /could not find the function/i.test(err.message)
-      ? 'Run 20_delete_item.sql in Supabase to delete items.' : 'Not deleted: ' + err.message;
-  } finally {
-    deleteItemButton.disabled = false;
+    if (code === state.code) {
+      $('status').textContent = /could not find the function/i.test(err.message)
+        ? 'Run 20_delete_item.sql in Supabase to delete items.' : 'Not deleted: ' + err.message;
+      refreshDeleteUses();
+    }
   }
 };
 function resetCatalogForm() {
