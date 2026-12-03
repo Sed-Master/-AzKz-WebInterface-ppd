@@ -677,6 +677,15 @@ const vaultPlace = r => {
     '.card.cozy{padding:14px 18px}.card.cozy h3{margin:0 0 2px;font-size:1.05rem}.card.cozy p{margin:3px 0}' +
     '.card.cozy .description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;white-space:normal}' +
     '.card.cozy .goal{margin-top:8px}' +
+    '.mission-mark{display:inline-block;margin:0 0 2px;padding:1px 10px;border-radius:999px;border:1px solid var(--akp);color:var(--akp);font-size:.74rem;font-weight:700;letter-spacing:.02em}' +
+    '.mission-more{justify-self:start;margin-top:2px;font-size:.88rem}' +
+    '.mstats{display:grid;gap:2px;margin:8px 0 4px;font-size:.88rem}' +
+    '.mr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}' +
+    '.mr-box{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}.mr-box strong{font-size:1.4rem}' +
+    '.mr-row{display:grid;grid-template-columns:minmax(0,1.2fr) 3.5rem minmax(0,2fr) 6rem;gap:10px;align-items:start;padding:8px 4px;border-top:1px solid var(--line);font-size:.9rem}' +
+    '.mr-row small{display:block}.mr-head{border-top:0;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding-bottom:2px}' +
+    '.mr-end{text-align:right;font-variant-numeric:tabular-nums}.mr-items{overflow-wrap:anywhere}' +
+    '@media (max-width:640px){.mr-row{grid-template-columns:minmax(0,1fr) auto}.mr-head{display:none}.mr-items{grid-column:1/-1}.mr-row>span:nth-child(2)::after{content:" sales";color:var(--muted)}}' +
     '.hev.cozy{min-height:150px;padding:18px 22px;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,.9fr)}' +
     '.hev.cozy .hev-title{font-size:1.15rem;margin:0 0 8px}.hev.cozy .hev-date,.hev.cozy .hev-time{padding-left:0;font-size:1.05rem}.hev.cozy .hev-where{margin-left:0}' +
     '.hev.cozy .hev-desc{padding:14px 18px;font-size:.95rem}.hev.cozy .hev-desc p{-webkit-line-clamp:3;line-clamp:3}' +
@@ -702,6 +711,10 @@ const vaultPlace = r => {
     '.vault-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media (max-width:820px){.vault-grid{grid-template-columns:minmax(0,1fr)}}' +
     '.vitem{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
     '.vitem-info{display:grid;min-width:0}.vitem-info strong{white-space:normal;overflow-wrap:anywhere;line-height:1.25}' +
+    '.vitem-restock{color:#f0b323!important;font-weight:600}' +
+    '.card.restock{border-color:rgba(240,179,35,.45)}.card.restock-priority{border-color:#f0b323;box-shadow:0 0 0 1px rgba(240,179,35,.35) inset}' +
+    '.restock-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:.92rem}' +
+    '.restock-row strong{overflow-wrap:anywhere}@media (max-width:640px){.restock-row{grid-template-columns:minmax(0,1fr) auto}.restock-row span:last-child{grid-column:1/-1}}' +
     '.vitem-side{display:grid;justify-items:end;gap:4px;text-align:right}.vitem-tag{color:#4cd78a;font-size:.76rem}.vitem-side button{padding:4px 12px;font-size:.82rem}' +
     '#vault-q{flex:1 1 220px;min-width:0}#vault-type{flex:0 1 190px;min-width:0}' +
     '.vault-tools{align-items:center}.vault-tools label.check{margin:0}';
@@ -1294,7 +1307,11 @@ function vaultItemRow(x) {
   const stock = Number(x.stock);
   side.append(el('strong', stock > 0 ? qtyText(stock, x.unit) : 'None in the vault', stock > 0 ? 'akp' : 'muted'));
   if (x.sellable && x.vault_group !== 'ores_gems') {
-    side.append(el('small', 'The Org is buying', 'vitem-tag'));
+    // Below its minimum the vault asks for this item (a restock mission); with none in the vault it is a priority.
+    const needs = x.min_stock !== null && x.min_stock !== undefined && stock < Number(x.min_stock);
+    side.append(needs
+      ? el('small', (stock <= 0 ? '★ Priority restock' : 'Restock needed') + ` · min ${amount(x.min_stock)}`, 'vitem-tag vitem-restock')
+      : el('small', 'The Org is buying', 'vitem-tag'));
     const sell = el('button', 'Sell to Org');
     sell.type = 'button';
     sell.onclick = () => openTrade('sell', x.id);
@@ -1351,7 +1368,7 @@ const LOG_NAMES = {
   inventory_delete: 'Vault row deleted', inventory_cleanup: 'Vault cleanup done',
   inventory_cleanup_request: 'Vault cleanup requested', inventory_cleanup_reject: 'Vault cleanup rejected',
   inventory_cleanup_cancel: 'Vault cleanup cancelled', maintenance_notifications: 'Old notifications cleaned',
-  catalog_group: 'Item list: vault group changed',
+  catalog_group: 'Item list: vault group changed', catalog_min_stock: 'Item list: minimum stock changed',
   trade_review: 'Sell / Buy order reviewed', party_loot_approve: 'Party loot approved', party_loot_reject: 'Party loot rejected',
   catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
@@ -1453,6 +1470,33 @@ Object.keys(GROUP_NAMES).forEach(g => groupSelect.add(new Option(
   label.append(groupSelect);
   auecInput.closest('label').after(label);
 })();
+// Minimum stock of each item (needs 21_restock_missions.sql). Below it a "Restock" mission exists by itself.
+const catalogMin = new Map(); // item id -> { min_stock, stock, state }
+let minReady = false;
+const minInput = el('input');
+Object.assign(minInput, { name: 'min_stock', type: 'number', min: '0.01', max: '1000000', step: '0.01', placeholder: 'Optional' });
+const minHint = el('small', '', 'muted');
+(() => {
+  const label = el('label', 'Minimum stock in the vault ');
+  label.append(minInput, minHint);
+  groupSelect.closest('label').after(label,
+    el('p', 'While the vault holds less than this, a "Restock" mission appears by itself (a priority when there is none). Members can sell the item to the Org even if it is not being bought. The item needs a Sell to Org price.', 'muted'));
+})();
+function showMinHint(id) {
+  const m = id && catalogMin.get(String(id));
+  minHint.textContent = m ? `In the vault now: ${amount(m.stock)}` + (m.state === 'ok' ? ' (the minimum is met)' : m.state === 'paused' ? ' (paused: disabled or no price)' : '') : '';
+}
+async function loadRestock(code) {
+  try {
+    const list = await rpc(code, 'restock_status');
+    if (code !== state.code) return;
+    catalogMin.clear();
+    list.forEach(x => catalogMin.set(String(x.id), x));
+    minReady = true;
+  } catch (err) {
+    minReady = false; // the Item list keeps working without it
+  }
+}
 async function loadVaultGroups(code) {
   try {
     const list = await rpc(code, 'item_vault_groups');
@@ -1592,6 +1636,7 @@ function resetCatalogForm() {
   $('catalog-form').reset();
   $('catalog-title').textContent = 'Add item to the list';
   document.querySelectorAll('#admin-catalog-list .vrow.editing').forEach(n => n.classList.remove('editing'));
+  showMinHint(null);
   showDeleteItem();
 }
 function catalogData(form) {
@@ -1607,6 +1652,8 @@ function editEntry(entry) {
   f.akp_price.value = entry.akp_price === null ? '' : entry.akp_price;
   auecInput.value = catalogAuec.has(String(entry.id)) ? catalogAuec.get(String(entry.id)) : '';
   groupSelect.value = catalogGroups.get(String(entry.id)) || 'wikelo';
+  minInput.value = catalogMin.has(String(entry.id)) ? catalogMin.get(String(entry.id)).min_stock : '';
+  showMinHint(entry.id);
   ['item_name', 'category', 'unit', 'image_url'].forEach(k => { f[k].value = entry[k]; });
   f.active.checked = entry.active;
   f.buying.checked = entry.buying;
@@ -1655,6 +1702,12 @@ function catalogRow(entry) {
   const name = el('div', undefined, 'vcell');
   name.append(el('strong', entry.item_name));
   if (catalogGroups.has(String(entry.id))) name.append(el('small', GROUP_NAMES[catalogGroups.get(String(entry.id))] || '', 'muted'));
+  const minInfo = catalogMin.get(String(entry.id));
+  if (minInfo) {
+    const text = { out: `Out of stock · min ${amount(minInfo.min_stock)} (priority)`, low: `Restock ${amount(minInfo.stock)} / ${amount(minInfo.min_stock)}`,
+      ok: `Min ${amount(minInfo.min_stock)} · ${amount(minInfo.stock)} in vault`, paused: `Min ${amount(minInfo.min_stock)} (paused)` }[minInfo.state];
+    name.append(el('small', text, minInfo.state === 'out' ? 'vwarn' : 'muted'));
+  }
   name.title = entry.item_name;
   const per = entry.unit === 'SCU' ? 'SCU' : 'unit';
   const auec = catalogAuec.get(String(entry.id));
@@ -1738,7 +1791,7 @@ async function renderCatalog(code) {
   const box = $('admin-catalog-list');
   if (!box.children.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
   try {
-    const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code)]);
+    const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code)]);
     if (!await loadAdminCatalog(code)) return;
     await prices;
     if (code !== state.code) return;
@@ -1764,6 +1817,12 @@ $('catalog-form').addEventListener('submit', async e => {
   if (auecText && !/^[1-9][0-9]{0,11}$/.test(auecText)) {
     $('status').textContent = 'The aUEC price must be a whole number greater than 0, or empty.';
     auecInput.focus();
+    return;
+  }
+  const minText = minInput.value.trim();
+  if (minText && !(/^[0-9]{1,7}(\.[0-9]{1,2})?$/.test(minText) && Number(minText) > 0 && Number(minText) <= 1000000)) {
+    $('status').textContent = 'The minimum stock must be a number between 0.01 and 1,000,000, or empty.';
+    minInput.focus();
     return;
   }
   if (!editingEntry) editingEntry = { id: crypto.randomUUID(), isNew: true };
@@ -1802,6 +1861,20 @@ $('catalog-form').addEventListener('submit', async e => {
         }
       }
     }
+    // The minimum stock is saved last (it needs the price that was just saved), only when it changed.
+    const minBefore = catalogMin.has(String(target.id)) ? String(Number(catalogMin.get(String(target.id)).min_stock)) : '';
+    const minNow = minText === '' ? '' : String(Number(minText));
+    if (minNow !== minBefore) {
+      if (!minReady && minText) {
+        note += ' The minimum stock was not saved: run 21_restock_missions.sql in Supabase.';
+      } else if (minReady || minText) {
+        try {
+          await rpc(code, 'set_item_min_stock', { p_item_id: target.id, p_min: minText === '' ? null : Number(minText) });
+        } catch (err) {
+          note += ' The minimum stock was not saved: ' + err.message;
+        }
+      }
+    }
     if (code !== state.code) return;
     if (editingEntry === target) resetCatalogForm();
     $('status').textContent = 'Item saved.' + note;
@@ -1830,8 +1903,9 @@ function renderAdmin() {
     loadEventImages(code);
   }
   if (state.tab === 'admin_missions') {
-    fill('admin-missions-list', () => api.getAdminMissions(code), adminMissionCard);
+    fill('admin-missions-list', () => loadAdminMissions(code), adminMissionCard);
     loadMissionItems(code);
+    renderRestockBox(code);
   }
   if (state.tab === 'admin_requests') {
     fill('admin-requests-list', () => api.getAdminRequests(code), adminRequestCard);
@@ -2017,13 +2091,22 @@ function markButtons(m) {
     make('favorite', '★ Favorite', '☆ Add to favorites'));
   return bar;
 }
+// A restock mission is made by the server when the vault holds less than the minimum of an item: it has no dates,
+// its progress is the stock in the vault, and it is a priority when the vault has none.
+const isRestock = m => m.kind === 'restock';
+const isRestockPriority = m => isRestock(m) && !!m.priority;
 function missionCard(m, forMember) {
-  const note = {
-    running: 'Ends in ' + timeLeft(m.ends_at) + ' · ' + dateText(m.ends_at),
-    upcoming: 'Starts ' + dateText(m.starts_at),
-    ended: 'Ended ' + dateText(m.ends_at),
-    closed: 'Closed',
-  }[m.phase];
+  const restock = isRestock(m);
+  const first = (m.items && m.items[0]) || {};
+  const note = restock
+    ? (m.priority ? '★ Priority · the vault is out of stock'
+      : `Open until the vault holds ${amount(first.target)} ${first.unit}`)
+    : {
+      running: 'Ends in ' + timeLeft(m.ends_at) + ' · ' + dateText(m.ends_at),
+      upcoming: 'Starts ' + dateText(m.starts_at),
+      ended: 'Ended ' + dateText(m.ends_at),
+      closed: 'Closed',
+    }[m.phase];
   const rows = m.items.map(i => {
     const done = Number(i.delivered) >= Number(i.target);
     const row = el('div', undefined, 'goal' + (done ? ' done' : ''));
@@ -2035,21 +2118,35 @@ function missionCard(m, forMember) {
     bar.value = Math.min(Number(i.delivered), Number(i.target));
     bar.setAttribute('aria-label', i.name + ' progress');
     row.append(label, bar);
-    if (forMember === true) {
+    if (restock) {
+      row.append(el('small', `Missing ${amount(m.missing)} ${i.unit}` + (hasPrice(i.price)
+        ? ` · The Org pays ${amount(i.price)} AKP per ${i.unit === 'SCU' ? 'SCU' : 'unit'}` : ''), 'muted'));
+    } else if (forMember === true) {
       row.append(el('small', (i.price === null || i.price === undefined ? 'No price set'
         : `${amount(i.price)} AKP per ${i.unit === 'SCU' ? 'SCU' : 'unit'}`) +
         ` · You delivered ${amount(i.mine)} ${i.unit}`, 'muted'));
     }
     return row;
   });
+  // A restock mission cannot be marked: it offers to sell the item to the Org instead.
+  let action = null;
+  if (restock && state.user && state.user.is_member) {
+    action = el('button', 'Sell to Org', 'primary');
+    action.type = 'button';
+    action.onclick = () => openTrade('sell', m.item_id);
+  } else if (forMember === true) {
+    action = markButtons(m);
+  }
   const node = card(...[
     el('h3', m.title),
-    el('p', note, m.phase === 'running' ? 'akp' : 'muted'),
-    m.description ? el('p', m.description, 'description') : null,
+    el('p', note, m.priority ? 'status-pending' : m.phase === 'running' ? 'akp' : 'muted'),
+    m.description && !restock ? el('p', m.description, 'description') : null,
     ...rows,
-    forMember === true ? markButtons(m) : null,
+    action,
   ].filter(Boolean));
   if (m.in_progress) node.classList.add('tracked');
+  if (restock) node.classList.add('restock');
+  if (m.priority) node.classList.add('restock-priority');
   return node;
 }
 let missionFilter = 'all';
@@ -2176,6 +2273,30 @@ function openMovements(filter) {
   $('movements-dialog').showModal();
 }
 $('movements-close').onclick = () => $('movements-dialog').close();
+// The missions of My Account: marked ones first and always the same (in progress, then favorites, each in the order
+// of the server); the free places are filled with random running missions, chosen once per session so the page does
+// not change every time it is redrawn.
+let homeRandomIds = [];
+// Fixed missions: a restock mission with nothing in the vault (priority for the Org), the ones you are working on,
+// and your favorites.
+const isFixedMission = m => m.in_progress || m.favorite || isRestockPriority(m);
+function homeMissions(missions, limit) {
+  const rank = m => (isRestockPriority(m) ? 0 : m.in_progress ? 1 : 2);
+  const marked = missions.filter(isFixedMission)
+    .map((m, i) => ({ m, i })).sort((a, b) => (rank(a.m) - rank(b.m)) || (a.i - b.i)).map(x => x.m);
+  const fixed = marked.slice(0, limit);
+  const room = limit - fixed.length;
+  if (room <= 0) return fixed;
+  const rest = missions.filter(m => !isFixedMission(m));
+  const running = rest.filter(m => m.phase === 'running' || m.phase === 'restock');
+  const pool = running.length >= room ? running : rest;
+  // Keep the ones already chosen while they are still in the pool, then draw what is missing.
+  const picked = homeRandomIds.map(id => pool.find(m => m.id === id)).filter(Boolean).slice(0, room);
+  const extra = shuffled(pool.filter(m => !picked.includes(m))).slice(0, room - picked.length);
+  const chosen = picked.concat(extra);
+  homeRandomIds = chosen.map(m => m.id);
+  return fixed.concat(chosen);
+}
 const shuffled = list => {
   const copy = list.slice();
   for (let i = copy.length - 1; i > 0; i--) {
@@ -2253,12 +2374,27 @@ function renderHome() {
     box.replaceChildren(...services.slice(0, 3).map(postCard));
     $('home-listings-box').hidden = !services.length;
   });
-  // 3 missions at random.
+  // 3 missions: the ones you marked ("Working on it" first, then favorites) stay fixed; chance fills the rest.
   block('home-missions', () => api.getMissions(code), (box, missions) => {
-    const running = missions.filter(m => m.phase === 'running');
-    const pool = running.length ? running : missions;
-    box.replaceChildren(...(pool.length ? shuffled(pool).slice(0, 3).map(m => { const n = missionCard(m, false); n.classList.add('cozy'); return n; })
-      : [el('p', 'No active missions right now.', 'muted')]));
+    const shown = homeMissions(missions, 3);
+    const hidden = missions.filter(isFixedMission).length - shown.filter(isFixedMission).length;
+    const nodes = shown.map(m => {
+      const n = missionCard(m, false);
+      n.classList.add('cozy');
+      if (isFixedMission(m)) {
+        const tag = el('span', [isRestockPriority(m) ? '★ Priority restock' : '', m.in_progress ? '▶ Working on it' : '',
+          m.favorite ? '★ Favorite' : ''].filter(Boolean).join(' · '), 'mission-mark');
+        n.querySelector('h3').after(tag);
+      }
+      return n;
+    });
+    if (hidden > 0) {
+      const more = el('button', `+ ${countText(hidden, 'more priority or marked mission', 'more priority or marked missions')} in All missions`, 'mission-more');
+      more.type = 'button';
+      more.dataset.view = 'missions';
+      nodes.push(more);
+    }
+    box.replaceChildren(...(nodes.length ? nodes : [el('p', 'No active missions right now.', 'muted')]));
   });
   block('home-movements', () => loadMovements(code), (box, list) => { movements = list; drawMovements(); });
   block('home-summary', () => Promise.all([api.getWallet(code), api.me(code)]), (box, [wallet, me]) => {
@@ -2277,6 +2413,37 @@ function renderHome() {
         () => { state.view = 'shop'; state.tab = 'review'; render(); }, reviews) : null,
     ].filter(Boolean));
   });
+}
+// Admin > Missions: the restock missions that exist right now, made from the minimum of each item (read only).
+const restockBox = el('section', undefined, 'card restock-box');
+restockBox.append(el('h3', 'Restock missions (automatic)'));
+const restockList = el('div', undefined, 'restock-list');
+restockList.setAttribute('aria-live', 'polite');
+restockBox.append(el('p', 'They are not created by hand: an item with a minimum stock (Item list > Edit) gets one while the vault holds less than that. When the vault has none it is a priority.', 'muted'), restockList);
+(() => {
+  const panel = $('admin_missions-panel');
+  if (panel) panel.prepend(restockBox);
+})();
+let restockLoad = 0;
+async function renderRestockBox(code) {
+  const id = ++restockLoad;
+  restockList.replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
+    const list = await rpc(code, 'restock_status');
+    if (id !== restockLoad || code !== state.code) return;
+    const states = { out: ['Out of stock · priority', 'vwarn'], low: ['Restock mission open', 'status-pending'],
+      ok: ['Minimum met', 'status-approved'], paused: ['Paused: disabled or no price', 'muted'] };
+    restockList.replaceChildren(...(list.length ? list.map(x => {
+      const row = el('div', undefined, 'restock-row');
+      const [text, cls] = states[x.state] || [x.state, 'muted'];
+      row.append(el('strong', x.item_name), el('span', `${amount(x.stock)} / ${amount(x.min_stock)} ${x.unit}`, 'akp'), el('span', text, cls));
+      return row;
+    }) : [el('p', 'No item has a minimum stock yet. Set one in Item list > Edit.', 'muted')]));
+  } catch (err) {
+    if (id !== restockLoad) return;
+    restockList.replaceChildren(el('p', /could not find the function/i.test(err.message)
+      ? 'Run 21_restock_missions.sql in Supabase to use restock missions.' : 'Could not load: ' + err.message, 'muted'));
+  }
 }
 // ---------- Events and missions (admins) ----------
 const pad = n => String(n).padStart(2, '0');
@@ -2436,12 +2603,166 @@ function editMissionEntry(m) {
   $('mission-form').scrollIntoView({ block: 'start' });
   f.title.focus();
 }
+// ---------- Admin > Missions: followers and contributors, and the Results window (needs 22_mission_results.sql) ----------
+// The numbers come from the server: who follows a mission (star or "working on it") and who delivered to it. Only admins
+// see them, and the followers are only counted, never named.
+let missionStatsReady = true;
+const missionStatsNote = el('p', '', 'muted');
+missionStatsNote.hidden = true;
+(() => {
+  const list = $('admin-missions-list');
+  if (list) list.before(missionStatsNote);
+})();
+async function loadAdminMissions(code) {
+  const [missions, stats] = await Promise.all([
+    api.getAdminMissions(code),
+    Promise.resolve(rpc(code, 'mission_stats')).then(rows => ({ rows }), error => ({ error })),
+  ]);
+  if (code !== state.code) return missions;
+  if (stats.error) {
+    missionStatsReady = false;
+    missionStatsNote.textContent = /could not find the function/i.test(stats.error.message)
+      ? 'Followers and contributors need 22_mission_results.sql in Supabase.'
+      : 'Could not load followers and contributors: ' + stats.error.message;
+    missionStatsNote.hidden = false;
+    return missions;
+  }
+  missionStatsReady = true;
+  missionStatsNote.hidden = true;
+  const byId = new Map((stats.rows || []).map(r => [String(r.mission_id), r]));
+  return missions.map(m => ({ ...m, stats: byId.get(String(m.id)) || null }));
+}
+const missionDone = m => m.phase === 'ended' || m.phase === 'closed';
+function missionStatsBox(m) {
+  const t = m.stats;
+  if (!t) return null;
+  const box = el('div', undefined, 'mstats');
+  box.append(
+    el('span', `★ ${countText(t.fav_count, 'favorite', 'favorites')} · ▶ ${t.progress_count} working on it · ` +
+      `${countText(t.follower_count, 'member follows', 'members follow')} it`, 'muted'),
+    el('span', `${missionDone(m) ? 'Result' : 'So far'}: ${countText(t.contributor_count, 'contributor', 'contributors')} · ` +
+      `${countText(t.sale_count, 'sale', 'sales')}`, Number(t.contributor_count) ? 'akp' : 'muted'));
+  return box;
+}
 function adminMissionCard(m) {
   const edit = el('button', 'Edit');
+  edit.type = 'button';
   edit.onclick = () => editMissionEntry(m);
   const node = missionCard(m, false);
-  node.append(edit);
+  const stats = missionStatsBox(m);
+  if (stats) node.append(stats);
+  const bar = el('div', undefined, 'toolbar');
+  if (missionStatsReady) {
+    const results = el('button', missionDone(m) ? 'Results' : 'Results so far');
+    results.type = 'button';
+    results.onclick = () => openMissionReport(m);
+    bar.append(results);
+  }
+  bar.append(edit);
+  node.append(bar);
   return node;
+}
+const reportDate = value => new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const itemsText = items => (items || []).map(i => `${i.name} ${amount(i.quantity)} ${i.unit}`).join(', ');
+// The same report as plain text, to paste into Discord.
+function reportAsText(r) {
+  const phase = { closed: 'closed', ended: 'ended', running: 'running, results so far', upcoming: 'not started yet' }[r.phase] || r.phase;
+  const lines = [`MISSION RESULTS: ${r.title} (${phase})`,
+    `${reportDate(r.starts_at)} to ${reportDate(r.ends_at)}`,
+    `Contributors: ${r.contributors} · Sales: ${r.sales} · Favorites: ${r.followers.favorites} · Working on it: ${r.followers.in_progress}`, ''];
+  (r.items || []).forEach(i => lines.push(`${i.name}: ${amount(i.delivered)} / ${amount(i.target)} ${i.unit}` +
+    (i.percent === null ? '' : ` (${amount(i.percent)}%)`) + ` · ${countText(i.people, 'contributor', 'contributors')}`));
+  lines.push('', 'CONTRIBUTORS');
+  if (!(r.people || []).length) lines.push('Nobody delivered to this mission.');
+  (r.people || []).forEach((p, index) => lines.push(`${index + 1}. ${p.handle} · ${countText(p.sales, 'sale', 'sales')} · ${itemsText(p.items)} · ` +
+    `${formatNumber(p.akp)} AKP · last delivery ${reportDate(p.last_at)}`));
+  return lines.join('\n');
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (err) {
+    // No clipboard permission: select the text in a hidden box and copy it the old way.
+    // Inside the open window when there is one: the rest of the page is inert while a modal window is open.
+    const box = el('textarea');
+    box.value = text;
+    box.setAttribute('readonly', '');
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:fixed;left:-9999px;top:0';
+    (document.querySelector('dialog[open]') || document.body).append(box);
+    box.focus();
+    box.select();
+    let done = false;
+    try { done = document.execCommand('copy'); } catch (e) { done = false; }
+    box.remove();
+    return done;
+  }
+}
+function showMissionReport(r) {
+  const phase = { closed: 'Closed', ended: 'Ended', running: 'Running: results so far', upcoming: 'Not started yet' }[r.phase] || r.phase;
+  const parts = [
+    el('h2', 'Results: ' + r.title),
+    el('p', `${phase} · ${reportDate(r.starts_at)} to ${reportDate(r.ends_at)}`, 'muted'),
+  ];
+  const grid = el('div', undefined, 'mr-grid');
+  [['Contributors', r.contributors], ['Sales', r.sales], ['★ Favorites', r.followers.favorites], ['▶ Working on it', r.followers.in_progress]]
+    .forEach(([label, value]) => {
+      const box = el('div', undefined, 'mr-box');
+      box.append(el('span', label, 'muted'), el('strong', formatNumber(value)));
+      grid.append(box);
+    });
+  parts.push(grid);
+  (r.items || []).forEach(i => {
+    const row = el('div', undefined, 'goal' + (Number(i.delivered) >= Number(i.target) ? ' done' : ''));
+    const label = el('div', undefined, 'goal-label');
+    label.append(el('span', i.name), el('span', `${amount(i.delivered)} / ${amount(i.target)} ${i.unit}` +
+      (i.percent === null ? '' : ` · ${amount(i.percent)}%`)));
+    const bar = el('progress');
+    bar.max = Number(i.target) || 1;
+    bar.value = Math.min(Number(i.delivered), Number(i.target) || 1);
+    bar.setAttribute('aria-label', i.name + ' progress');
+    row.append(label, bar, el('small', countText(i.people, 'contributor', 'contributors'), 'muted'));
+    parts.push(row);
+  });
+  parts.push(el('h3', `Contributors (${r.contributors})`));
+  const people = r.people || [];
+  if (!people.length) parts.push(el('p', 'Nobody delivered to this mission.', 'muted'));
+  else {
+    const head = el('div', undefined, 'mr-row mr-head');
+    ['Member', 'Sales', 'Delivered', 'Earned'].forEach((t, i) => head.append(el('span', t, i === 3 ? 'mr-end' : '')));
+    parts.push(head);
+    people.forEach(p => {
+      const row = el('div', undefined, 'mr-row');
+      const who = el('span');
+      who.append(el('strong', p.handle), el('small', 'last: ' + reportDate(p.last_at), 'muted'));
+      row.append(who, el('span', String(p.sales)), el('span', itemsText(p.items), 'mr-items'), el('span', formatNumber(p.akp) + ' AKP', 'mr-end akp'));
+      parts.push(row);
+    });
+  }
+  parts.push(el('p', 'Counted: approved sales to the Org, sent while the mission ran, of the mission items. Purchases from the Org are not counted.', 'muted'));
+  const message = el('p', '', 'muted');
+  message.setAttribute('role', 'status');
+  const copy = el('button', 'Copy results as text');
+  copy.type = 'button';
+  copy.onclick = async () => { message.textContent = (await copyText(reportAsText(r))) ? 'Copied. Paste it where you want.' : 'Could not copy. Select the text of the list and copy it by hand.'; };
+  const bar = el('div', undefined, 'toolbar');
+  bar.append(copy);
+  parts.push(bar, message);
+  detailRequest = false;
+  $('detail-body').replaceChildren(...parts);
+  $('detail').showModal();
+}
+async function openMissionReport(m) {
+  const code = state.code;
+  try {
+    const report = await rpc(code, 'mission_report', { p_mission_id: m.id });
+    if (code !== state.code) return;
+    showMissionReport(report);
+  } catch (err) {
+    if (code === state.code) $('status').textContent = /could not find the function/i.test(err.message)
+      ? 'Run 22_mission_results.sql in Supabase to see the results.' : 'Could not load the results: ' + err.message;
+  }
 }
 document.querySelectorAll('[data-range]').forEach(button => {
   button.onclick = () => {
@@ -2792,7 +3113,8 @@ function tradeNote(text, warn) {
 }
 const tradeOption = (item, buying) => {
   const text = `${item.priority ? '★ ' : ''}${item.item_name} · ${amount(item.akp_price)} AKP/${perUnit(item.unit)}` +
-    (buying ? ` · ${qtyText(item.stock, item.unit)} in stock` : '') + (item.mission ? ' · Mission' : '');
+    (buying ? ` · ${qtyText(item.stock, item.unit)} in stock` : '') +
+    (item.mission ? (String(item.mission).startsWith('Restock') ? ' · Restock' : ' · Mission') : '');
   const option = new Option(text, item.id);
   option.title = item.item_name;
   return option;
@@ -3258,10 +3580,13 @@ $('logout').onclick = () => {
   tradeCart = [];
   movements = [];
   movementFilter = 'all';
+  homeRandomIds = [];
   vaultView.group = 'operation';
   vaultView.filters = {};
   catalogGroups.clear();
   groupsReady = false;
+  catalogMin.clear();
+  minReady = false;
   saveCode(null);
   $('post-form').reset();
   $('transfer-form').reset();
