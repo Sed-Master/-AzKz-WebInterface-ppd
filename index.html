@@ -138,7 +138,7 @@
           <button data-tab="admin_missions" data-group="admin">Missions</button>
           <button data-tab="admin_requests" data-group="admin">Open requests</button>
           <button data-tab="admin_members" data-group="admin">Members</button>
-          <button data-tab="admin_logs" data-group="admin">Night logs</button>
+          <button data-tab="admin_logs" data-group="admin">Party Logs</button>
           <button data-tab="admin_log" data-group="admin">Change log</button>
         </div>
         <button id="layout">View as list</button>
@@ -326,10 +326,16 @@
     <section data-page="missions" hidden>
       <h1>Missions</h1>
       <p class="muted">Approved Sell to Org deliveries count automatically. Mark the missions you want to follow.</p>
-      <div class="pills" id="mission-filter">
-        <button data-filter="all" aria-pressed="true">All</button>
-        <button data-filter="in_progress">In progress</button>
-        <button data-filter="favorite">Favorites</button>
+      <div class="toolbar mission-bar">
+        <div class="pills" id="mission-filter">
+          <button data-filter="all" aria-pressed="true">All</button>
+          <button data-filter="in_progress">In progress</button>
+          <button data-filter="favorite">Favorites</button>
+        </div>
+        <div class="pills" id="mission-view" role="group" aria-label="View">
+          <button type="button" data-mode="cards" aria-pressed="true">▦ Cards</button>
+          <button type="button" data-mode="list" aria-pressed="false">☰ List</button>
+        </div>
       </div>
       <div id="missions-list" class="grid missions-grid"></div>
     </section>
@@ -400,7 +406,7 @@
 <script src="config.js?v=88"></script>
 <script src="api.js?v=88"></script>
 <script src="org.js?v=88"></script>
-<script src="app.js?v=103"></script>
+<script src="app.js?v=104"></script>
 <script src="loot.js?v=3"></script>
 <script src="landing.js?v=88"></script>
 <script src="images.js?v=88"></script>

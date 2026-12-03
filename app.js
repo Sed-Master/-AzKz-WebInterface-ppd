@@ -679,6 +679,39 @@ const vaultPlace = r => {
     '.card.cozy .goal{margin-top:8px}' +
     '.mission-mark{display:inline-block;margin:0 0 2px;padding:1px 10px;border-radius:999px;border:1px solid var(--akp);color:var(--akp);font-size:.74rem;font-weight:700;letter-spacing:.02em}' +
     '.mission-more{justify-self:start;margin-top:2px;font-size:.88rem}' +
+    // Missions: cards of the same size and the list
+    '.mission-bar{justify-content:space-between}.mission-bar #mission-filter{margin-top:0}' +
+    '#missions-list.missions-grid{grid-auto-rows:1fr;align-items:stretch}' +
+    '#missions-list.missions-grid.mission-rows{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;gap:10px}' +
+    '.mission-tiles{display:grid;gap:12px;grid-auto-rows:1fr}' +
+    '.mission-tile,.mission-row{cursor:pointer;min-width:0}.mission-tile:hover,.mission-row:hover{border-color:rgba(77,227,240,.5)}' +
+    '.mission-tile{display:flex;flex-direction:column;gap:6px;padding:16px}' +
+    '.mission-tile.compact{gap:4px;padding:12px 16px}.mission-tile.compact .m-titlebar .m-sell{margin-left:auto;flex:none;padding:4px 14px;font-size:.85rem}' +
+    '@media (max-width:640px){.mission-tile.compact .m-titlebar{flex-wrap:wrap}.mission-tile.compact .m-titlebar .m-title{flex:1 1 100%}}' +
+    '.m-title{margin:0!important;font-size:1.05rem;min-width:0}' +
+    '.m-open{display:block;width:100%;max-width:100%;padding:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;font-weight:700;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}' +
+    '.m-open:hover{color:var(--akp)}' +
+    '.mission-tile .mission-mark{align-self:flex-start;margin:0}' +
+    '.m-when{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.m-desc{margin:0;height:2.6em;line-height:1.3;color:var(--muted);overflow:hidden;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}' +
+    '.m-items{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}' +
+    '.mission-tile .goal,.mission-row .goal{margin-top:0}' +
+    '.mission-tile .goal-label,.mission-row .goal-label{flex-wrap:nowrap}' +
+    '.mission-tile .goal-label span:first-child,.mission-row .goal-label span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.mission-tile .goal-label span:last-child,.mission-row .goal-label span:last-child{white-space:nowrap}' +
+    '.mission-tile .goal small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.m-more{margin:0;color:var(--muted);font-size:.9rem}' +
+    '.m-actions{margin-top:auto;padding-top:10px;min-width:0}.m-actions>button{width:100%}' +
+    '.m-actions .marks{margin:0;flex-wrap:nowrap}' +
+    '.m-actions .marks button{flex:1 1 0;min-width:0;padding:7px 8px;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.mission-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) auto;gap:18px;align-items:center;min-height:96px;padding:12px 18px;border-left:4px solid var(--line)}' +
+    '.mission-row.tracked{border-left-color:var(--akp)}.mission-row.restock-priority{border-left-color:#f0b323}' +
+    '.mission-row .m-info{min-width:0;display:grid;gap:2px}.mission-row .m-mid{min-width:0}' +
+    '.m-titlebar{display:flex;align-items:center;gap:8px;min-width:0}.m-titlebar .m-title{flex:0 1 auto}.m-titlebar .mission-mark{flex:none;margin:0}' +
+    '.mission-row .m-actions{margin:0;padding:0}.mission-row .m-actions>button{width:auto}' +
+    '.mission-row .m-actions .marks{justify-content:flex-end}.mission-row .m-actions .marks button{flex:0 0 auto;font-size:.88rem;padding:7px 14px}' +
+    '@media (max-width:760px){.mission-row{grid-template-columns:minmax(0,1fr)}.mission-row .m-actions .marks{justify-content:flex-start;flex-wrap:wrap}}' +
+    '.mission-detail{border:0!important;background:none!important;padding:0!important}' +
     '.mstats{display:grid;gap:2px;margin:8px 0 4px;font-size:.88rem}' +
     '.mr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}' +
     '.mr-box{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}.mr-box strong{font-size:1.4rem}' +
@@ -2101,10 +2134,10 @@ const isRestockPriority = m => isRestock(m) && !!m.priority;
 const missionRank = m => (m.in_progress ? 0 : m.favorite ? 1 : isRestockPriority(m) ? 2 : 3);
 const orderMissions = list => list.map((m, i) => ({ m, i }))
   .sort((a, b) => (missionRank(a.m) - missionRank(b.m)) || (a.i - b.i)).map(x => x.m);
-function missionCard(m, forMember) {
-  const restock = isRestock(m);
+// The line under the title of a mission: when it ends, or why a restock mission exists.
+function missionNote(m) {
   const first = (m.items && m.items[0]) || {};
-  const note = restock
+  return isRestock(m)
     ? (m.priority ? '★ Priority · the vault is out of stock'
       : `Open until the vault holds ${amount(first.target)} ${first.unit}`)
     : {
@@ -2113,46 +2146,145 @@ function missionCard(m, forMember) {
       ended: 'Ended ' + dateText(m.ends_at),
       closed: 'Closed',
     }[m.phase];
-  const rows = m.items.map(i => {
-    const done = Number(i.delivered) >= Number(i.target);
-    const row = el('div', undefined, 'goal' + (done ? ' done' : ''));
-    const label = el('div', undefined, 'goal-label');
-    label.append(el('span', i.name),
-      el('span', `${done ? '✓ ' : ''}${amount(i.delivered)} / ${amount(i.target)} ${i.unit}`));
-    const bar = el('progress');
-    bar.max = Number(i.target);
-    bar.value = Math.min(Number(i.delivered), Number(i.target));
-    bar.setAttribute('aria-label', i.name + ' progress');
-    row.append(label, bar);
-    if (restock) {
-      row.append(el('small', `Missing ${amount(m.missing)} ${i.unit}` + (hasPrice(i.price)
-        ? ` · The Org pays ${amount(i.price)} AKP per ${i.unit === 'SCU' ? 'SCU' : 'unit'}` : ''), 'muted'));
-    } else if (forMember === true) {
-      row.append(el('small', (i.price === null || i.price === undefined ? 'No price set'
-        : `${amount(i.price)} AKP per ${i.unit === 'SCU' ? 'SCU' : 'unit'}`) +
-        ` · You delivered ${amount(i.mine)} ${i.unit}`, 'muted'));
-    }
-    return row;
-  });
-  // A restock mission cannot be marked: it offers to sell the item to the Org instead.
-  let action = null;
-  if (restock && state.user && state.user.is_member) {
-    action = el('button', 'Sell to Org', 'primary');
-    action.type = 'button';
-    action.onclick = () => openTrade('sell', m.item_id);
+}
+const missionNoteClass = m => (m.priority ? 'status-pending' : m.phase === 'running' ? 'akp' : 'muted');
+// Why a mission is where it is on the page: the same words as the buttons.
+const missionTagText = m => [isRestockPriority(m) ? '★ Priority restock' : '', m.in_progress ? '▶ Working on it' : '',
+  m.favorite ? '★ Favorite' : ''].filter(Boolean).join(' · ');
+// One item of a mission: name, progress bar and (for members) the price and what they delivered.
+function goalRow(m, i, forMember) {
+  const done = Number(i.delivered) >= Number(i.target);
+  const row = el('div', undefined, 'goal' + (done ? ' done' : ''));
+  const label = el('div', undefined, 'goal-label');
+  label.append(el('span', i.name),
+    el('span', `${done ? '✓ ' : ''}${amount(i.delivered)} / ${amount(i.target)} ${i.unit}`));
+  const bar = el('progress');
+  bar.max = Number(i.target);
+  bar.value = Math.min(Number(i.delivered), Number(i.target));
+  bar.setAttribute('aria-label', i.name + ' progress');
+  row.append(label, bar);
+  if (isRestock(m)) {
+    row.append(el('small', `Missing ${amount(m.missing)} ${i.unit}` + (hasPrice(i.price)
+      ? ` · The Org pays ${amount(i.price)} AKP per ${i.unit === 'SCU' ? 'SCU' : 'unit'}` : ''), 'muted'));
   } else if (forMember === true) {
-    action = markButtons(m);
+    row.append(el('small', (i.price === null || i.price === undefined ? 'No price set'
+      : `${amount(i.price)} AKP per ${i.unit === 'SCU' ? 'SCU' : 'unit'}`) +
+      ` · You delivered ${amount(i.mine)} ${i.unit}`, 'muted'));
   }
+  return row;
+}
+// The buttons of a mission. A restock mission cannot be marked: it offers to sell the item to the Org instead.
+function missionAction(m, forMember) {
+  if (isRestock(m) && state.user && state.user.is_member) {
+    const sell = el('button', 'Sell to Org', 'primary');
+    sell.type = 'button';
+    sell.onclick = () => openTrade('sell', m.item_id);
+    return sell;
+  }
+  return forMember === true ? markButtons(m) : null;
+}
+function missionCard(m, forMember) {
+  const restock = isRestock(m);
   const node = card(...[
     el('h3', m.title),
-    el('p', note, m.priority ? 'status-pending' : m.phase === 'running' ? 'akp' : 'muted'),
+    el('p', missionNote(m), missionNoteClass(m)),
     m.description && !restock ? el('p', m.description, 'description') : null,
-    ...rows,
-    action,
+    ...m.items.map(i => goalRow(m, i, forMember)),
+    missionAction(m, forMember),
   ].filter(Boolean));
   if (m.in_progress) node.classList.add('tracked');
   if (restock) node.classList.add('restock');
   if (m.priority) node.classList.add('restock-priority');
+  return node;
+}
+// ---------- Missions: cards of the same size, or one row per mission ----------
+// A card shows the title, when it ends, 2 lines of the description and up to 2 items; everything else is in the
+// details window. The grid gives every card the height of the tallest one, so they all have the same size.
+const MISSION_TILE_ITEMS = 2;
+let missionView = 'cards'; // 'cards' | 'list', remembered in this browser
+try { if (localStorage.getItem('portal_mission_view') === 'list') missionView = 'list'; } catch (e) { /* ignore */ }
+// The full mission in the floating window. Marking it there refreshes the page, which closes the window.
+function openMissionDetail(m) {
+  const node = missionCard(m, true);
+  node.classList.add('mission-detail');
+  $('detail-body').replaceChildren(node);
+  detailRequest = true;
+  $('detail').showModal();
+}
+// The title is a button, so the details can also be opened with the keyboard; the rest of the card opens them with a click.
+function missionTitle(m) {
+  const title = el('h3', undefined, 'm-title');
+  const open = el('button', m.title, 'm-open');
+  open.type = 'button';
+  open.title = m.title;
+  open.onclick = () => openMissionDetail(m);
+  title.append(open);
+  return title;
+}
+function missionMarks(node, m) {
+  if (m.in_progress) node.classList.add('tracked');
+  if (isRestock(m)) node.classList.add('restock');
+  if (m.priority) node.classList.add('restock-priority');
+  node.addEventListener('click', e => { if (!e.target.closest('button, a')) openMissionDetail(m); });
+}
+// opts.forMember: show the price and what the member delivered, and the mark buttons. opts.tag: say why it is here.
+// opts.compact (My Account): title, tag and the Sell button on one line, when it ends, and the first item only.
+function missionTile(m, opts = {}) {
+  if (opts.compact) return missionTileCompact(m, opts);
+  const items = m.items || [];
+  const goals = el('div', undefined, 'm-items');
+  items.slice(0, MISSION_TILE_ITEMS).forEach(i => goals.append(goalRow(m, i, opts.forMember)));
+  if (items.length > MISSION_TILE_ITEMS) {
+    goals.append(el('p', '+ ' + countText(items.length - MISSION_TILE_ITEMS, 'more item', 'more items'), 'm-more'));
+  }
+  const action = missionAction(m, opts.forMember);
+  const actions = action ? el('div', undefined, 'm-actions') : null;
+  if (actions) {
+    actions.append(action);
+    // The full text of a button that does not fit.
+    actions.querySelectorAll('button').forEach(b => { b.title = b.textContent; });
+  }
+  const tag = opts.tag ? missionTagText(m) : '';
+  const node = card(missionTitle(m), tag ? el('span', tag, 'mission-mark') : null,
+    el('p', missionNote(m), 'm-when ' + missionNoteClass(m)),
+    el('p', isRestock(m) ? '' : m.description || '', 'm-desc'), goals, actions);
+  node.classList.add('mission-tile');
+  missionMarks(node, m);
+  return node;
+}
+function missionTileCompact(m, opts) {
+  const bar = el('div', undefined, 'm-titlebar');
+  bar.append(missionTitle(m));
+  const tag = opts.tag ? missionTagText(m) : '';
+  if (tag) bar.append(el('span', tag, 'mission-mark'));
+  const sell = missionAction(m, false); // only a restock mission has a button here
+  if (sell) { sell.classList.add('m-sell'); sell.title = sell.textContent; bar.append(sell); }
+  const goal = (m.items || [])[0] ? goalRow(m, m.items[0], false) : null;
+  if (goal && goal.querySelector('small')) goal.querySelector('small').remove();
+  const node = card(bar, el('p', missionNote(m), 'm-when ' + missionNoteClass(m)), goal);
+  node.classList.add('mission-tile', 'compact');
+  missionMarks(node, m);
+  return node;
+}
+function missionRow(m) {
+  const bar = el('div', undefined, 'm-titlebar');
+  const tag = missionTagText(m);
+  bar.append(missionTitle(m), ...(tag ? [el('span', tag, 'mission-mark')] : []));
+  const info = el('div', undefined, 'm-info');
+  info.append(bar, el('p', missionNote(m), 'm-when ' + missionNoteClass(m)));
+  const items = m.items || [];
+  const mid = el('div', undefined, 'm-mid');
+  if (items.length) mid.append(goalRow(m, items[0], false));
+  if (items.length > 1) mid.append(el('p', '+ ' + countText(items.length - 1, 'more item', 'more items'), 'm-more'));
+  const action = missionAction(m, true);
+  const actions = el('div', undefined, 'm-actions');
+  if (action) {
+    actions.append(action);
+    actions.querySelectorAll('button').forEach(b => { b.title = b.textContent; });
+  }
+  const node = card(info, mid, actions);
+  node.classList.add('mission-row');
+  missionMarks(node, m);
   return node;
 }
 let missionFilter = 'all';
@@ -2161,11 +2293,23 @@ function renderMissions() {
   document.querySelectorAll('#mission-filter button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.filter === missionFilter));
   });
+  document.querySelectorAll('#mission-view button').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.mode === missionView));
+  });
+  $('missions-list').classList.toggle('mission-rows', missionView === 'list');
   fill('missions-list', async () => orderMissions((await api.getMissions(code))
-    .filter(m => missionFilter === 'all' || m[missionFilter])), m => missionCard(m, true));
+    .filter(m => missionFilter === 'all' || m[missionFilter])),
+  m => (missionView === 'list' ? missionRow(m) : missionTile(m, { forMember: true })));
 }
 document.querySelectorAll('#mission-filter button').forEach(button => {
   button.onclick = () => { missionFilter = button.dataset.filter; render(); };
+});
+document.querySelectorAll('#mission-view button').forEach(button => {
+  button.onclick = () => {
+    missionView = button.dataset.mode === 'list' ? 'list' : 'cards';
+    try { localStorage.setItem('portal_mission_view', missionView); } catch (e) { /* ignore */ }
+    renderMissions();
+  };
 });
 // A stat tile of My Account. It opens a window, or goes to a tab of the shop/admin.
 function statButton(label, value, detail, onClick, highlight, id) {
@@ -2382,16 +2526,10 @@ function renderHome() {
   block('home-missions', () => api.getMissions(code), (box, missions) => {
     const shown = homeMissions(missions, 3);
     const hidden = missions.filter(isFixedMission).length - shown.filter(isFixedMission).length;
-    const nodes = shown.map(m => {
-      const n = missionCard(m, false);
-      n.classList.add('cozy');
-      if (isFixedMission(m)) {
-        const tag = el('span', [isRestockPriority(m) ? '★ Priority restock' : '', m.in_progress ? '▶ Working on it' : '',
-          m.favorite ? '★ Favorite' : ''].filter(Boolean).join(' · '), 'mission-mark');
-        n.querySelector('h3').after(tag);
-      }
-      return n;
-    });
+    // Same size for the three: they live in their own grid, so the "more" button below does not stretch.
+    const tiles = el('div', undefined, 'mission-tiles');
+    tiles.append(...shown.map(m => missionTile(m, { tag: isFixedMission(m), compact: true })));
+    const nodes = shown.length ? [tiles] : [];
     if (hidden > 0) {
       const more = el('button', `+ ${countText(hidden, 'more priority or marked mission', 'more priority or marked missions')} in All missions`, 'mission-more');
       more.type = 'button';
@@ -3177,6 +3315,7 @@ function drawTrade() {
 }
 async function openTrade(mode, itemId) {
   if (!state.user || !state.user.is_member || $('trade-dialog').open) return;
+  if ($('detail').open) $('detail').close();
   const code = state.code;
   tradeMode = mode;
   tradeCart = [];
