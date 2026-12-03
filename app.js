@@ -324,8 +324,12 @@ const dbPanel = el('section');
 dbPanel.id = 'admin_database-panel';
 dbPanel.hidden = true;
 const dbList = el('div'); dbList.id = 'admin-database-list'; dbPanel.append(dbList);
-const dbAnchor = $('admin-log-panel') || $('admin-inventory-panel');
-dbAnchor.parentNode.insertBefore(dbPanel, dbAnchor.nextSibling);
+// The panels of this page are named admin_<tab>-panel (underscore). Put Database right after the last one
+// that exists, and never fail if the HTML changes: fall back to the shop page itself.
+const dbAnchor = ADMIN_TABS.filter(tab => tab !== 'admin_database').map(tab => $(tab + '-panel')).filter(Boolean).pop();
+const dbHost = (dbAnchor && dbAnchor.parentNode) || document.querySelector('[data-page="shop"]');
+if (dbAnchor && dbAnchor.parentNode === dbHost) dbHost.insertBefore(dbPanel, dbAnchor.nextSibling);
+else if (dbHost) dbHost.append(dbPanel);
 const dbTab = el('button', 'Database'); dbTab.type='button'; dbTab.dataset.tab='admin_database'; dbTab.dataset.group='admin'; $('tabs').append(dbTab);
 (() => { const css=el('style'); css.textContent=
   '.db-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.db-head h3{margin:0 auto 0 0}' +
@@ -392,7 +396,7 @@ function renderShop() {
   const custom = state.tab === 'custom';
   const special = publishing || selling || reviewing || wallet || requests || admin || custom;
   $('custom-panel').hidden = !custom;
-  ADMIN_TABS.forEach(tab => { $(tab + '-panel').hidden = state.tab !== tab; });
+  ADMIN_TABS.forEach(tab => { const panel = $(tab + '-panel'); if (panel) panel.hidden = state.tab !== tab; });
   $('requests-panel').hidden = !requests;
   $('post-form').hidden = !publishing;
   $('sell-panel').hidden = !selling;
