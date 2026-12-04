@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=89">
+  <link rel="stylesheet" href="styles.css?v=90">
   <link rel="stylesheet" href="landing.css?v=88">
 </head>
 <body>
@@ -13,16 +13,13 @@
 </div>
 <div class="wrap">
   <header>
-    <button id="brand" class="brand" type="button" aria-label="AzKz home"><span id="brand-logo"></span><b>AzKz</b></button>
+    <button id="brand" class="brand" type="button" aria-label="AzKz menu" aria-haspopup="menu" aria-expanded="false" aria-controls="brand-menu"><span id="brand-logo"></span><b>AzKz</b><span class="brand-caret" aria-hidden="true">▾</span></button>
     <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">☰ Menu</button>
     <nav class="pills" id="nav">
-      <button data-view="landing" data-visitor>Landing</button>
       <button data-view="home" data-user hidden>My Account</button>
       <button data-view="vault" data-member hidden>AzKz Vault</button>
       <button data-view="shop" data-tab="wikelo" data-section="market" data-member hidden>AKP Shop</button>
       <button data-view="missions" data-member hidden>Missions</button>
-      
-      <button data-view="about">About us</button>
       <button data-view="shop" data-tab="admin_akp" data-section="admin" id="admin-nav" hidden>Admin</button>
     </nav>
     <div class="account">
@@ -40,7 +37,7 @@
         </div>
       </div>
       <button id="who" type="button" class="user-box" hidden></button>
-      <button id="discord-login" class="discord">Sign in with Discord</button>
+      <button id="discord-login" class="discord" hidden>Sign in with Discord</button>
       <button id="code-toggle" type="button">Use access code</button>
       <button id="manual-toggle" type="button" hidden>Manual sign in</button>
       <form id="manual-login" hidden>
@@ -55,6 +52,10 @@
       <button id="logout" hidden>Sign out</button>
     </div>
   </header>
+  <div id="brand-menu" class="brand-menu" role="menu" aria-label="Pages" hidden>
+    <button type="button" role="menuitem" data-view="landing" data-visitor>Landing</button>
+    <button type="button" role="menuitem" data-view="about">About us</button>
+  </div>
   <form id="handle-form" class="card" hidden>
     <h3>One last step</h3>
     <label>Your exact Star Citizen handle
@@ -228,6 +229,31 @@
         <div id="admin-ledger-list" class="grid list"></div>
         </div>
         </div>
+        <section id="conv-admin">
+          <h2>AKP to aUEC conversions</h2>
+          <p id="conv-admin-note" class="muted" hidden></p>
+          <div class="split">
+          <form id="conv-settings-form" class="card">
+            <h3>Conversion settings</h3>
+            <label class="check"><input type="checkbox" name="enabled"> Members can convert AKP to aUEC</label>
+            <label>aUEC for each 1 AKP <input name="rate" type="number" min="0.0001" max="1000000" step="0.0001" required></label>
+            <div class="field-row">
+              <label>Minimum AKP per conversion (optional) <input name="min_amount" type="number" min="1" step="1"></label>
+              <label>Maximum AKP per conversion (optional) <input name="max_amount" type="number" min="1" step="1"></label>
+            </div>
+            <p class="muted">Leave a limit empty for no limit. The aUEC are rounded down to a whole number. Conversions that are already waiting keep the rate they were asked with.</p>
+            <button type="submit" class="primary">Save settings</button>
+            <p id="conv-settings-msg" class="muted" role="status" aria-live="polite"></p>
+          </form>
+          <div class="split-side">
+          <h3>Waiting for payment</h3>
+          <p class="muted">Send the aUEC to the member in game, then approve. Reject to give the AKP back. You cannot review your own conversion.</p>
+          <div id="conv-pending" class="grid list"></div>
+          <h3>Latest conversions</h3>
+          <div id="conv-history" class="grid list"></div>
+          </div>
+          </div>
+        </section>
       </div>
       <div id="admin_listings-panel" hidden>
         <p class="muted">Active listings of the AKP Shop. Use "+ New shop listing" in the Services tab to add a service.</p>
@@ -357,6 +383,18 @@
     <button type="submit" class="primary">Send AKP</button>
     <p id="wallet-msg" class="muted" role="status" aria-live="polite"></p>
   </form>
+  <section id="convert-box" class="card convert-box" hidden>
+    <h3>Convert AKP to aUEC</h3>
+    <p id="convert-rate" class="muted"></p>
+    <form id="convert-form">
+      <label>AKP to convert <input name="amount" type="number" min="1" step="1" inputmode="numeric" required></label>
+      <p id="convert-preview" class="convert-preview" aria-live="polite"></p>
+      <button type="submit" class="primary" id="convert-submit">Request conversion</button>
+    </form>
+    <p class="muted">The AKP leave your balance now. An admin sends you the aUEC in game when they approve it. If it is rejected or you cancel it, the AKP come back.</p>
+    <p id="convert-msg" class="muted" role="status" aria-live="polite"></p>
+    <div id="convert-list" class="convert-list"></div>
+  </section>
   <h2>Last transactions</h2>
   <div id="wallet-list"></div>
 </dialog>
@@ -406,7 +444,7 @@
 <script src="config.js?v=88"></script>
 <script src="api.js?v=88"></script>
 <script src="org.js?v=88"></script>
-<script src="app.js?v=106"></script>
+<script src="app.js?v=107"></script>
 <script src="loot.js?v=5"></script>
 <script src="landing.js?v=88"></script>
 <script src="images.js?v=88"></script>

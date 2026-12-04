@@ -1085,3 +1085,98 @@ footer a {
   *::-webkit-scrollbar-thumb { background: rgba(120, 165, 220, .38); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
   *::-webkit-scrollbar-thumb:hover { background: rgba(77, 227, 240, .6); background-clip: content-box; }
 }
+
+/* AzKz menu: the icon at the top left opens Landing and About us. */
+.brand-caret {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: .75rem;
+  color: var(--muted);
+  transition: transform .15s;
+}
+.brand[aria-expanded="true"] .brand-caret {
+  transform: rotate(180deg);
+}
+.brand-menu {
+  position: fixed;
+  z-index: 15;
+  display: grid;
+  gap: 4px;
+  min-width: 190px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #111c2e;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45);
+}
+.brand-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-color: transparent;
+  border-radius: 12px;
+  background: transparent;
+}
+.brand-menu button:hover {
+  background: #17283f;
+}
+.brand-menu button[aria-current="page"] {
+  background: var(--accent);
+  color: #06101d;
+  font-weight: 600;
+}
+/* AKP to aUEC conversion: wallet and Admin > AKP. */
+.convert-box {
+  margin: 14px 0;
+}
+.convert-box h3 {
+  margin-top: 0;
+}
+.convert-box form {
+  margin-top: 8px;
+}
+.convert-preview {
+  min-height: 1.4em;
+  margin: 2px 0 8px;
+  font-weight: 700;
+  color: #f0b323;
+}
+.convert-list {
+  margin-top: 10px;
+}
+.conv-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font-size: .92rem;
+}
+.conv-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.conv-side {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  text-align: right;
+}
+.conv-side button {
+  padding: 4px 14px;
+  font-size: .85rem;
+}
+#conv-admin {
+  margin-top: 30px;
+}
+@media (max-width: 520px) {
+  .conv-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .conv-side {
+    justify-items: start;
+    text-align: left;
+  }
+}

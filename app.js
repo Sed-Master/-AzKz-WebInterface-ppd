@@ -34,7 +34,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected))/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -432,7 +432,7 @@ function walletCard(entry) {
   const reason = String(entry.reason)
     .replace(/^(Sale to organization) .*/, '$1')
     .replace(/^(Purchase from organization) .*/, '$1')
-    .replace(/ \[(request|transfer) [^\]]*\]$/, '');
+    .replace(/ \[(request|transfer|conversion) [^\]]*\]$/, '');
   return card(
     el('h3', (delta > 0 ? '+' : '') + formatNumber(delta) + ' AKP', delta > 0 ? 'status-approved' : 'status-rejected'),
     el('p', reason),
@@ -495,8 +495,10 @@ function openWallet() {
   closeMenus();
   $('wallet-msg').textContent = '';
   $('wallet-dialog').showModal();
+  $('convert-msg').textContent = '';
   loadRecipients();
   loadWallet();
+  loadConversions();
 }
 // One line per transaction: when, what, how much.
 function walletRow(entry) {
@@ -504,13 +506,168 @@ function walletRow(entry) {
   const reason = String(entry.reason)
     .replace(/^(Sale to organization) .*/, '$1')
     .replace(/^(Purchase from organization) .*/, '$1')
-    .replace(/ \[(request|transfer) [^\]]*\]$/, '');
+    .replace(/ \[(request|transfer|conversion) [^\]]*\]$/, '');
   const row = el('div', undefined, 'wl');
   row.append(el('span', new Date(entry.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), 'muted'),
     el('span', reason + (entry.by ? ' · ' + entry.by : ''), 'wl-reason'),
     el('span', (delta > 0 ? '+' : '') + formatNumber(delta) + ' AKP', delta > 0 ? 'status-approved' : 'status-rejected'));
   return row;
 }
+// ---------- Convert AKP to aUEC, in the wallet (needs 26_akp_conversion.sql) ----------
+// The AKP leave the balance when the request is sent. An admin sends the aUEC in game and approves it; if it is
+// rejected or cancelled, the AKP come back. The server repeats every check.
+const CONVERSION = 'akp_to_auec';
+const CONVERSION_STATUS = {
+  pending: 'Waiting for an admin', approved: 'Approved: aUEC sent in game',
+  rejected: 'Rejected: AKP returned', cancelled: 'Cancelled: AKP returned',
+};
+let conversionOptions = null; // { enabled, rate, min_amount, max_amount }; null while unknown or when step 26 is not installed
+let conversionList = []; // my latest conversions
+let conversionLoad = 0;
+const rateText = rate => Number(rate).toLocaleString('en-US', { maximumFractionDigits: 4 });
+// Whole aUEC for an amount of AKP, rounded down. Exact integer math: the same result as the server.
+// Null when it is not a whole number of AKP greater than 0, or when the result is too large.
+function convertedAuec(akp, rate) {
+  const text = String(akp).trim();
+  const scaled = Math.round(Number(rate) * 10000);
+  if (!/^[1-9][0-9]{0,11}$/.test(text) || !Number.isFinite(scaled) || scaled < 1) return null;
+  const result = BigInt(text) * BigInt(scaled) / 10000n;
+  return result <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(result) : null;
+}
+function conversionLimitsText(o) {
+  const parts = [];
+  if (hasPrice(o.min_amount)) parts.push('minimum ' + formatNumber(o.min_amount) + ' AKP');
+  if (hasPrice(o.max_amount)) parts.push('maximum ' + formatNumber(o.max_amount) + ' AKP');
+  return parts.join(' · ');
+}
+// The dialog covers the page notice, so the message is also shown inside the wallet.
+function showConversionMessage(text) {
+  $('convert-msg').textContent = text;
+  $('status').textContent = text;
+}
+function drawConversionPreview() {
+  const o = conversionOptions;
+  const on = !!(o && o.enabled);
+  const field = $('convert-form').elements.amount;
+  field.disabled = !on;
+  $('convert-submit').disabled = !on;
+  const text = field.value.trim();
+  const preview = $('convert-preview');
+  if (!on || !text) { preview.textContent = ''; return; }
+  const result = convertedAuec(text, o.rate);
+  preview.textContent = result === null ? 'Enter a whole number of AKP.'
+    : result < 1 ? 'That is less than 1 aUEC.' : 'You receive ' + formatNumber(result) + ' aUEC';
+}
+function conversionRow(x) {
+  const row = el('div', undefined, 'conv-item');
+  const info = el('div', undefined, 'conv-info');
+  info.append(el('strong', `${formatNumber(x.amount)} AKP → ${formatNumber(x.result)} aUEC`),
+    el('small', new Date(x.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) +
+      ' · 1 AKP = ' + rateText(x.rate) + ' aUEC', 'muted'));
+  if (x.review_note) info.append(el('small', 'Note' + (x.reviewer ? ' from ' + x.reviewer : '') + ': ' + x.review_note, 'muted'));
+  const side = el('div', undefined, 'conv-side');
+  side.append(el('span', CONVERSION_STATUS[x.status] || x.status, 'status-' + x.status));
+  if (x.status === 'pending') {
+    const cancel = el('button', 'Cancel');
+    cancel.type = 'button';
+    cancel.onclick = () => cancelConversion(x, cancel);
+    side.append(cancel);
+  }
+  row.append(info, side);
+  return row;
+}
+function drawConversions() {
+  const o = conversionOptions;
+  // Hidden while the feature is off and there is nothing to show, or while step 26 is not installed.
+  $('convert-box').hidden = !(o && (o.enabled || conversionList.length));
+  $('convert-rate').textContent = !o || !o.enabled ? 'Converting AKP to aUEC is not available right now.'
+    : `1 AKP = ${rateText(o.rate)} aUEC` + (conversionLimitsText(o) ? ' · ' + conversionLimitsText(o) : '');
+  drawConversionPreview();
+  $('convert-list').replaceChildren(...conversionList.slice(0, 10).map(conversionRow));
+}
+async function loadConversions() {
+  const code = state.code;
+  const id = ++conversionLoad;
+  try {
+    const [options, mine] = await Promise.all([rpc(code, 'conversion_options'), rpc(code, 'my_conversions')]);
+    if (id !== conversionLoad || code !== state.code) return;
+    conversionOptions = options;
+    conversionList = Array.isArray(mine) ? mine : [];
+  } catch (err) {
+    if (id !== conversionLoad || code !== state.code) return;
+    conversionOptions = null;
+    conversionList = [];
+  }
+  drawConversions();
+}
+async function cancelConversion(x, button) {
+  if (!await askConfirm(`Cancel this conversion? ${formatNumber(x.amount)} AKP come back to your balance.`)) return;
+  button.disabled = true;
+  const code = state.code;
+  try {
+    await rpc(code, 'cancel_conversion', { p_id: x.id });
+    if (code !== state.code) return;
+    showConversionMessage('Conversion cancelled. The AKP are back in your balance.');
+    refreshUser();
+    loadWallet();
+  } catch (err) {
+    if (code !== state.code) return;
+    showConversionMessage(err.message);
+  }
+  loadConversions();
+}
+// The same unconfirmed request keeps its reference, even after a reload,
+// so pressing the button again cannot convert twice.
+let conversionRef = null;
+function conversionReference(key) {
+  try { conversionRef = JSON.parse(sessionStorage.getItem('portal_conversion')) || conversionRef; } catch (e) { /* ignore */ }
+  if (!conversionRef || conversionRef.key !== key) conversionRef = { key, id: crypto.randomUUID() };
+  try { sessionStorage.setItem('portal_conversion', JSON.stringify(conversionRef)); } catch (e) { /* ignore */ }
+  return conversionRef.id;
+}
+function clearConversionReference() {
+  conversionRef = null;
+  try { sessionStorage.removeItem('portal_conversion'); } catch (e) { /* ignore */ }
+}
+$('convert-form').elements.amount.addEventListener('input', drawConversionPreview);
+$('convert-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const o = conversionOptions;
+  if (!o || !o.enabled) { showConversionMessage('Converting AKP to aUEC is not available right now.'); return; }
+  const text = e.target.elements.amount.value.trim();
+  const result = convertedAuec(text, o.rate);
+  if (result === null) { showConversionMessage('Enter a whole number of AKP greater than 0.'); return; }
+  if (result < 1) { showConversionMessage('That amount is less than 1 aUEC.'); return; }
+  if (hasPrice(o.min_amount) && Number(text) < Number(o.min_amount)) {
+    showConversionMessage('The minimum is ' + formatNumber(o.min_amount) + ' AKP per conversion.'); return;
+  }
+  if (hasPrice(o.max_amount) && Number(text) > Number(o.max_amount)) {
+    showConversionMessage('The maximum is ' + formatNumber(o.max_amount) + ' AKP per conversion.'); return;
+  }
+  if (!await askConfirm(`Convert ${formatNumber(text)} AKP into ${formatNumber(result)} aUEC? ` +
+    'The AKP leave your balance now. An admin sends you the aUEC in game when they approve it.')) return;
+  const button = $('convert-submit');
+  button.disabled = true;
+  showConversionMessage('Sending…');
+  const code = state.code;
+  try {
+    await rpc(code, 'create_conversion', {
+      p_client_id: conversionReference(JSON.stringify([state.user.handle, text, result, o.rate])),
+      p_direction: CONVERSION, p_amount: text, p_expected_result: result,
+    });
+    clearConversionReference();
+    if (code !== state.code) return;
+    e.target.reset();
+    showConversionMessage(`Conversion requested: ${formatNumber(result)} aUEC when an admin approves it.`);
+    refreshUser();
+    loadWallet();
+  } catch (err) {
+    if (code !== state.code) return;
+    showConversionMessage('Not confirmed: ' + err.message + '. Check the list below before trying again.');
+  } finally {
+    if (code === state.code) loadConversions(); // draws again and enables the button
+  }
+});
 // ---------- Admin panel ----------
 const INVENTORY_FIELDS = ['catalog_item_id', 'location', 'stock', 'unit_cost_points', 'notes'];
 let adminCatalog = []; // the item list, as last loaded
@@ -1435,6 +1592,8 @@ const LOG_NAMES = {
   mission_add: 'Mission added', mission_edit: 'Mission edited',
   akp_grant: 'AKP given or removed', listing_add: 'Shop listing added', listing_remove: 'Shop listing removed',
   image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
+  conversion_settings: 'AKP to aUEC: settings changed', conversion_approve: 'AKP to aUEC: conversion approved',
+  conversion_reject: 'AKP to aUEC: conversion rejected',
 };
 // The server stores the details as JSON text: show them as "key: value · key: value".
 function logDetails(text) {
@@ -2277,7 +2436,7 @@ function renderAdmin() {
     });
   }
   if (state.tab === 'admin_items') renderCatalog(code);
-  if (state.tab === 'admin_akp') renderGrant(code);
+  if (state.tab === 'admin_akp') { renderGrant(code); renderConversionsAdmin(code); }
   if (state.tab === 'admin_listings') fill('admin-listings-list', () => api.getAdminPosts(code), adminPostCard);
   if (state.tab === 'admin_events') {
     fill('admin-events-list', () => api.getAdminEvents(code), adminEventCard);
@@ -2406,6 +2565,7 @@ $('notification-read').onclick = async () => {
   if (!$('notification-panel').hidden) loadNotifications();
 };
 function closeMenus() {
+  closeBrandMenu();
   $('notification-panel').hidden = true;
   $('bell').setAttribute('aria-expanded', 'false');
   $('nav').classList.remove('open');
@@ -3390,6 +3550,127 @@ async function renderGrant(code) {
     if (code === state.code) $('status').textContent = err.message;
   }
 }
+// ---------- Admin > AKP: AKP to aUEC conversions (needs 26_akp_conversion.sql) ----------
+let conversionAdminLoad = 0;
+const conversionDate = value => new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+function conversionAdminCard(x, waiting) {
+  const parts = [
+    el('h3', `${x.member}: ${formatNumber(x.amount)} AKP → ${formatNumber(x.result)} aUEC`),
+    el('p', `1 AKP = ${rateText(x.rate)} aUEC · ${conversionDate(x.created_at)}`, 'muted'),
+  ];
+  if (!waiting) {
+    parts.splice(1, 0, el('p', CONVERSION_STATUS[x.status] || x.status, 'status-' + x.status));
+    if (x.reviewer) parts.push(el('p', 'Reviewed by ' + x.reviewer + (x.review_note ? ': ' + x.review_note : ''), 'muted'));
+    return card(...parts);
+  }
+  if (x.is_own) {
+    parts.push(el('p', 'This is your own conversion. Another admin has to review it.', 'muted'));
+    return card(...parts);
+  }
+  const note = el('input');
+  note.maxLength = 300;
+  const noteLabel = el('label', 'Note (required to reject)');
+  noteLabel.append(note);
+  const approve = el('button', 'I sent the aUEC: approve', 'primary');
+  const reject = el('button', 'Reject and return the AKP');
+  approve.type = reject.type = 'button';
+  const actions = el('div', undefined, 'toolbar');
+  actions.append(approve, reject);
+  const send = async decision => {
+    if (decision === 'reject' && !note.value.trim()) {
+      $('status').textContent = 'Add a note explaining the rejection.';
+      note.focus();
+      return;
+    }
+    const question = decision === 'approve'
+      ? `Confirm you sent ${formatNumber(x.result)} aUEC to ${x.member} in game? The ${formatNumber(x.amount)} AKP stay with the Org.`
+      : `Reject and return ${formatNumber(x.amount)} AKP to ${x.member}?`;
+    if (!await askConfirm(question)) return;
+    approve.disabled = reject.disabled = true;
+    const code = state.code;
+    try {
+      await rpc(code, 'review_conversion', { p_id: x.id, p_decision: decision, p_note: note.value });
+      if (code !== state.code) return;
+      $('status').textContent = decision === 'approve'
+        ? 'Conversion approved: the aUEC were sent.' : 'Conversion rejected: the AKP were returned.';
+    } catch (err) {
+      if (code !== state.code) return;
+      $('status').textContent = err.message;
+    }
+    renderConversionsAdmin(code, true); // the card is replaced by the list as it is now
+  };
+  approve.onclick = () => send('approve');
+  reject.onclick = () => send('reject');
+  return card(...parts, noteLabel, actions);
+}
+// keepForm: reload only the lists (after a review), so what is being typed in the settings is not replaced.
+async function renderConversionsAdmin(code, keepForm) {
+  const id = ++conversionAdminLoad;
+  const pending = $('conv-pending');
+  if (!pending.children.length) pending.replaceChildren(el('p', 'Loading…', 'muted'));
+  const form = $('conv-settings-form');
+  const controls = [...form.querySelectorAll('input, button')];
+  try {
+    const [settings, lists] = await Promise.all([rpc(code, 'admin_conversion_settings'), rpc(code, 'admin_conversions')]);
+    if (id !== conversionAdminLoad || code !== state.code) return;
+    $('conv-admin-note').hidden = true;
+    controls.forEach(c => { c.disabled = false; });
+    const s = (Array.isArray(settings) ? settings : []).find(x => x.direction === CONVERSION);
+    if (s && !keepForm) {
+      const f = form.elements;
+      f.enabled.checked = !!s.enabled;
+      f.rate.value = s.rate;
+      f.min_amount.value = hasPrice(s.min_amount) ? s.min_amount : '';
+      f.max_amount.value = hasPrice(s.max_amount) ? s.max_amount : '';
+    }
+    const waiting = (lists && lists.pending) || [];
+    const done = (lists && lists.history) || [];
+    pending.replaceChildren(...(waiting.length ? waiting.map(x => conversionAdminCard(x, true))
+      : [el('p', 'Nothing is waiting for payment.', 'muted')]));
+    $('conv-history').replaceChildren(...(done.length ? done.map(x => conversionAdminCard(x, false))
+      : [el('p', 'No conversions yet.', 'muted')]));
+  } catch (err) {
+    if (id !== conversionAdminLoad || code !== state.code) return;
+    $('conv-admin-note').textContent = /could not find the function/i.test(err.message)
+      ? 'Run 26_akp_conversion.sql in Supabase to use conversions.' : 'Could not load the conversions: ' + err.message;
+    $('conv-admin-note').hidden = false;
+    controls.forEach(c => { c.disabled = true; });
+    pending.replaceChildren();
+    $('conv-history').replaceChildren();
+  }
+}
+$('conv-settings-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const rate = f.rate.value.trim();
+  const min = f.min_amount.value.trim();
+  const max = f.max_amount.value.trim();
+  const msg = $('conv-settings-msg');
+  if (!/^[0-9]{1,7}(\.[0-9]{1,4})?$/.test(rate) || Number(rate) <= 0 || Number(rate) > 1000000) {
+    msg.textContent = 'The rate must be greater than 0 and up to 1,000,000, with up to 4 decimals.'; return;
+  }
+  if (min && !/^[1-9][0-9]{0,11}$/.test(min)) { msg.textContent = 'The minimum must be a whole number greater than 0, or empty.'; return; }
+  if (max && !/^[1-9][0-9]{0,11}$/.test(max)) { msg.textContent = 'The maximum must be a whole number greater than 0, or empty.'; return; }
+  if (min && max && Number(max) < Number(min)) { msg.textContent = 'The maximum cannot be lower than the minimum.'; return; }
+  const on = f.enabled.checked;
+  if (!await askConfirm(on ? `Save the settings? Members can convert at 1 AKP = ${rateText(rate)} aUEC.`
+    : 'Save the settings? Conversions will be switched off for members.')) return;
+  const button = e.target.querySelector('[type=submit]');
+  button.disabled = true;
+  msg.textContent = 'Saving…';
+  const code = state.code;
+  try {
+    await rpc(code, 'save_conversion_settings', { p_direction: CONVERSION, p_enabled: on, p_rate: rate, p_min: min, p_max: max });
+    if (code !== state.code) return;
+    msg.textContent = 'Conversion settings saved.';
+    $('status').textContent = 'Conversion settings saved.';
+    renderConversionsAdmin(code);
+  } catch (err) {
+    if (code === state.code) msg.textContent = 'Not saved: ' + err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 // The same reference is reused until the server confirms, even after a reload,
 // so retrying a grant can never pay twice.
 function grantReference(key) {
@@ -3972,7 +4253,14 @@ function render() {
     if (current) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
-  $('discord-login').hidden = !!state.user;
+  // Landing and About us live in the AzKz menu: visitors have nothing left in the bar, so it is hidden.
+  $('nav').hidden = !state.user;
+  $('menu-toggle').hidden = !state.user;
+  document.querySelectorAll('#brand-menu button').forEach(b => {
+    if (b.dataset.view === state.view) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  $('discord-login').hidden = true; // the only Discord sign-in button is the one of the landing page
   $('code-toggle').hidden = !!state.user;
   if (state.user) $('login').hidden = true;
   // Manual sign-in (testing): only offered while the database switch is on.
@@ -3989,7 +4277,7 @@ function render() {
   ['admin-inventory-list', 'admin-catalog-list', 'admin-requests-list', 'admin-log-list',
     'admin-events-list', 'admin-missions-list', 'admin-database-list', 'home-missions', 'home-events',
     'home-listings', 'home-summary', 'home-movements', 'missions-list', 'admin-listings-list',
-    'grant-members', 'admin-ledger-list', 'logs-list', 'vault-items'].forEach(id => $(id).replaceChildren());
+    'grant-members', 'admin-ledger-list', 'logs-list', 'vault-items', 'conv-pending', 'conv-history'].forEach(id => $(id).replaceChildren());
   if (!state.user) {
     $('notification-list').replaceChildren(); shownNotifications = [];
     resetEventForm(); resetMissionForm(); resetGrantForm();
@@ -4052,7 +4340,40 @@ $('menu-toggle').onclick = () => {
   $('nav').classList.toggle('open', open);
   $('menu-toggle').setAttribute('aria-expanded', open);
 };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+// ---------- AzKz menu: the icon at the top left opens Landing and About us ----------
+function closeBrandMenu() {
+  const menu = $('brand-menu');
+  if (menu.hidden) return;
+  menu.hidden = true;
+  $('brand').setAttribute('aria-expanded', 'false');
+}
+function openBrandMenu() {
+  closeMenus();
+  const box = $('brand').getBoundingClientRect();
+  const menu = $('brand-menu');
+  menu.style.left = Math.max(8, box.left) + 'px';
+  menu.style.top = (box.bottom + 8) + 'px';
+  menu.hidden = false;
+  $('brand').setAttribute('aria-expanded', 'true');
+  const first = [...menu.querySelectorAll('button')].find(b => !b.hidden);
+  if (first) first.focus();
+}
+// Capture phase: a click on the icon belongs to the menu and to nothing else.
+document.addEventListener('click', e => {
+  if (!e.target.closest('#brand')) return;
+  e.stopPropagation();
+  e.preventDefault();
+  if ($('brand-menu').hidden) openBrandMenu(); else closeBrandMenu();
+}, true);
+// The menu is fixed on screen: it would stay behind if the page moved.
+window.addEventListener('resize', closeBrandMenu);
+window.addEventListener('scroll', closeBrandMenu, { passive: true });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const menuWasOpen = !$('brand-menu').hidden;
+  closeMenus();
+  if (menuWasOpen) $('brand').focus();
+});
 $('login').addEventListener('submit', e => { e.preventDefault(); login(e.target.elements.code.value.trim()); });
 $('logout').onclick = () => {
   // Also ends the session on the server.
@@ -4099,6 +4420,11 @@ $('logout').onclick = () => {
   minReady = false;
   catalogQuality.clear();
   qualityReady = false;
+  ++conversionLoad; ++conversionAdminLoad;
+  conversionOptions = null; conversionList = [];
+  $('convert-form').reset(); $('convert-msg').textContent = '';
+  $('conv-settings-form').reset(); $('conv-settings-msg').textContent = '';
+  drawConversions();
   saveCode(null);
   $('post-form').reset();
   $('transfer-form').reset();
