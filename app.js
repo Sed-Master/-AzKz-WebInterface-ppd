@@ -34,7 +34,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected))/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -251,6 +251,9 @@ let catalog = [];
 let catalogId = 0;
 function currencyName(c) { return c === 'AUEC' ? 'aUEC' : 'AKP'; }
 const hasPrice = v => v !== null && v !== undefined && v !== '';
+// Quality of an item: only the minimum is stored; the maximum is always 1000. It is shown as "700-1000Q".
+const QUALITY_MAX = 1000;
+const qualityText = q => (q === null || q === undefined || q === '' ? '' : `${q}-${QUALITY_MAX}Q`);
 function price(x) {
   const line = el('p', undefined, 'price');
   if (hasPrice(x.price_points)) line.append(el('span', formatNumber(x.price_points) + ' AKP', 'akp'));
@@ -406,7 +409,15 @@ function renderShop() {
   ['shop-list', 'layout', 'search'].forEach(id => { $(id).hidden = special; });
   if (custom) { ++renderId; return; }
   if (admin) { renderAdmin(); return; }
-  if (reviewing) { refreshUser(); fill('review-list', () => api.getPendingSales(state.code), reviewCard); return; }
+  if (reviewing) {
+    refreshUser();
+    // The vault totals carry the quality each item asks for, so a reviewer can check it on every line.
+    fill('review-list', async () => {
+      try { await fetchVault(state.code); } catch (err) { /* without them the sale is shown without its quality */ }
+      return api.getPendingSales(state.code);
+    }, reviewCard);
+    return;
+  }
   if (publishing) { ++renderId; loadCatalog(); return; }
   const tabs = {
     wikelo: [() => vaultBuyItems('wikelo'), vaultBuyCard, 'Nothing in stock in this category right now.'],
@@ -1272,8 +1283,9 @@ function vaultBuyCard(x) {
   const content = el('div', undefined, 'listing-body');
   const actions = el('div', undefined, 'listing-actions');
   actions.append(open);
-  content.append(el('p', x.category, 'summary'), price,
-    listingLine(`${qtyText(x.stock, x.unit)} in stock`, 'muted'), actions);
+  content.append(...[el('p', x.category, 'summary'), price,
+    x.quality_min ? listingLine('Quality ' + qualityText(x.quality_min), 'qline') : null,
+    listingLine(`${qtyText(x.stock, x.unit)} in stock`, 'muted'), actions].filter(Boolean));
   const node = card(header, content);
   node.classList.add('listing', 'clickable');
   const bg = image(x.image_url, '', 'card-bg');
@@ -1346,7 +1358,9 @@ function vaultItemRow(x) {
   const info = el('div', undefined, 'vitem-info');
   const name = el('strong', x.item_name);
   name.title = x.item_name;
-  info.append(name, el('small', [x.category, hasPrice(x.akp_price) ? `${amount(x.akp_price)} AKP per ${perUnit(x.unit)}` : 'No price'].join(' · '), 'muted'));
+  const quality = qualityText(x.quality_min);
+  info.append(name, ...(quality ? [el('span', quality, 'qchip')] : []),
+    el('small', [x.category, hasPrice(x.akp_price) ? `${amount(x.akp_price)} AKP per ${perUnit(x.unit)}` : 'No price'].join(' · '), 'muted'));
   const side = el('div', undefined, 'vitem-side');
   const stock = Number(x.stock);
   side.append(el('strong', stock > 0 ? qtyText(stock, x.unit) : 'None in the vault', stock > 0 ? 'akp' : 'muted'));
@@ -1413,6 +1427,7 @@ const LOG_NAMES = {
   inventory_cleanup_request: 'Vault cleanup requested', inventory_cleanup_reject: 'Vault cleanup rejected',
   inventory_cleanup_cancel: 'Vault cleanup cancelled', maintenance_notifications: 'Old notifications cleaned',
   catalog_group: 'Item list: vault group changed', catalog_min_stock: 'Item list: minimum stock changed',
+    catalog_quality: 'Item list: quality changed', catalog_import: 'Item list: imported from a spreadsheet',
   trade_review: 'Sell / Buy order reviewed', party_loot_approve: 'Party loot approved', party_loot_reject: 'Party loot rejected',
   catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
@@ -1529,6 +1544,28 @@ const minHint = el('small', '', 'muted');
 function showMinHint(id) {
   const m = id && catalogMin.get(String(id));
   minHint.textContent = m ? `In the vault now: ${amount(m.stock)}` + (m.state === 'ok' ? ' (the minimum is met)' : m.state === 'paused' ? ' (paused: disabled or no price)' : '') : '';
+}
+// Quality of each item (needs 24_item_quality.sql): the minimum; the maximum is always 1000.
+const catalogQuality = new Map(); // item id -> minimum quality
+let qualityReady = false;
+const qualityInput = el('input');
+Object.assign(qualityInput, { name: 'quality_min', type: 'number', min: '1', max: String(QUALITY_MAX), step: '1', placeholder: 'Optional' });
+(() => {
+  const label = el('label', 'Quality (minimum) ');
+  label.append(qualityInput);
+  minInput.closest('label').after(label,
+    el('p', `For crafted items: members see it as 700-${QUALITY_MAX}Q (the maximum is always ${QUALITY_MAX}). Leave it empty when the item has no quality. To load many items at once, use "Import items from a spreadsheet" above.`, 'muted'));
+})();
+async function loadQualities(code) {
+  try {
+    const list = await rpc(code, 'item_qualities');
+    if (code !== state.code) return;
+    catalogQuality.clear();
+    list.forEach(x => catalogQuality.set(String(x.id), Number(x.quality_min)));
+    qualityReady = true;
+  } catch (err) {
+    qualityReady = false; // the Item list keeps working without it
+  }
 }
 async function loadRestock(code) {
   try {
@@ -1697,6 +1734,7 @@ function editEntry(entry) {
   auecInput.value = catalogAuec.has(String(entry.id)) ? catalogAuec.get(String(entry.id)) : '';
   groupSelect.value = catalogGroups.get(String(entry.id)) || 'wikelo';
   minInput.value = catalogMin.has(String(entry.id)) ? catalogMin.get(String(entry.id)).min_stock : '';
+  qualityInput.value = catalogQuality.has(String(entry.id)) ? catalogQuality.get(String(entry.id)) : '';
   showMinHint(entry.id);
   ['item_name', 'category', 'unit', 'image_url'].forEach(k => { f[k].value = entry[k]; });
   f.active.checked = entry.active;
@@ -1752,6 +1790,7 @@ function catalogRow(entry) {
       ok: `Min ${amount(minInfo.min_stock)} · ${amount(minInfo.stock)} in vault`, paused: `Min ${amount(minInfo.min_stock)} (paused)` }[minInfo.state];
     name.append(el('small', text, minInfo.state === 'out' ? 'vwarn' : 'muted'));
   }
+  if (catalogQuality.has(String(entry.id))) name.append(el('small', 'Quality ' + qualityText(catalogQuality.get(String(entry.id))), 'muted'));
   name.title = entry.item_name;
   const per = entry.unit === 'SCU' ? 'SCU' : 'unit';
   const auec = catalogAuec.get(String(entry.id));
@@ -1821,6 +1860,285 @@ function showCatalog() {
     return group;
   }));
 }
+// ---------- Import items from a spreadsheet (needs 24_item_quality.sql) ----------
+// The admin pastes the cells of Excel or Google Sheets (or chooses a .csv file). Nothing is saved until the check has
+// no problems and the admin confirms. An item is found by its name; empty cells never change an item.
+const IMPORT_MAX_ROWS = 500;
+const IMPORT_COLUMNS = {
+  name: ['name', 'item', 'itemname'],
+  category: ['category', 'type', 'section'],
+  unit: ['unit', 'units'],
+  akp_price: ['akp', 'akpprice', 'price', 'azkzpoints', 'points', 'akpvalue', 'value', 'sellprice'],
+  quality_min: ['quality', 'q', 'qualitymin', 'minquality', 'minimumquality'],
+  vault_group: ['group', 'vaultgroup', 'vault'],
+};
+const IMPORT_GROUPS = {
+  operation: ['operation', 'operationassets', 'operationasset'],
+  wikelo: ['wikelo', 'wikeloitems', 'wikeloitem', 'wikelorecipeparts', 'recipeparts'],
+  crafted: ['crafted', 'craftedassets', 'craftedasset', 'crafteditems', 'crafteditem'],
+  ores_gems: ['oresgems', 'ores', 'gems', 'oregem', 'oresgem'],
+};
+const normKey = text => String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// Splits text into rows of cells: quotes may hold the separator and line breaks; the separator is a tab, a semicolon or a comma.
+function splitSheet(text) {
+  const clean = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const first = clean.split('\n').find(line => line.trim()) || '';
+  const count = ch => first.split(ch).length - 1;
+  const sep = count('\t') ? '\t' : count(';') > count(',') ? ';' : ',';
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (quoted) {
+      if (ch === '"' && clean[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') quoted = false; else cell += ch;
+    } else if (ch === '"' && !cell) quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  row.push(cell);
+  rows.push(row);
+  return rows.filter(r => r.some(c => String(c).trim()));
+}
+// "5,220" and "$75,000" are 5220 and 75000; "10,5" is 10.5. Returns null when it is not a number.
+function parseSheetNumber(text) {
+  let t = String(text).trim().replace(/^\$/, '').replace(/\s*(akp|auec)$/i, '').replace(/\s/g, '');
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  else if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.');
+  return /^\d+(\.\d+)?$/.test(t) ? t : null;
+}
+// "700-1000Q", "700+", "700" -> the minimum. The maximum is always 1000, so another maximum is only a warning.
+function parseSheetQuality(text) {
+  const m = /^(\d{1,4})\s*(?:[-–]\s*(\d{1,4}))?\s*\+?\s*q?$/i.exec(String(text).trim());
+  if (!m) return null;
+  return { min: m[1], warn: m[2] && Number(m[2]) !== QUALITY_MAX ? `the maximum ${m[2]} is ignored: it is always ${QUALITY_MAX}` : '' };
+}
+// Turns the pasted text into the rows to send, and the problems found while reading it.
+function parseSheet(text) {
+  const table = splitSheet(text);
+  const problems = [];
+  if (!table.length) return { rows: [], problems: ['Paste the cells of the spreadsheet first, with the header row.'], notes: [] };
+  const header = table[0].map(normKey);
+  const index = {};
+  Object.entries(IMPORT_COLUMNS).forEach(([field, names]) => { index[field] = header.findIndex(h => names.includes(h)); });
+  if (index.name < 0) {
+    return { rows: [], problems: ['The first row must be the header, with at least a "Name" column. Columns: Name, Category, Unit, AKP price, Quality, Group.'], notes: [] };
+  }
+  const known = new Set(Object.values(index).filter(i => i >= 0));
+  const ignored = table[0].filter((h, i) => !known.has(i) && String(h).trim());
+  const notes = ignored.length ? [`Ignored columns: ${ignored.join(', ')}.`] : [];
+  const rows = [];
+  table.slice(1).forEach((cells, i) => {
+    const line = i + 2; // the row number in the spreadsheet
+    const get = field => (index[field] >= 0 ? String(cells[index[field]] === undefined ? '' : cells[index[field]]).trim() : '');
+    const row = { name: get('name'), category: get('category'), unit: '', akp_price: '', quality_min: '', vault_group: '' };
+    const fail = why => problems.push(`Row ${line} (${row.name || 'no name'}): ${why}`);
+    const unit = get('unit');
+    if (unit) {
+      const u = normKey(unit);
+      if (u === 'scu') row.unit = 'SCU';
+      else if (['unit', 'units', 'u'].includes(u)) row.unit = 'units';
+      else fail(`the unit "${unit}" must be units or SCU.`);
+    }
+    const price = get('akp_price');
+    if (price) {
+      const n = parseSheetNumber(price);
+      if (n === null) fail(`the AKP price "${price}" is not a number.`);
+      else if (Number(n) <= 0 || Number(n) > 1000000 || /\.\d{3,}/.test(n)) fail(`the AKP price "${price}" must be greater than 0 and up to 1,000,000, with up to 2 decimals.`);
+      else row.akp_price = n;
+    }
+    const quality = get('quality_min');
+    if (quality) {
+      const q = parseSheetQuality(quality);
+      if (!q) fail(`the quality "${quality}" is not valid. Use 700-1000Q or 700.`);
+      else if (Number(q.min) < 1 || Number(q.min) > QUALITY_MAX) fail(`the quality "${quality}" must be from 1 to ${QUALITY_MAX}.`);
+      else { row.quality_min = q.min; if (q.warn) notes.push(`Row ${line} (${row.name}): ${q.warn}.`); }
+    }
+    const group = get('vault_group');
+    if (group) {
+      const key = normKey(group);
+      const found = Object.entries(IMPORT_GROUPS).find(([, names]) => names.includes(key));
+      if (found) row.vault_group = found[0];
+      else fail(`the group "${group}" is not one of Operation Assets, Wikelo Items, Crafted Assets or Ores / Gems.`);
+    }
+    if (!row.name) fail('the name is empty.');
+    rows.push(row);
+  });
+  if (!rows.length) problems.push('There are no items below the header row.');
+  if (rows.length > IMPORT_MAX_ROWS) problems.push(`The sheet has ${rows.length} items: import up to ${IMPORT_MAX_ROWS} at a time. Split it.`);
+  return { rows, problems, notes };
+}
+const importBox = el('details', undefined, 'import-box');
+const importText = el('textarea');
+Object.assign(importText, { rows: 7, placeholder: 'Name\tCategory\tUnit\tAKP price\tQuality\tGroup\nVendetta HMG\tAzKz Crafted FPS Weapons\tunits\t169\t800-1000Q\tCrafted Items' });
+importText.setAttribute('aria-label', 'Spreadsheet cells');
+importText.spellcheck = false;
+const importFile = el('input');
+Object.assign(importFile, { type: 'file', accept: '.csv,.tsv,.txt,text/csv,text/plain' });
+importFile.setAttribute('aria-label', 'Choose a .csv file');
+const importCheck = el('button', 'Check', 'primary');
+importCheck.type = 'button';
+const importGo = el('button', 'Import');
+importGo.type = 'button';
+importGo.disabled = true;
+const importTemplate = el('button', 'Download template');
+importTemplate.type = 'button';
+const importClear = el('button', 'Clear');
+importClear.type = 'button';
+const importResult = el('div', undefined, 'import-result');
+importResult.setAttribute('aria-live', 'polite');
+let importChecked = null; // { text, rows } of the last check without problems
+importBox.append(el('summary', 'Import items from a spreadsheet'));
+(() => {
+  const body = el('div', undefined, 'import-body');
+  body.append(
+    el('p', 'Copy the cells from Excel or Google Sheets, header row included, and paste them here, or choose a .csv file. ' +
+      'Columns: Name, Category, Unit, AKP price, Quality, Group. Only the Name is always needed; a new item also needs a Category. ' +
+      'An item is found by its name: a new name is added and an existing one is updated with what the sheet has. ' +
+      'An empty cell never changes an item, and nothing is ever deleted.', 'muted'),
+    el('p', `Quality can be written 700-${QUALITY_MAX}Q or 700. Group can be Operation Assets, Wikelo Items, Crafted Assets or Ores / Gems; ` +
+      'without a group, an item with a quality goes to Crafted Assets and the rest to Wikelo Items. Up to ' + IMPORT_MAX_ROWS + ' items at a time.', 'muted'));
+  const tools = el('div', undefined, 'toolbar');
+  tools.append(importFile, importTemplate);
+  const actions = el('div', undefined, 'toolbar');
+  actions.append(importCheck, importGo, importClear);
+  body.append(tools, importText, actions, importResult);
+  importBox.append(body);
+})();
+(() => {
+  const panel = $('admin_items-panel');
+  if (panel) panel.prepend(importBox);
+})();
+function importReset(keepText) {
+  importChecked = null;
+  importGo.disabled = true;
+  importGo.textContent = 'Import';
+  importResult.replaceChildren();
+  if (!keepText) { importText.value = ''; importFile.value = ''; }
+}
+function importLine(text, cls) { return el('li', text, cls); }
+async function importRun(apply) {
+  const text = importText.value;
+  const parsed = parseSheet(text);
+  if (parsed.problems.length) {
+    importChecked = null;
+    importGo.disabled = true;
+    const list = el('ul');
+    parsed.problems.slice(0, 30).forEach(p => list.append(importLine(p, 'vwarn')));
+    if (parsed.problems.length > 30) list.append(importLine(`… and ${parsed.problems.length - 30} more problems.`, 'muted'));
+    importResult.replaceChildren(el('p', `${parsed.problems.length === 1 ? '1 problem' : parsed.problems.length + ' problems'} in the sheet. Fix them and check again.`, 'vwarn'), list);
+    return;
+  }
+  const code = state.code;
+  importCheck.disabled = importGo.disabled = true;
+  importResult.replaceChildren(el('p', apply ? 'Importing…' : 'Checking…', 'muted'));
+  try {
+    const result = await rpc(code, 'import_catalog_items', { p_rows: parsed.rows, p_apply: !!apply });
+    if (code !== state.code) return;
+    if (apply) {
+      importReset(false);
+      $('status').textContent = `Items imported: ${countText(result.new, 'new item', 'new items')}, ${countText(result.updated, 'updated', 'updated')}` +
+        (result.unchanged ? `, ${result.unchanged} unchanged.` : '.');
+      renderAdmin();
+      return;
+    }
+    drawImportCheck(result, parsed, text);
+  } catch (err) {
+    if (code !== state.code) return;
+    importChecked = null;
+    importResult.replaceChildren(el('p', /could not find the function/i.test(err.message)
+      ? 'Run 24_item_quality.sql in Supabase to import items.' : (apply ? 'Not imported: ' : 'Could not check: ') + err.message, 'vwarn'));
+  } finally {
+    importCheck.disabled = false;
+    if (!importChecked) importGo.disabled = true;
+  }
+}
+// The answer of the check: what would happen, row by row (problems first).
+function drawImportCheck(result, parsed, text) {
+  const rows = result.rows || [];
+  const errors = rows.filter(r => r.status === 'error');
+  const news = rows.filter(r => r.status === 'new');
+  const updates = rows.filter(r => r.status === 'update');
+  const same = rows.filter(r => r.status === 'same');
+  const head = el('p', `${countText(news.length, 'new item', 'new items')} · ${countText(updates.length, 'to update', 'to update')} · ${same.length} unchanged` +
+    (errors.length ? ` · ${countText(errors.length, 'row with a problem', 'rows with problems')}` : ''), errors.length ? 'vwarn' : 'akp');
+  const list = el('ul', undefined, 'import-list');
+  errors.slice(0, 80).forEach(r => list.append(importLine(`Row ${r.row + 1} (${r.name || 'no name'}): ${r.message}`, 'vwarn')));
+  const detail = (r, label) => importLine(`${label} ${r.name}` + (r.changes && r.changes.length ? ` · ${r.changes.join(' · ')}` : '') +
+    (r.notes && r.notes.length ? ` · ${r.notes.join(' · ')}` : ''), r.notes && r.notes.length ? 'import-note' : '');
+  updates.slice(0, 60).forEach(r => list.append(detail(r, 'Update:')));
+  news.slice(0, 60).forEach(r => list.append(detail(r, 'New:')));
+  same.filter(r => r.notes && r.notes.length).slice(0, 20).forEach(r => list.append(detail(r, 'Unchanged:')));
+  const shown = Math.min(errors.length, 80) + Math.min(updates.length, 60) + Math.min(news.length, 60);
+  const hidden = errors.length + updates.length + news.length - shown;
+  if (hidden > 0) list.append(importLine(`… and ${hidden} more.`, 'muted'));
+  const notes = (parsed.notes || []).slice(0, 10).map(n => el('p', n, 'muted'));
+  importResult.replaceChildren(head, ...(list.children.length ? [list] : []), ...notes,
+    ...(errors.length ? [el('p', 'Nothing is imported while a row has a problem. Fix the sheet and check again.', 'muted')]
+      : !news.length && !updates.length ? [el('p', 'There is nothing to change.', 'muted')] : []));
+  if (!errors.length && (news.length || updates.length)) {
+    importChecked = { text, rows: parsed.rows, news: news.length, updates: updates.length };
+    importGo.disabled = false;
+    importGo.textContent = `Import ${news.length + updates.length} items`;
+  } else {
+    importChecked = null;
+    importGo.disabled = true;
+  }
+}
+importCheck.onclick = () => importRun(false);
+importGo.onclick = async () => {
+  if (!importChecked || importChecked.text !== importText.value) {
+    importGo.disabled = true;
+    importResult.replaceChildren(el('p', 'The text changed after the check. Check it again.', 'vwarn'));
+    return;
+  }
+  if (!await askConfirm(`Import ${countText(importChecked.news, 'new item', 'new items')} and update ${countText(importChecked.updates, 'item', 'items')}? ` +
+    'Items are never deleted. Every import is written in the Change log.')) return;
+  importRun(true);
+};
+importClear.onclick = () => importReset(false);
+// Editing the text makes the last check useless.
+importText.addEventListener('input', () => { if (importChecked && importChecked.text !== importText.value) importReset(true); });
+importFile.addEventListener('change', async () => {
+  const file = importFile.files && importFile.files[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { importResult.replaceChildren(el('p', 'That file is too large. Use a .csv of up to 2 MB.', 'vwarn')); return; }
+  importText.value = await file.text();
+  importReset(true);
+  importRun(false);
+});
+importTemplate.onclick = () => {
+  const csv = '\uFEFFName,Category,Unit,AKP price,Quality,Group\r\n' +
+    'Vendetta HMG,AzKz Crafted FPS Weapons,units,169,800-1000Q,Crafted Items\r\n' +
+    'QuadraCell MX / JS-500,AzKz Crafted Ship Components,units,"5,220",700-1000Q,Crafted Items\r\n' +
+    'Ace Interceptor Helmet,Mercenary Patrol (All Systems),units,200,,Wikelo Items\r\n';
+  const link = el('a');
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  link.download = 'item-list-template.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+};
+(() => {
+  const css = document.createElement('style');
+  css.textContent =
+    '.qchip{justify-self:start;display:inline-block;margin:2px 0;padding:0 9px;border:1px solid var(--akp);border-radius:999px;color:var(--akp);font-size:.76rem;font-weight:700;font-variant-numeric:tabular-nums}' +
+    '.listing .qline{color:var(--akp);font-weight:700}' +
+    '.import-box{margin:0 0 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
+    '.import-box>summary{cursor:pointer;padding:12px 14px;font-weight:700;list-style:none;display:flex;gap:8px;align-items:center}' +
+    '.import-box>summary::-webkit-details-marker{display:none}.import-box>summary::before{content:"›";color:var(--muted);transition:transform .15s}' +
+    '.import-box[open]>summary::before{transform:rotate(90deg)}' +
+    '.import-body{padding:0 14px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}.import-body p{margin:0}' +
+    '.import-body textarea{width:100%;min-height:9rem;font:.85rem/1.4 Consolas,ui-monospace,monospace;white-space:pre;overflow:auto}' +
+    '.import-body .toolbar{margin:0}.import-body input[type=file]{flex:1 1 220px;min-width:0}' +
+    '.import-list{margin:6px 0 0;padding:0;list-style:none;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px}' +
+    '.import-list li{padding:6px 10px;border-top:1px solid var(--line);font-size:.88rem;overflow-wrap:anywhere}.import-list li:first-child{border-top:0}' +
+    '.import-list li.import-note{color:#f0b323}.import-result ul:not(.import-list){margin:6px 0 0;padding-left:18px;font-size:.88rem}';
+  document.head.append(css);
+})();
 // Loads the item list for both the inventory selector and the Item list tab.
 async function loadAdminCatalog(code) {
   const entries = await api.getAdminCatalog(code);
@@ -1835,7 +2153,7 @@ async function renderCatalog(code) {
   const box = $('admin-catalog-list');
   if (!box.children.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
   try {
-    const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code)]);
+    const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code), loadQualities(code)]);
     if (!await loadAdminCatalog(code)) return;
     await prices;
     if (code !== state.code) return;
@@ -1861,6 +2179,12 @@ $('catalog-form').addEventListener('submit', async e => {
   if (auecText && !/^[1-9][0-9]{0,11}$/.test(auecText)) {
     $('status').textContent = 'The aUEC price must be a whole number greater than 0, or empty.';
     auecInput.focus();
+    return;
+  }
+  const qualityText_ = qualityInput.value.trim();
+  if (qualityText_ && !(/^[0-9]{1,4}$/.test(qualityText_) && Number(qualityText_) >= 1 && Number(qualityText_) <= QUALITY_MAX)) {
+    $('status').textContent = `The quality must be a whole number from 1 to ${QUALITY_MAX}, or empty.`;
+    qualityInput.focus();
     return;
   }
   const minText = minInput.value.trim();
@@ -1916,6 +2240,19 @@ $('catalog-form').addEventListener('submit', async e => {
           await rpc(code, 'set_item_min_stock', { p_item_id: target.id, p_min: minText === '' ? null : Number(minText) });
         } catch (err) {
           note += ' The minimum stock was not saved: ' + err.message;
+        }
+      }
+    }
+    // The quality is saved too, only when it changed.
+    const qualityBefore = catalogQuality.has(String(target.id)) ? String(catalogQuality.get(String(target.id))) : '';
+    if (qualityText_ !== qualityBefore) {
+      if (!qualityReady && qualityText_) {
+        note += ' The quality was not saved: run 24_item_quality.sql in Supabase.';
+      } else if (qualityReady || qualityText_) {
+        try {
+          await rpc(code, 'set_item_quality', { p_item_id: target.id, p_min: qualityText_ === '' ? null : Number(qualityText_) });
+        } catch (err) {
+          note += ' The quality was not saved: ' + err.message;
         }
       }
     }
@@ -3278,7 +3615,7 @@ function tradeNote(text, warn) {
   $('trade-empty').className = warn ? 'vwarn' : 'muted';
 }
 const tradeOption = (item, buying) => {
-  const text = `${item.priority ? '★ ' : ''}${item.item_name} · ${amount(item.akp_price)} AKP/${perUnit(item.unit)}` +
+  const text = `${item.priority ? '★ ' : ''}${item.item_name}${item.quality_min ? ' · ' + qualityText(item.quality_min) : ''} · ${amount(item.akp_price)} AKP/${perUnit(item.unit)}` +
     (buying ? ` · ${qtyText(item.stock, item.unit)} in stock` : '') +
     (item.mission ? (String(item.mission).startsWith('Restock') ? ' · Restock' : ' · Mission') : '');
   const option = new Option(text, item.id);
@@ -3330,7 +3667,7 @@ function drawTrade() {
     remove.type = 'button';
     remove.setAttribute('aria-label', 'Remove ' + (item ? item.item_name : 'item'));
     remove.onclick = () => { tradeCart = tradeCart.filter(x => x !== c); drawTrade(); };
-    row.append(el('span', item ? item.item_name : 'Unknown item'), qty, value, remove);
+    row.append(el('span', item ? item.item_name + (item.quality_min ? ` (${qualityText(item.quality_min)})` : '') : 'Unknown item'), qty, value, remove);
     refresh();
     return row;
   }) : [el('p', buying ? 'Choose the items you want to buy in the list above.' : 'Choose the items you are selling in the list above.', 'muted')]));
@@ -3433,10 +3770,16 @@ $('trade-form').addEventListener('submit', async e => {
     button.disabled = !tradeCart.length;
   }
 });
+// The quality an item asks for, found by its name in the vault totals that were loaded (members and reviewers).
+const qualityOfName = name => {
+  const found = vaultTotals.find(v => String(v.item_name).toLowerCase() === String(name).toLowerCase());
+  return found ? qualityText(found.quality_min) : '';
+};
 function saleSummary(sale) {
   const list = el('ul');
   list.append(...sale.lines.map(l => el('li', `${l.item_name}: ${formatNumber(l.quantity)} ${l.unit}` +
-    (l.line_akp === null ? '' : ` × ${amount(l.unit_price)} AKP = ${formatNumber(l.line_akp)} AKP`))));
+    (l.line_akp === null ? '' : ` × ${amount(l.unit_price)} AKP = ${formatNumber(l.line_akp)} AKP`) +
+    (qualityOfName(l.item_name) ? ` · Quality ${qualityOfName(l.item_name)}` : ''))));
   return [
     sale.kind === 'buy' ? el('p', 'Purchase from the Org', 'status-pending') : null,
     el('p', new Date(sale.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), 'muted'),
@@ -3754,6 +4097,8 @@ $('logout').onclick = () => {
   groupsReady = false;
   catalogMin.clear();
   minReady = false;
+  catalogQuality.clear();
+  qualityReady = false;
   saveCode(null);
   $('post-form').reset();
   $('transfer-form').reset();
