@@ -34,7 +34,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved))/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted)/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -1510,14 +1510,23 @@ function drawVault() {
   $('vault-items').replaceChildren(...(shown.length ? shown.map(vaultItemRow)
     : [el('p', rows.length ? 'No items match the search or the filters.' : 'Nothing in this category yet.', 'muted')]));
 }
-function vaultItemRow(x) {
+// Price line of an AzKz Vault row. Operation Assets are paid in aUEC (needs patch_04_vault_operation_auec.sql:
+  // vault_totals returns auec_price); the other groups show their AKP value. An item that has both shows both.
+  function vaultPriceText(x) {
+    const per = perUnit(x.unit);
+    const akp = hasPrice(x.akp_price) ? `${amount(x.akp_price)} AKP per ${per}` : '';
+    if (x.vault_group !== 'operation') return akp || 'No price';
+    const auec = hasPrice(x.auec_price) ? `${formatNumber(x.auec_price)} aUEC per ${per}` : '';
+    return [auec, akp].filter(Boolean).join(' · ') || 'No aUEC price';
+  }
+  function vaultItemRow(x) {
   const row = el('article', undefined, 'vitem');
   const info = el('div', undefined, 'vitem-info');
   const name = el('strong', x.item_name);
   name.title = x.item_name;
   const quality = qualityText(x.quality_min);
   info.append(name, ...(quality ? [el('span', quality, 'qchip')] : []),
-    el('small', [x.category, hasPrice(x.akp_price) ? `${amount(x.akp_price)} AKP per ${perUnit(x.unit)}` : 'No price'].join(' · '), 'muted'));
+    el('small', [x.category, vaultPriceText(x)].join(' · '), 'muted'));
   const side = el('div', undefined, 'vitem-side');
   const stock = Number(x.stock);
   side.append(el('strong', stock > 0 ? qtyText(stock, x.unit) : 'None in the vault', stock > 0 ? 'akp' : 'muted'));
@@ -3772,9 +3781,120 @@ function logCard(x) {
   return card(el('h3', (x.kind === 'session' ? 'Solo session' : 'Party event') + ' · ' + when),
     el('p', `${logDuration(x.started_at, x.ended_at)} · ${plural(x.members, 'member', 'members')} · ` +
       `${plural(x.extras, 'extra', 'extras')} · ${plural(x.missions, 'mission', 'missions')}`, 'muted'),
-    el('p', 'Sent by ' + x.by + (x.leader ? ' · leader ' + x.leader : ''), 'muted'), open);
+    el('p', 'Sent by ' + x.by + (x.leader ? ' · leader ' + x.leader : ''), 'muted'), open, ownLogCheck(x));
 }
-async function renderLogs() {
+// ---------- Party Logs: delete my own logs (needs patch_03_event_log_delete.sql) ----------
+  // Only the logs of the person who is signed in can be deleted (the server repeats the check). It cannot be undone.
+  const logSelected = new Set(); // ids of my logs ticked in the list
+  let logDeleteBusy = false;
+  let logDeleteSelectedButton = null;
+  (() => {
+    const css = document.createElement('style');
+    css.textContent = '.log-tools{grid-column:1/-1;display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
+      '.log-tools p{margin:0}.log-tools .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.log-tools input[type=number]{width:7rem}' +
+      '.card label.check{display:inline-flex;gap:6px;align-items:center;margin:6px 0 0}';
+    document.head.append(css);
+  })();
+  function refreshLogTools() {
+    if (!logDeleteSelectedButton) return;
+    logDeleteSelectedButton.textContent = `Delete selected (${logSelected.size})`;
+    logDeleteSelectedButton.disabled = !logSelected.size;
+  }
+  // A tick box on my own logs; null for the logs of other people.
+  function ownLogCheck(x) {
+    if (!x.is_own) return null;
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = logSelected.has(x.id);
+    box.dataset.logId = x.id;
+    box.setAttribute('aria-label', 'Select this log to delete it');
+    box.onchange = () => {
+      if (box.checked) logSelected.add(x.id); else logSelected.delete(x.id);
+      refreshLogTools();
+    };
+    const label = el('label', undefined, 'check');
+    label.append(box, el('span', 'Select to delete'));
+    return label;
+  }
+  async function runLogDelete(bar, send) {
+    if (logDeleteBusy) return;
+    logDeleteBusy = true;
+    bar.querySelectorAll('button, input').forEach(b => { b.disabled = true; });
+    $('status').textContent = 'Deleting…';
+    const code = state.code;
+    try {
+      const result = await send(code);
+      if (code !== state.code) return;
+      logSelected.clear();
+      $('status').textContent = `Logs deleted: ${formatNumber(result.deleted)}. You have ${formatNumber(result.remaining)} left.`;
+      renderLogs();
+    } catch (err) {
+      if (code === state.code) {
+        $('status').textContent = /could not find the function/i.test(err.message)
+          ? 'Run patch_03_event_log_delete.sql in Supabase to delete logs.' : 'Not deleted: ' + err.message;
+        bar.querySelectorAll('button, input').forEach(b => { b.disabled = false; });
+        refreshLogTools();
+      }
+    } finally {
+      logDeleteBusy = false;
+    }
+  }
+  // The bar above the list: only when the list has logs of mine.
+  function logTools(list) {
+    const mine = list.filter(x => x.is_own);
+    if (!mine.length) return null;
+    const bar = el('div', undefined, 'log-tools');
+    bar.append(el('p', `${plural(mine.length, 'log', 'logs')} of yours in this list. Up to 300 logs are kept per member; the list shows the latest 100.`, 'muted'));
+    const pick = el('div', undefined, 'row');
+    const all = el('button', 'Select all mine');
+    all.type = 'button';
+    all.onclick = () => {
+      mine.forEach(x => logSelected.add(x.id));
+      $('logs-list').querySelectorAll('input[data-log-id]').forEach(b => { b.checked = true; });
+      refreshLogTools();
+    };
+    const none = el('button', 'Clear selection');
+    none.type = 'button';
+    none.onclick = () => {
+      logSelected.clear();
+      $('logs-list').querySelectorAll('input[data-log-id]').forEach(b => { b.checked = false; });
+      refreshLogTools();
+    };
+    const del = el('button', 'Delete selected (0)', 'danger');
+    del.type = 'button';
+    del.disabled = true;
+    logDeleteSelectedButton = del;
+    del.onclick = async () => {
+      const ids = [...logSelected];
+      if (!ids.length) return;
+      if (!await askConfirm(`Delete ${plural(ids.length, 'log', 'logs')}? This cannot be undone.`)) return;
+      runLogDelete(bar, code => rpc(code, 'delete_event_logs', { p_ids: ids }));
+    };
+    pick.append(all, none, del);
+    const old = el('div', undefined, 'row');
+    const days = el('input');
+    Object.assign(days, { type: 'number', min: '1', max: '3650', step: '1', value: '30' });
+    days.setAttribute('aria-label', 'Days');
+    const oldButton = el('button', 'Delete my logs older than these days', 'danger');
+    oldButton.type = 'button';
+    oldButton.onclick = async () => {
+      const n = days.value.trim();
+      if (!/^[1-9][0-9]{0,3}$/.test(n) || Number(n) > 3650) { $('status').textContent = 'Enter a number of days from 1 to 3650.'; days.focus(); return; }
+      if (!await askConfirm(`Delete all your logs that started more than ${n} days ago? This includes logs that are not in this list. This cannot be undone.`)) return;
+      runLogDelete(bar, code => rpc(code, 'clear_my_event_logs', { p_older_than_days: Number(n) }));
+    };
+    const everything = el('button', 'Delete all my logs', 'danger');
+    everything.type = 'button';
+    everything.onclick = async () => {
+      if (!await askConfirm('Delete ALL your logs? This cannot be undone.')) return;
+      if (!await askConfirm('Are you sure? Every log you sent will be deleted, also the ones that are not in this list.')) return;
+      runLogDelete(bar, code => rpc(code, 'clear_my_event_logs', { p_older_than_days: 0 }));
+    };
+    old.append(el('span', 'Older than'), days, el('span', 'days'), oldButton, everything);
+    bar.append(pick, old);
+    return bar;
+  }
+  async function renderLogs() {
   const code = state.code;
   const id = ++renderId;
   const box = $('logs-list');
@@ -3782,7 +3902,9 @@ async function renderLogs() {
   try {
     const list = await rpc(code, 'event_log_list');
     if (id !== renderId) return;
-    box.replaceChildren(...(list.length ? list.map(logCard)
+    logSelected.clear();
+      logDeleteSelectedButton = null;
+      box.replaceChildren(...(list.length ? [logTools(list), ...list.map(logCard)].filter(Boolean)
       : [el('p', 'No logs yet. In the desktop app, finish an event or session and press "Send to web".', 'muted')]));
   } catch (err) {
     if (id !== renderId) return;
