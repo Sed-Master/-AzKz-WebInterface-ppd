@@ -1510,16 +1510,17 @@ function drawVault() {
   $('vault-items').replaceChildren(...(shown.length ? shown.map(vaultItemRow)
     : [el('p', rows.length ? 'No items match the search or the filters.' : 'Nothing in this category yet.', 'muted')]));
 }
-// Price line of an AzKz Vault row. Operation Assets are paid in aUEC (needs patch_04_vault_operation_auec.sql:
-  // vault_totals returns auec_price); the other groups show their AKP value. An item that has both shows both.
-  function vaultPriceText(x) {
-    const per = perUnit(x.unit);
-    const akp = hasPrice(x.akp_price) ? `${amount(x.akp_price)} AKP per ${per}` : '';
-    if (x.vault_group !== 'operation') return akp || 'No price';
-    const auec = hasPrice(x.auec_price) ? `${formatNumber(x.auec_price)} aUEC per ${per}` : '';
-    return [auec, akp].filter(Boolean).join(' · ') || 'No aUEC price';
-  }
-  function vaultItemRow(x) {
+// Price line of an AzKz Vault row (aUEC prices need patch_05_sell_auec_items.sql: vault_totals returns auec_price).
+// Operation Assets are paid in aUEC, so that comes first (plus the AKP value when it has one). Every other group
+// shows its AKP price, and falls back to the aUEC price when it has no AKP price. "Without price" only when it has neither.
+function vaultPriceText(x) {
+  const per = perUnit(x.unit);
+  const akp = hasPrice(x.akp_price) ? `${amount(x.akp_price)} AKP per ${per}` : '';
+  const auec = hasPrice(x.auec_price) ? `${formatNumber(x.auec_price)} aUEC per ${per}` : '';
+  if (x.vault_group === 'operation') return [auec, akp].filter(Boolean).join(' · ') || 'Without price';
+  return akp || auec || 'Without price';
+}
+function vaultItemRow(x) {
   const row = el('article', undefined, 'vitem');
   const info = el('div', undefined, 'vitem-info');
   const name = el('strong', x.item_name);
@@ -1962,13 +1963,16 @@ function catalogRow(entry) {
   name.title = entry.item_name;
   const per = entry.unit === 'SCU' ? 'SCU' : 'unit';
   const auec = catalogAuec.get(String(entry.id));
-  const sells = el('div', undefined, 'vcell vnum ' + (entry.akp_price === null ? 'vwarn' : 'akp'));
+  // No AKP price: the aUEC price takes its place. "Without price" only when there is neither.
+  const noAkp = entry.akp_price === null;
+  const sells = el('div', undefined, 'vcell vnum ' + (noAkp && !auec ? 'vwarn' : 'akp'));
   sells.append(el('span', 'Price: ', 'vlab'), document.createTextNode(
-    entry.akp_price === null ? 'No AKP price' : `${amount(entry.akp_price)} AKP`));
-  if (auec) sells.append(el('small', `${formatNumber(auec)} aUEC`, 'auec'));
+    !noAkp ? `${amount(entry.akp_price)} AKP` : auec ? `${formatNumber(auec)} aUEC` : 'Without price'));
+  if (auec && !noAkp) sells.append(el('small', `${formatNumber(auec)} aUEC`, 'auec'));
   sells.append(el('small', 'per ' + per));
-  sells.title = (entry.akp_price === null ? 'No AKP price: cannot be sold to the Org'
-    : `${amount(entry.akp_price)} AKP per ${per}`) + (auec ? ` · ${formatNumber(auec)} aUEC per ${per}` : '');
+  sells.title = (noAkp && !auec ? 'Without price: cannot be sold to the Org'
+    : noAkp ? `${formatNumber(auec)} aUEC per ${per}: paid in aUEC, no AKP`
+    : `${amount(entry.akp_price)} AKP per ${per}`) + (auec && !noAkp ? ` · ${formatNumber(auec)} aUEC per ${per}` : '');
   const status = el('div', !entry.active ? 'Disabled' : entry.buying ? 'Buying now' : 'Not buying',
     'vcell ' + (!entry.active ? 'status-rejected' : entry.buying ? 'status-approved' : 'muted'));
   const toggle = el('button', entry.buying ? 'Stop buying' : 'Start buying', entry.buying ? '' : 'primary');
@@ -2015,7 +2019,7 @@ function showCatalog() {
   $('admin-catalog-list').replaceChildren(...[...categories].map(([category, items]) => {
     const all = adminCatalog.filter(c => (c.category || 'Other') === category);
     const buying = all.filter(c => c.buying).length;
-    const noPrice = all.filter(c => c.active && c.akp_price === null).length;
+    const noPrice = all.filter(c => c.active && c.akp_price === null && !catalogAuec.has(String(c.id))).length;
     const list = el('div', undefined, 'vrows catalog');
     list.append(listHeader(['Item', 'Price', 'Status', ''], [1]), ...items.map(catalogRow));
     const key = 'cat:' + category;
@@ -2867,7 +2871,7 @@ async function loadMovements(code) {
       status: { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[sale.status] || sale.status,
       tone: 'status-' + sale.status,
       amount: sale.status === 'rejected' || money === null || money === undefined || money === '' ? '—'
-        : (buying ? '-' : '+') + formatNumber(money) + ' AKP',
+        : Number(money) === 0 ? 'No AKP' : (buying ? '-' : '+') + formatNumber(money) + ' AKP',
       gain: !buying && sale.status !== 'rejected',
       open: () => openMovement(saleCard(sale), false),
     });
@@ -3784,117 +3788,117 @@ function logCard(x) {
     el('p', 'Sent by ' + x.by + (x.leader ? ' · leader ' + x.leader : ''), 'muted'), open, ownLogCheck(x));
 }
 // ---------- Party Logs: delete my own logs (needs patch_03_event_log_delete.sql) ----------
-  // Only the logs of the person who is signed in can be deleted (the server repeats the check). It cannot be undone.
-  const logSelected = new Set(); // ids of my logs ticked in the list
-  let logDeleteBusy = false;
-  let logDeleteSelectedButton = null;
-  (() => {
-    const css = document.createElement('style');
-    css.textContent = '.log-tools{grid-column:1/-1;display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
-      '.log-tools p{margin:0}.log-tools .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.log-tools input[type=number]{width:7rem}' +
-      '.card label.check{display:inline-flex;gap:6px;align-items:center;margin:6px 0 0}';
-    document.head.append(css);
-  })();
-  function refreshLogTools() {
-    if (!logDeleteSelectedButton) return;
-    logDeleteSelectedButton.textContent = `Delete selected (${logSelected.size})`;
-    logDeleteSelectedButton.disabled = !logSelected.size;
-  }
-  // A tick box on my own logs; null for the logs of other people.
-  function ownLogCheck(x) {
-    if (!x.is_own) return null;
-    const box = el('input');
-    box.type = 'checkbox';
-    box.checked = logSelected.has(x.id);
-    box.dataset.logId = x.id;
-    box.setAttribute('aria-label', 'Select this log to delete it');
-    box.onchange = () => {
-      if (box.checked) logSelected.add(x.id); else logSelected.delete(x.id);
+// Only the logs of the person who is signed in can be deleted (the server repeats the check). It cannot be undone.
+const logSelected = new Set(); // ids of my logs ticked in the list
+let logDeleteBusy = false;
+let logDeleteSelectedButton = null;
+(() => {
+  const css = document.createElement('style');
+  css.textContent = '.log-tools{grid-column:1/-1;display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}' +
+    '.log-tools p{margin:0}.log-tools .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.log-tools input[type=number]{width:7rem}' +
+    '.card label.check{display:inline-flex;gap:6px;align-items:center;margin:6px 0 0}';
+  document.head.append(css);
+})();
+function refreshLogTools() {
+  if (!logDeleteSelectedButton) return;
+  logDeleteSelectedButton.textContent = `Delete selected (${logSelected.size})`;
+  logDeleteSelectedButton.disabled = !logSelected.size;
+}
+// A tick box on my own logs; null for the logs of other people.
+function ownLogCheck(x) {
+  if (!x.is_own) return null;
+  const box = el('input');
+  box.type = 'checkbox';
+  box.checked = logSelected.has(x.id);
+  box.dataset.logId = x.id;
+  box.setAttribute('aria-label', 'Select this log to delete it');
+  box.onchange = () => {
+    if (box.checked) logSelected.add(x.id); else logSelected.delete(x.id);
+    refreshLogTools();
+  };
+  const label = el('label', undefined, 'check');
+  label.append(box, el('span', 'Select to delete'));
+  return label;
+}
+async function runLogDelete(bar, send) {
+  if (logDeleteBusy) return;
+  logDeleteBusy = true;
+  bar.querySelectorAll('button, input').forEach(b => { b.disabled = true; });
+  $('status').textContent = 'Deleting…';
+  const code = state.code;
+  try {
+    const result = await send(code);
+    if (code !== state.code) return;
+    logSelected.clear();
+    $('status').textContent = `Logs deleted: ${formatNumber(result.deleted)}. You have ${formatNumber(result.remaining)} left.`;
+    renderLogs();
+  } catch (err) {
+    if (code === state.code) {
+      $('status').textContent = /could not find the function/i.test(err.message)
+        ? 'Run patch_03_event_log_delete.sql in Supabase to delete logs.' : 'Not deleted: ' + err.message;
+      bar.querySelectorAll('button, input').forEach(b => { b.disabled = false; });
       refreshLogTools();
-    };
-    const label = el('label', undefined, 'check');
-    label.append(box, el('span', 'Select to delete'));
-    return label;
-  }
-  async function runLogDelete(bar, send) {
-    if (logDeleteBusy) return;
-    logDeleteBusy = true;
-    bar.querySelectorAll('button, input').forEach(b => { b.disabled = true; });
-    $('status').textContent = 'Deleting…';
-    const code = state.code;
-    try {
-      const result = await send(code);
-      if (code !== state.code) return;
-      logSelected.clear();
-      $('status').textContent = `Logs deleted: ${formatNumber(result.deleted)}. You have ${formatNumber(result.remaining)} left.`;
-      renderLogs();
-    } catch (err) {
-      if (code === state.code) {
-        $('status').textContent = /could not find the function/i.test(err.message)
-          ? 'Run patch_03_event_log_delete.sql in Supabase to delete logs.' : 'Not deleted: ' + err.message;
-        bar.querySelectorAll('button, input').forEach(b => { b.disabled = false; });
-        refreshLogTools();
-      }
-    } finally {
-      logDeleteBusy = false;
     }
+  } finally {
+    logDeleteBusy = false;
   }
-  // The bar above the list: only when the list has logs of mine.
-  function logTools(list) {
-    const mine = list.filter(x => x.is_own);
-    if (!mine.length) return null;
-    const bar = el('div', undefined, 'log-tools');
-    bar.append(el('p', `${plural(mine.length, 'log', 'logs')} of yours in this list. Up to 300 logs are kept per member; the list shows the latest 100.`, 'muted'));
-    const pick = el('div', undefined, 'row');
-    const all = el('button', 'Select all mine');
-    all.type = 'button';
-    all.onclick = () => {
-      mine.forEach(x => logSelected.add(x.id));
-      $('logs-list').querySelectorAll('input[data-log-id]').forEach(b => { b.checked = true; });
-      refreshLogTools();
-    };
-    const none = el('button', 'Clear selection');
-    none.type = 'button';
-    none.onclick = () => {
-      logSelected.clear();
-      $('logs-list').querySelectorAll('input[data-log-id]').forEach(b => { b.checked = false; });
-      refreshLogTools();
-    };
-    const del = el('button', 'Delete selected (0)', 'danger');
-    del.type = 'button';
-    del.disabled = true;
-    logDeleteSelectedButton = del;
-    del.onclick = async () => {
-      const ids = [...logSelected];
-      if (!ids.length) return;
-      if (!await askConfirm(`Delete ${plural(ids.length, 'log', 'logs')}? This cannot be undone.`)) return;
-      runLogDelete(bar, code => rpc(code, 'delete_event_logs', { p_ids: ids }));
-    };
-    pick.append(all, none, del);
-    const old = el('div', undefined, 'row');
-    const days = el('input');
-    Object.assign(days, { type: 'number', min: '1', max: '3650', step: '1', value: '30' });
-    days.setAttribute('aria-label', 'Days');
-    const oldButton = el('button', 'Delete my logs older than these days', 'danger');
-    oldButton.type = 'button';
-    oldButton.onclick = async () => {
-      const n = days.value.trim();
-      if (!/^[1-9][0-9]{0,3}$/.test(n) || Number(n) > 3650) { $('status').textContent = 'Enter a number of days from 1 to 3650.'; days.focus(); return; }
-      if (!await askConfirm(`Delete all your logs that started more than ${n} days ago? This includes logs that are not in this list. This cannot be undone.`)) return;
-      runLogDelete(bar, code => rpc(code, 'clear_my_event_logs', { p_older_than_days: Number(n) }));
-    };
-    const everything = el('button', 'Delete all my logs', 'danger');
-    everything.type = 'button';
-    everything.onclick = async () => {
-      if (!await askConfirm('Delete ALL your logs? This cannot be undone.')) return;
-      if (!await askConfirm('Are you sure? Every log you sent will be deleted, also the ones that are not in this list.')) return;
-      runLogDelete(bar, code => rpc(code, 'clear_my_event_logs', { p_older_than_days: 0 }));
-    };
-    old.append(el('span', 'Older than'), days, el('span', 'days'), oldButton, everything);
-    bar.append(pick, old);
-    return bar;
-  }
-  async function renderLogs() {
+}
+// The bar above the list: only when the list has logs of mine.
+function logTools(list) {
+  const mine = list.filter(x => x.is_own);
+  if (!mine.length) return null;
+  const bar = el('div', undefined, 'log-tools');
+  bar.append(el('p', `${plural(mine.length, 'log', 'logs')} of yours in this list. Up to 300 logs are kept per member; the list shows the latest 100.`, 'muted'));
+  const pick = el('div', undefined, 'row');
+  const all = el('button', 'Select all mine');
+  all.type = 'button';
+  all.onclick = () => {
+    mine.forEach(x => logSelected.add(x.id));
+    $('logs-list').querySelectorAll('input[data-log-id]').forEach(b => { b.checked = true; });
+    refreshLogTools();
+  };
+  const none = el('button', 'Clear selection');
+  none.type = 'button';
+  none.onclick = () => {
+    logSelected.clear();
+    $('logs-list').querySelectorAll('input[data-log-id]').forEach(b => { b.checked = false; });
+    refreshLogTools();
+  };
+  const del = el('button', 'Delete selected (0)', 'danger');
+  del.type = 'button';
+  del.disabled = true;
+  logDeleteSelectedButton = del;
+  del.onclick = async () => {
+    const ids = [...logSelected];
+    if (!ids.length) return;
+    if (!await askConfirm(`Delete ${plural(ids.length, 'log', 'logs')}? This cannot be undone.`)) return;
+    runLogDelete(bar, code => rpc(code, 'delete_event_logs', { p_ids: ids }));
+  };
+  pick.append(all, none, del);
+  const old = el('div', undefined, 'row');
+  const days = el('input');
+  Object.assign(days, { type: 'number', min: '1', max: '3650', step: '1', value: '30' });
+  days.setAttribute('aria-label', 'Days');
+  const oldButton = el('button', 'Delete my logs older than these days', 'danger');
+  oldButton.type = 'button';
+  oldButton.onclick = async () => {
+    const n = days.value.trim();
+    if (!/^[1-9][0-9]{0,3}$/.test(n) || Number(n) > 3650) { $('status').textContent = 'Enter a number of days from 1 to 3650.'; days.focus(); return; }
+    if (!await askConfirm(`Delete all your logs that started more than ${n} days ago? This includes logs that are not in this list. This cannot be undone.`)) return;
+    runLogDelete(bar, code => rpc(code, 'clear_my_event_logs', { p_older_than_days: Number(n) }));
+  };
+  const everything = el('button', 'Delete all my logs', 'danger');
+  everything.type = 'button';
+  everything.onclick = async () => {
+    if (!await askConfirm('Delete ALL your logs? This cannot be undone.')) return;
+    if (!await askConfirm('Are you sure? Every log you sent will be deleted, also the ones that are not in this list.')) return;
+    runLogDelete(bar, code => rpc(code, 'clear_my_event_logs', { p_older_than_days: 0 }));
+  };
+  old.append(el('span', 'Older than'), days, el('span', 'days'), oldButton, everything);
+  bar.append(pick, old);
+  return bar;
+}
+async function renderLogs() {
   const code = state.code;
   const id = ++renderId;
   const box = $('logs-list');
@@ -3982,12 +3986,24 @@ const readQty = text => {
   const n = Number(text);
   return text !== '' && Number.isFinite(n) && n > 0 && n <= 1000000 ? Math.round(n * 100) / 100 : null;
 };
+// An item with no AKP price but with an aUEC price is sold for aUEC: it gives no AKP (needs patch_05_sell_auec_items.sql).
+const paysAuec = item => !!item && !hasPrice(item.akp_price) && hasPrice(item.auec_price);
+const lineAuec = (quantity, unitAuec) => Math.round(Math.round(Number(quantity) * 100) * Number(unitAuec) / 100);
+function tradeAuecTotal() {
+  let total = 0;
+  tradeCart.forEach(c => {
+    const item = tradeItem(c.id);
+    const qty = readQty(c.qty);
+    if (paysAuec(item) && qty) total += lineAuec(qty, item.auec_price);
+  });
+  return total;
+}
 function tradeTotal() {
   let total = 0;
   tradeCart.forEach(c => {
     const item = tradeItem(c.id);
     const qty = readQty(c.qty);
-    if (item && qty) total += lineValue(qty, item.akp_price);
+    if (item && qty && hasPrice(item.akp_price)) total += lineValue(qty, item.akp_price);
   });
   return total;
 }
@@ -3996,8 +4012,15 @@ function drawTradeTotal() {
   const total = tradeTotal();
   const have = state.user && state.user.points_balance;
   const short = buying && have !== undefined && have !== null && total > Number(have);
+  const auecTotal = buying ? 0 : tradeAuecTotal();
+  const parts = [];
+  if (total || !auecTotal) parts.push(el('span', formatNumber(total) + ' AKP', 'akp'));
+  if (auecTotal) {
+    if (parts.length) parts.push(el('span', ' + '));
+    parts.push(el('span', formatNumber(auecTotal) + ' aUEC', 'akp'), el('span', ' (no AKP for the aUEC items)', 'muted'));
+  }
   $('trade-total').replaceChildren(el('span', buying ? 'Estimated cost: ' : 'Estimated total: '),
-    el('span', formatNumber(total) + ' AKP', 'akp'),
+    ...parts,
     buying && have !== undefined && have !== null
       ? el('span', ` · you have ${formatNumber(have)} AKP` + (short ? ' (not enough)' : ''), short ? 'vwarn' : 'muted') : '');
   return total;
@@ -4007,7 +4030,7 @@ function drawTradeShell() {
   $('trade-title').textContent = buying ? 'Buy from Org' : 'Sell to Org';
   $('trade-help').textContent = buying
     ? 'You pay the Item list price in AKP. An admin hands the items over from their own vault stock and approves it: the AKP leave your balance then.'
-    : 'Only what the Org is buying is shown. The Org pays a fixed AKP price. A reviewer confirms the delivery and enters where the items are.';
+    : 'Only what the Org is buying is shown. The Org pays a fixed AKP price. A reviewer confirms the delivery and enters where the items are. Items that only have an aUEC price are paid in aUEC in game: they give no AKP.';
   $('trade-cart-title').textContent = buying ? 'Buying' : 'Selling';
   $('trade-notes-label').textContent = buying ? 'Notes (where to meet, when you are online)' : 'Notes (quality, delivery location, availability)';
   $('trade-submit').textContent = buying ? 'Send purchase order' : 'Submit to Org';
@@ -4018,7 +4041,7 @@ function tradeNote(text, warn) {
   $('trade-empty').className = warn ? 'vwarn' : 'muted';
 }
 const tradeOption = (item, buying) => {
-  const text = `${item.priority ? '★ ' : ''}${item.item_name}${item.quality_min ? ' · ' + qualityText(item.quality_min) : ''} · ${amount(item.akp_price)} AKP/${perUnit(item.unit)}` +
+  const text = `${item.priority ? '★ ' : ''}${item.item_name}${item.quality_min ? ' · ' + qualityText(item.quality_min) : ''} · ${paysAuec(item) ? formatNumber(item.auec_price) + ' aUEC' : amount(item.akp_price) + ' AKP'}/${perUnit(item.unit)}` +
     (buying ? ` · ${qtyText(item.stock, item.unit)} in stock` : '') +
     (item.mission ? (String(item.mission).startsWith('Restock') ? ' · Restock' : ' · Mission') : '');
   const option = new Option(text, item.id);
@@ -4061,7 +4084,7 @@ function drawTrade() {
     const refresh = () => {
       const q = readQty(c.qty);
       const bad = c.qty !== '' && q === null;
-      value.textContent = q && item ? formatNumber(lineValue(q, item.akp_price)) + ' AKP' : bad ? 'invalid' : '—';
+      value.textContent = q && item ? (paysAuec(item) ? formatNumber(lineAuec(q, item.auec_price)) + ' aUEC' : formatNumber(lineValue(q, item.akp_price)) + ' AKP') : bad ? 'invalid' : '—';
       value.className = q ? 'akp' : bad ? 'vwarn' : 'muted';
       if (buying && item && q && q > item.stock) value.textContent += ` · only ${amount(item.stock)}`;
     };
@@ -4178,17 +4201,24 @@ const qualityOfName = name => {
   const found = vaultTotals.find(v => String(v.item_name).toLowerCase() === String(name).toLowerCase());
   return found ? qualityText(found.quality_min) : '';
 };
+// "1,200 AKP", "75,000 aUEC (no AKP for these items)" or both.
+const saleTotalText = sale => {
+  const auec = Number(sale.total_auec || 0);
+  const akp = Number(sale.total) > 0 || !auec ? formatNumber(sale.total) + ' AKP' : '';
+  return akp + (auec ? (akp ? ' + ' : '') + formatNumber(auec) + ' aUEC (no AKP for these items)' : '');
+};
 function saleSummary(sale) {
   const list = el('ul');
   list.append(...sale.lines.map(l => el('li', `${l.item_name}: ${formatNumber(l.quantity)} ${l.unit}` +
-    (l.line_akp === null ? '' : ` × ${amount(l.unit_price)} AKP = ${formatNumber(l.line_akp)} AKP`) +
+    (l.line_auec !== null && l.line_auec !== undefined ? ` × ${formatNumber(l.unit_auec)} aUEC = ${formatNumber(l.line_auec)} aUEC (no AKP)`
+      : l.line_akp === null ? '' : ` × ${amount(l.unit_price)} AKP = ${formatNumber(l.line_akp)} AKP`) +
     (qualityOfName(l.item_name) ? ` · Quality ${qualityOfName(l.item_name)}` : ''))));
   return [
     sale.kind === 'buy' ? el('p', 'Purchase from the Org', 'status-pending') : null,
     el('p', new Date(sale.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), 'muted'),
     list,
     sale.status === 'pending' ? el('p', sale.total === null
-      ? 'Sent before fixed prices: it can only be rejected.' : 'Total: ' + formatNumber(sale.total) + ' AKP',
+      ? 'Sent before fixed prices: it can only be rejected.' : 'Total: ' + saleTotalText(sale),
     sale.total === null ? 'status-pending' : 'akp') : null,
     sale.notes ? el('p', 'Notes: ' + sale.notes, 'description') : null,
     sale.kind !== 'buy' && sale.status === 'approved' && sale.location ? el('p', 'Delivered at: ' + sale.location, 'muted') : null,
@@ -4197,7 +4227,8 @@ function saleSummary(sale) {
 function saleCard(sale) {
   const status = { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[sale.status] || sale.status;
   return card(el('h3', status, 'status-' + sale.status), ...saleSummary(sale),
-    sale.status === 'approved' ? el('p', (sale.kind === 'buy' ? '-' : '+') + formatNumber(sale.awarded_akp) + ' AKP', 'akp') : null,
+    sale.status === 'approved' ? (Number(sale.awarded_akp) === 0 ? el('p', 'No AKP paid (aUEC items)', 'muted')
+      : el('p', (sale.kind === 'buy' ? '-' : '+') + formatNumber(sale.awarded_akp) + ' AKP', 'akp')) : null,
     sale.reviewer ? el('p', 'Reviewed by: ' + sale.reviewer, 'muted') : null,
     sale.review_note ? el('p', 'Reviewer note: ' + sale.review_note) : null);
 }
@@ -4237,7 +4268,7 @@ function reviewCard(sale) {
     const question = decision === 'reject' ? `Reject the ${buying ? 'purchase' : 'sale'} from ${sale.seller}?`
       : buying
         ? `Hand over these items to ${sale.seller}? They leave YOUR vault stock and ${sale.seller} pays ${formatNumber(sale.total)} AKP.`
-        : `Confirm you received everything? ${sale.seller} gets ${formatNumber(sale.total)} AKP and the items go to your vault stock at "${location}".` +
+        : `Confirm you received everything? ${Number(sale.total) > 0 ? `${sale.seller} gets ${formatNumber(sale.total)} AKP` : `${sale.seller} gets no AKP (aUEC items, paid in game)`} and the items go to your vault stock at "${location}".` +
           (own ? ' You are the seller: this is your own sale.' : '');
     if (!await askConfirm(question)) return;
     approve.disabled = reject.disabled = true;
