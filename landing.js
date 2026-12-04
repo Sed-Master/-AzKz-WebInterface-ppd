@@ -250,16 +250,6 @@
   // ----- ABOUT US -----
   function buildAbout(root) {
     const A = P().about || {};
-    const nav = h('nav', 'lp-subnav');
-    nav.setAttribute('aria-label', 'About us sections');
-    [['lp-who', 'Who'], ['lp-story', 'Our story'], ['lp-where', 'Where'], ['lp-rules', 'Rules'], ['lp-ranks', 'Ranks'], ['lp-akp', 'AKP'], ['lp-faq', 'FAQ']]
-      .forEach(([id, label]) => {
-        const b = h('button', '', label);
-        b.type = 'button';
-        b.onclick = () => jump(id);
-        nav.append(b);
-      });
-    root.append(add(h('div', 'lp-in'), nav));
 
     // Intro
     const a = A.hero || {};
