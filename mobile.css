@@ -1,0 +1,287 @@
+/* AzKz portal - phone layout (up to 700 px wide) and grouped Admin tabs. Loaded by mobile.js, after every other style. */
+
+/* ---------- Admin: groups of tabs (all screens) ---------- */
+.an2 {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.an2 .pills {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 26px;
+}
+/* The group you are in is outlined; the tab you are on is filled. */
+.an2-groups button {
+  font-weight: 600;
+}
+.an2-groups button[aria-pressed="true"] {
+  background: rgba(61, 155, 240, .16);
+  border-color: var(--accent);
+  color: var(--text);
+}
+#tabs.an2-hide {
+  display: none;
+}
+
+/* ---------- Dropdown that replaces a row of pills (only phones show it) ---------- */
+.m-pick {
+  display: none;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0 0 10px;
+}
+.m-pick-l {
+  display: block;
+  margin: 0 0 4px 4px;
+  font-size: .76rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m-pick select {
+  display: block;
+  width: 100%;
+  margin: 0;
+  min-height: 48px;
+  padding: 10px 44px 10px 16px;
+  border-radius: 14px;
+  font-size: 1rem;
+  font-weight: 600;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #111c2e url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'><path d='M1 1.5l6 6 6-6' fill='none' stroke='%2393a3bb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat right 16px center / 14px 9px;
+}
+
+/* Add to Vault: Submit + its message. Plain on wide screens. */
+.m-bar {
+  display: block;
+}
+
+@media (max-width: 700px) {
+  .m-pick.on {
+    display: block;
+  }
+  .m-as-select {
+    display: none !important;
+  }
+  .an2-groups,
+  .an2-tabs {
+    display: none;
+  }
+
+  /* ---------- Page ---------- */
+  .wrap {
+    padding: 12px;
+  }
+  h1 {
+    font-size: 1.6rem;
+    margin: 18px 0 4px;
+  }
+  .card {
+    padding: 14px;
+  }
+  .toolbar {
+    gap: 10px;
+  }
+  .toolbar > input[type="search"],
+  .toolbar > select {
+    flex: 1 1 100%;
+  }
+  .notice {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  /* ---------- Touch size: 44 px, and 16 px text so the phone does not zoom into the field ---------- */
+  button,
+  .btn,
+  select,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 22px;
+    height: 22px;
+  }
+  .pills button {
+    padding: 10px 14px;
+  }
+  .listing-actions {
+    flex-wrap: wrap;
+  }
+
+  /* Short rows of options: one equal-width row. */
+  #mission-filter,
+  #mission-view,
+  #movement-filter,
+  #auec-filter {
+    display: flex;
+    width: 100%;
+    margin-top: 0;
+  }
+  #mission-filter button,
+  #mission-view button,
+  #movement-filter button,
+  #auec-filter button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 10px 6px;
+    font-size: .92rem;
+    white-space: nowrap;
+  }
+  .mission-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* Search and filters of the vault and of the admin lists: one per row. */
+  .vault-tools {
+    gap: 10px;
+  }
+  #vault-q,
+  #vault-type {
+    flex: 1 1 100%;
+  }
+  .vault-tools .check {
+    min-height: 44px;
+  }
+  .vault-tools #vault-count {
+    margin-left: auto;
+  }
+  #grant-form .toolbar > button,
+  .gl-tools > button,
+  .cleanup-tools > button,
+  .dl-bar > button {
+    flex: 1 1 calc(50% - 5px);
+  }
+  .dl-bar > label,
+  .dl-bar > .dl-grow {
+    flex: 1 1 100%;
+  }
+  .dl-bar select {
+    width: 100%;
+  }
+  .gl-tools input,
+  .cleanup-tools input[type="search"] {
+    flex: 1 1 100%;
+  }
+
+  /* Mission buttons may use two lines. */
+  .m-actions .marks {
+    flex-wrap: wrap;
+  }
+  .m-actions .marks button {
+    flex: 1 1 140px;
+    white-space: normal;
+  }
+
+  /* ---------- Windows: the whole screen, title and close button always in view ---------- */
+  dialog:not(#confirm-dialog)[open] {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100%;
+    height: 100dvh;
+    max-height: 100% !important;
+    max-height: 100dvh !important;
+    margin: 0;
+    inset: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 0 14px;
+  }
+  /* Space under the last line (the Submit bar of Add to Vault sits flush with the screen edge). */
+  dialog:not(#confirm-dialog)[open]::after {
+    content: "";
+    display: block;
+    height: calc(16px + env(safe-area-inset-bottom));
+  }
+  #confirm-dialog {
+    width: calc(100% - 24px);
+    padding: 18px;
+  }
+  .dlg-head {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    margin: 0 -14px 12px;
+    padding: 10px 14px;
+    background: #111c2e;
+    border-bottom: 1px solid var(--line);
+  }
+  .dlg-head h3 {
+    font-size: 1.15rem;
+  }
+  .dlg-head button {
+    flex: none;
+    min-width: 44px;
+    padding: 0 10px;
+  }
+  #detail-close {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: block;
+    width: calc(100% + 28px);
+    margin: 0 -14px 12px;
+    padding: 12px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: #111c2e;
+    text-align: left;
+  }
+
+  /* Add to Vault / Buy from Org */
+  .m-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column-reverse; /* the message shows above the button */
+    gap: 8px;
+    margin: 14px -14px 0;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: #111c2e;
+    border-top: 1px solid var(--line);
+  }
+  .m-bar #trade-submit {
+    width: 100%;
+    margin: 0;
+  }
+  .m-bar #trade-msg {
+    margin: 0;
+  }
+  .m-bar #trade-msg:empty {
+    display: none;
+  }
+  /* A line of the order: name and remove on top, quantity and value below. */
+  .trade-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+  .trade-line > :nth-child(1) { grid-area: 1 / 1; }
+  .trade-line > :nth-child(4) { grid-area: 1 / 2; }
+  .trade-line > :nth-child(2) { grid-area: 2 / 1; }
+  .trade-line > :nth-child(3) { grid-area: 2 / 2; align-self: center; text-align: right; }
+  .share-panel {
+    position: static;
+  }
+
+  /* Wallet and movements */
+  .wl {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .wl > :first-child {
+    grid-column: 1 / -1;
+  }
+  .wl-reason {
+    white-space: normal;
+  }
+}
