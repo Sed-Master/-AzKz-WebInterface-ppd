@@ -40,7 +40,10 @@ async function call(path, { body, token, method } = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch (e) { /* not JSON */ }
   if (!res.ok) {
-    const message = data && (data.message || data.error_description || data.msg || data.error);
+    // Change 7: "Sell to Org" is called "Add to Vault" now. The database messages keep the old name (see the note
+    // in the SQL), so it is replaced here before anybody sees it.
+    const raw = data && (data.message || data.error_description || data.msg || data.error);
+    const message = typeof raw === 'string' ? raw.replace(/Sell to Org/gi, 'Add to Vault') : raw;
     const error = new Error(message || 'Supabase error ' + res.status);
     error.status = res.status;
     throw error;
@@ -232,7 +235,7 @@ const api = {
     p_client_id: d.client_id, p_member_ids: d.member_ids, p_amount: String(d.amount), p_reason: d.reason,
   }),
 
-  // Sell to Org
+  // Add to Vault (was Sell to Org; the RPC names stay the same)
   getBuyList: marker => rpc(marker, 'buy_list'),
   getMySales: marker => rpc(marker, 'my_sales'),
   getPendingSales: marker => rpc(marker, 'pending_sales'),

@@ -34,7 +34,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted)/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Delivery submitted|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted)/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -430,7 +430,7 @@ function walletCard(entry) {
   const delta = Number(entry.delta);
   // Hide the internal sale ID from the reason.
   const reason = String(entry.reason)
-    .replace(/^(Sale to organization) .*/, '$1')
+    .replace(/^Sale to organization .*/, 'Added to Vault')
     .replace(/^(Purchase from organization) .*/, '$1')
     .replace(/ \[(request|transfer|conversion) [^\]]*\]$/, '');
   return card(
@@ -504,7 +504,7 @@ function openWallet() {
 function walletRow(entry) {
   const delta = Number(entry.delta);
   const reason = String(entry.reason)
-    .replace(/^(Sale to organization) .*/, '$1')
+    .replace(/^Sale to organization .*/, 'Added to Vault')
     .replace(/^(Purchase from organization) .*/, '$1')
     .replace(/ \[(request|transfer|conversion) [^\]]*\]$/, '');
   const row = el('div', undefined, 'wl');
@@ -679,7 +679,8 @@ const stockText = item => 'Stock: ' + item.stock + (item.unit ? ' ' + item.unit 
 const locationText = value => {
   const place = String(value || '').trim();
   if (!place) return 'Location not set';
-  if (place === 'Sell to Org') return 'Location not set (received through Sell to Org)';
+  // 'Sell to Org' is the internal location the server still writes (change 7: only the text changes).
+  if (place === 'Sell to Org') return 'Location not set (received through Add to Vault)';
   return place;
 };
 // Admins: "Held by" selector of the vault form (added here, so index.html does not change).
@@ -771,7 +772,7 @@ const vaultHolderText = r => !r.holder_id ? 'Unassigned'
 const vaultPlace = r => {
   const place = String(r.location || '').trim();
   if (!place) return 'Not set';
-  return place === 'Sell to Org' ? 'Not set (Sell to Org)' : place;
+  return place === 'Sell to Org' ? 'Not set (Add to Vault)' : place;
 };
 // Styles of these lists (kept here so styles.css does not change).
 (() => {
@@ -1479,12 +1480,20 @@ async function renderVault() {
     if (id === renderId) $('vault-items').replaceChildren(el('p', err.message, 'muted'));
   }
 }
+// Change 2: Ores / Gems are hidden from members in the website (admins still see them). This is only the page:
+// the data still comes from vault_totals until the database patch closes it.
+const canSeeOres = () => !!(state.user && state.user.is_admin);
+const vaultGroupKeys = () => Object.keys(GROUP_NAMES).filter(g => g !== 'ores_gems' || canSeeOres());
+// Ids of the Ores / Gems items, from the vault totals that were loaded (used by My movements and loot.js).
+const oresIds = () => new Set(vaultTotals.filter(x => x.vault_group === 'ores_gems').map(x => String(x.id)));
+const hiddenForMe = itemId => !canSeeOres() && oresIds().has(String(itemId));
 function drawVault() {
+  if (!vaultGroupKeys().includes(vaultView.group)) vaultView.group = vaultGroupKeys()[0];
   const group = vaultView.group;
   const f = vaultFilter(group);
   const inGroup = g => vaultTotals.filter(x => x.vault_group === g);
   const tabs = $('vault-groups');
-  tabs.replaceChildren(...Object.keys(GROUP_NAMES).map(g => {
+  tabs.replaceChildren(...vaultGroupKeys().map(g => {
     const b = el('button', `${GROUP_NAMES[g]} (${inGroup(g).length})`);
     b.type = 'button';
     b.setAttribute('aria-pressed', String(g === group));
@@ -1531,18 +1540,21 @@ function vaultItemRow(x) {
   const side = el('div', undefined, 'vitem-side');
   const stock = Number(x.stock);
   side.append(el('strong', stock > 0 ? qtyText(stock, x.unit) : 'None in the vault', stock > 0 ? 'akp' : 'muted'));
-  if (x.sellable && x.vault_group !== 'ores_gems') {
-    // Below its minimum the vault asks for this item (a restock mission); with none in the vault it is a priority.
-    const needs = x.min_stock !== null && x.min_stock !== undefined && stock < Number(x.min_stock);
-    side.append(needs
-      ? el('small', (stock <= 0 ? '★ Priority restock' : 'Restock needed') + ` · min ${amount(x.min_stock)}`, 'vitem-tag vitem-restock')
-      : el('small', 'The Org is buying', 'vitem-tag'));
-    const sell = el('button', 'Sell to Org');
-    sell.type = 'button';
-    sell.onclick = () => openTrade('sell', x.id);
-    side.append(sell);
-  }
   row.append(thumb(x), info, side);
+  // Change 1: no button and no tags on the card. An item the Org is buying is the button itself: a click (or
+  // Enter / Space) opens Add to Vault with this item already in the order. More items are added in that window.
+  if (x.sellable && x.vault_group !== 'ores_gems') {
+    row.classList.add('clickable', 'vitem-pick');
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-label', `Add ${x.item_name} to the Vault`);
+    row.title = 'Add to Vault';
+    const open = () => openTrade('sell', x.id);
+    row.addEventListener('click', open);
+    row.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    });
+  }
   return row;
 }
 $('vault-q').addEventListener('input', () => { vaultFilter(vaultView.group).q = $('vault-q').value; drawVault(); $('vault-q').focus(); });
@@ -1595,7 +1607,7 @@ const LOG_NAMES = {
   inventory_cleanup_cancel: 'Vault cleanup cancelled', maintenance_notifications: 'Old notifications cleaned',
   catalog_group: 'Item list: vault group changed', catalog_min_stock: 'Item list: minimum stock changed',
     catalog_quality: 'Item list: quality changed', catalog_import: 'Item list: imported from a spreadsheet',
-  trade_review: 'Sell / Buy order reviewed', party_loot_approve: 'Party loot approved', party_loot_reject: 'Party loot rejected',
+  trade_review: 'Add to Vault / Buy order reviewed', party_loot_approve: 'Party loot approved', party_loot_reject: 'Party loot rejected',
   catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
   event_add: 'Event added', event_edit: 'Event edited',
@@ -1708,7 +1720,7 @@ const minHint = el('small', '', 'muted');
   const label = el('label', 'Minimum stock in the vault ');
   label.append(minInput, minHint);
   groupSelect.closest('label').after(label,
-    el('p', 'While the vault holds less than this, a "Restock" mission appears by itself (a priority when there is none). Members can sell the item to the Org even if it is not being bought. The item needs a Sell to Org price.', 'muted'));
+    el('p', 'While the vault holds less than this, a "Restock" mission appears by itself (a priority when there is none). Members can add the item to the Vault even if it is not being bought. The item needs an Add to Vault price.', 'muted'));
 })();
 function showMinHint(id) {
   const m = id && catalogMin.get(String(id));
@@ -1970,7 +1982,7 @@ function catalogRow(entry) {
     !noAkp ? `${amount(entry.akp_price)} AKP` : auec ? `${formatNumber(auec)} aUEC` : 'Without price'));
   if (auec && !noAkp) sells.append(el('small', `${formatNumber(auec)} aUEC`, 'auec'));
   sells.append(el('small', 'per ' + per));
-  sells.title = (noAkp && !auec ? 'Without price: cannot be sold to the Org'
+  sells.title = (noAkp && !auec ? 'Without price: cannot be added to the Vault'
     : noAkp ? `${formatNumber(auec)} aUEC per ${per}: paid in aUEC, no AKP`
     : `${amount(entry.akp_price)} AKP per ${per}`) + (auec && !noAkp ? ` · ${formatNumber(auec)} aUEC per ${per}` : '');
   const status = el('div', !entry.active ? 'Disabled' : entry.buying ? 'Buying now' : 'Not buying',
@@ -2524,7 +2536,8 @@ async function markRead(ids) {
 function notificationItem(n) {
   const item = el('button', undefined, n.is_read ? 'notification' : 'notification unread');
   item.type = 'button';
-  item.append(el('span', n.message), el('small',
+  // Change 7: older notifications (and the database texts) still say "Sell to Org".
+  item.append(el('span', String(n.message || '').replace(/Sell to Org/gi, 'Add to Vault')), el('small',
     new Date(n.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) +
     (n.is_read ? '' : ' · New'), 'muted'));
   item.onclick = async e => {
@@ -2697,7 +2710,7 @@ function goalRow(m, i, forMember) {
 // The buttons of a mission. A restock mission cannot be marked: it offers to sell the item to the Org instead.
 function missionAction(m, forMember) {
   if (isRestock(m) && state.user && state.user.is_member) {
-    const sell = el('button', 'Sell to Org', 'primary');
+    const sell = el('button', 'Add to Vault', 'primary');
     sell.type = 'button';
     sell.onclick = () => openTrade('sell', m.item_id);
     return sell;
@@ -2808,8 +2821,56 @@ function missionRow(m) {
   missionMarks(node, m);
   return node;
 }
+// Section backgrounds (change 11): which one each page uses. The layers are set up at the end of this file.
+const SECTION_BACKGROUNDS = ['account', 'vault', 'shop', 'admin'];
+function pageBackground() {
+  if (!state.user) return null;
+  if (state.view === 'home') return 'account';
+  if (state.view === 'vault') return 'vault';
+  if (state.view === 'shop') return SECTIONS[state.tab] === 'admin' ? 'admin' : 'shop';
+  return null;
+}
+let setSectionBackground = () => {}; // replaced below once the layers are ready
+let missionsMotion = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches; // replaced below too
+// The background inside the Missions window: its still image and video fade in when the window opens.
+function showMissionsBackground(on) {
+  const box = $('missions-bg');
+  if (!box) return;
+  const v = box.querySelector('video');
+  if (!on) { box.classList.remove('on'); v.pause(); return; }
+  if (!box.dataset.tried) {
+    box.dataset.tried = '1';
+    const img = new Image();
+    img.onload = () => { box.style.backgroundImage = 'url("media/bg-missions.webp")'; };
+    img.src = 'media/bg-missions.webp';
+    v.addEventListener('loadeddata', () => v.classList.add('ready'));
+    v.addEventListener('error', () => v.classList.remove('ready'));
+  }
+  // The fade starts again every time the window opens.
+  box.classList.remove('on');
+  void box.offsetWidth;
+  box.classList.add('on');
+  if (missionsMotion()) {
+    if (!v.getAttribute('src')) { v.src = 'media/bg-missions.webm'; v.load(); }
+    v.play().catch(() => { /* autoplay blocked: the still image stays */ });
+  } else v.pause();
+}
 let missionFilter = 'all';
+// Change 11: Missions is a window opened from My Account ("Open missions" or "+ more…"), not a page of the bar.
+function openMissions() {
+  if (!state.user || !state.user.is_member) return;
+  closeMenus();
+  if (!$('missions-dialog').open) $('missions-dialog').showModal();
+  showMissionsBackground(true);
+  renderMissions();
+}
+$('missions-close').onclick = () => $('missions-dialog').close();
+$('missions-dialog').addEventListener('close', () => {
+  $('missions-list').replaceChildren();
+  showMissionsBackground(false);
+});
 function renderMissions() {
+  if (!$('missions-dialog').open) return;
   const code = state.code;
   document.querySelectorAll('#mission-filter button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.filter === missionFilter));
@@ -2823,7 +2884,7 @@ function renderMissions() {
   m => (missionView === 'list' ? missionRow(m) : missionTile(m, { forMember: true })));
 }
 document.querySelectorAll('#mission-filter button').forEach(button => {
-  button.onclick = () => { missionFilter = button.dataset.filter; render(); };
+  button.onclick = () => { missionFilter = button.dataset.filter; renderMissions(); };
 });
 document.querySelectorAll('#mission-view button').forEach(button => {
   button.onclick = () => {
@@ -2859,13 +2920,15 @@ async function loadMovements(code) {
     api.getMySales(code),
     Promise.resolve(api.getMyRequests(code)).catch(() => ({ sent: [] })),
     reviewer ? Promise.resolve(rpc(code, 'my_party_loot')).catch(() => []) : [],
+    // The groups of the items are needed to hide Ores / Gems (change 2).
+    reviewer && !canSeeOres() && !vaultTotals.length ? Promise.resolve(fetchVault(code)).catch(() => []) : null,
   ]);
   const list = [];
   sales.forEach(sale => {
     const buying = sale.kind === 'buy';
     const money = sale.status === 'approved' ? sale.awarded_akp : sale.total;
     list.push({
-      at: sale.created_at, type: buying ? 'Purchase' : 'Sell to Org',
+      at: sale.created_at, type: buying ? 'Purchase' : 'Add to Vault',
       detail: linesText(sale.lines) + (sale.status === 'rejected' && sale.review_note ? ' · ' + sale.review_note : ''),
       state: sale.status === 'pending' ? 'pending' : 'done',
       status: { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[sale.status] || sale.status,
@@ -2887,7 +2950,9 @@ async function loadMovements(code) {
       open: () => openMovement(requestCard(r), true),
     });
   });
-  (Array.isArray(loot) ? loot : []).filter(x => x.is_own).forEach(x => list.push({
+  (Array.isArray(loot) ? loot : []).filter(x => x.is_own)
+    .map(x => ({ ...x, lines: (x.lines || []).filter(l => !hiddenForMe(l.item_id)) }))
+    .filter(x => x.lines.length).forEach(x => list.push({
     at: x.created_at, type: 'Party loot', detail: linesText(x.lines),
     state: x.status === 'pending' ? 'pending' : 'done',
     status: { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[x.status] || x.status,
@@ -2927,7 +2992,7 @@ function drawMovements() {
   const more = rows.length > movementLimit ? el('button', `Show ${Math.min(50, rows.length - movementLimit)} more`) : null;
   if (more) { more.type = 'button'; more.onclick = () => { movementLimit += 50; drawMovements(); }; }
   box.replaceChildren(...(rows.length ? [head, ...list, more].filter(Boolean)
-    : [el('p', movementFilter === 'all' ? 'Nothing yet. Sell items to the Org from the AzKz Vault, or buy from the AKP Shop.'
+    : [el('p', movementFilter === 'all' ? 'Nothing yet. Add items to the Vault from the AzKz Vault, or buy from the AKP Shop.'
       : 'Nothing here.', 'muted')]));
 }
 document.querySelectorAll('#movement-filter button').forEach(b => {
@@ -3918,7 +3983,7 @@ async function renderLogs() {
 }
 // ---------- Sales to the organization ----------
 let buyList = []; // what the Org is buying now: priority and mission of each item
-let tradeMode = 'sell'; // 'sell' = Sell to Org, 'buy' = Buy from Org
+let tradeMode = 'sell'; // 'sell' = Add to Vault (was Sell to Org), 'buy' = Buy from Org
 let tradeGroup = 'wikelo'; // tab shown in the window
 let tradeCart = []; // [{ id, qty }] items chosen in the window
 function updateHeader() {
@@ -3961,8 +4026,9 @@ async function refreshUser() {
 // Same rounding as the server: each line becomes whole AKP.
 const lineValue = (quantity, unitPrice) =>
   Math.round(Math.round(Number(quantity) * 100) * Math.round(Number(unitPrice) * 100) / 10000);
-// ---------- Sell to Org / Buy from Org: one floating window ----------
-const SELL_TABS = [['operation', 'Operation Assets'], ['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items'], ['services', 'AzKz Services']];
+// ---------- Add to Vault (was Sell to Org) / Buy from Org: one floating window ----------
+// Change 9: 'AzKz Services' is not offered here (a service cannot be added to the Vault).
+const SELL_TABS = [['operation', 'Operation Assets'], ['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items']];
 const BUY_TABS = [['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items']];
 const tradeTabs = () => (tradeMode === 'buy' ? BUY_TABS : SELL_TABS);
 // What the window offers in a tab. Selling: what the Org is buying (never Ores / Gems). Buying: what is in stock.
@@ -3982,9 +4048,12 @@ const tradeItem = id => {
   const b = buyList.find(i => i.id === id) || {};
   return x ? { ...x, stock: Number(x.stock), priority: !!b.priority, mission: b.mission || null } : null;
 };
+// Change 10: every item is counted in whole units or whole SCU, so only whole numbers from 1 to 1,000,000.
 const readQty = text => {
-  const n = Number(text);
-  return text !== '' && Number.isFinite(n) && n > 0 && n <= 1000000 ? Math.round(n * 100) / 100 : null;
+  const t = String(text).trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= 1000000 ? n : null;
 };
 // An item with no AKP price but with an aUEC price is sold for aUEC: it gives no AKP (needs patch_05_sell_auec_items.sql).
 const paysAuec = item => !!item && !hasPrice(item.akp_price) && hasPrice(item.auec_price);
@@ -4027,13 +4096,13 @@ function drawTradeTotal() {
 }
 function drawTradeShell() {
   const buying = tradeMode === 'buy';
-  $('trade-title').textContent = buying ? 'Buy from Org' : 'Sell to Org';
+  $('trade-title').textContent = buying ? 'Buy from Org' : 'Add to Vault';
   $('trade-help').textContent = buying
     ? 'You pay the Item list price in AKP. An admin hands the items over from their own vault stock and approves it: the AKP leave your balance then.'
-    : 'Only what the Org is buying is shown. The Org pays a fixed AKP price. A reviewer confirms the delivery and enters where the items are. Items that only have an aUEC price are paid in aUEC in game: they give no AKP.';
-  $('trade-cart-title').textContent = buying ? 'Buying' : 'Selling';
+    : 'Only what the Org is buying is shown. The Org pays a fixed AKP price. A reviewer confirms the delivery and enters where the items are. Items that only have an aUEC price are paid in aUEC in game: they give no AKP. Quantities are whole units or SCU.';
+  $('trade-cart-title').textContent = buying ? 'Buying' : 'Adding to the Vault';
   $('trade-notes-label').textContent = buying ? 'Notes (where to meet, when you are online)' : 'Notes (quality, delivery location, availability)';
-  $('trade-submit').textContent = buying ? 'Send purchase order' : 'Submit to Org';
+  $('trade-submit').textContent = buying ? 'Send purchase order' : 'Add to Vault';
 }
 // Short text under the dropdown: loading, errors, or why there is nothing to pick.
 function tradeNote(text, warn) {
@@ -4070,15 +4139,20 @@ function drawTrade() {
   pick.value = '';
   pick.disabled = !available.length;
   tradeNote(!pool.length
-    ? (tradeGroup === 'services' ? 'The Org has not listed services here yet.'
-      : buying ? 'Nothing in stock in this category.' : 'The Org is not buying anything in this category right now.')
+    ? (buying ? 'Nothing in stock in this category.' : 'The Org is not buying anything in this category right now.')
     : !available.length ? 'You added every item of this category.' : '');
   // The chosen items, with their quantities.
   $('trade-lines').replaceChildren(...(tradeCart.length ? tradeCart.map(c => {
     const item = tradeItem(c.id);
     const row = el('div', undefined, 'trade-line');
     const qty = el('input');
-    Object.assign(qty, { type: 'number', min: '0.01', step: '0.01', placeholder: 'Quantity', value: c.qty });
+    Object.assign(qty, { type: 'number', min: '1', max: '1000000', step: '1', inputMode: 'numeric', placeholder: 'Quantity', value: c.qty });
+    // No decimal point, sign or exponent can be typed; the wheel and the arrows move by 1.
+    qty.addEventListener('keydown', e => { if (['.', ',', 'e', 'E', '-', '+'].includes(e.key)) e.preventDefault(); });
+    qty.addEventListener('paste', e => {
+      const text = (e.clipboardData || window.clipboardData).getData('text');
+      if (!/^\d+$/.test(text.trim())) e.preventDefault();
+    });
     qty.setAttribute('aria-label', 'Quantity of ' + (item ? item.item_name : ''));
     const value = el('span', '—', 'muted');
     const refresh = () => {
@@ -4096,7 +4170,7 @@ function drawTrade() {
     row.append(el('span', item ? item.item_name + (item.quality_min ? ` (${qualityText(item.quality_min)})` : '') : 'Unknown item'), qty, value, remove);
     refresh();
     return row;
-  }) : [el('p', buying ? 'Choose the items you want to buy in the list above.' : 'Choose the items you are selling in the list above.', 'muted')]));
+  }) : [el('p', buying ? 'Choose the items you want to buy in the list above.' : 'Choose the items you are adding in the list above.', 'muted')]));
   drawTradeTotal();
   $('trade-submit').disabled = !tradeCart.length;
 }
@@ -4164,7 +4238,7 @@ $('trade-form').addEventListener('submit', async e => {
   for (const c of tradeCart) {
     const item = tradeItem(c.id);
     const qty = readQty(c.qty);
-    if (!item || !qty) { msg.textContent = `Enter a quantity between 0.01 and 1,000,000 for ${item ? item.item_name : 'every item'}.`; return; }
+    if (!item || !qty) { msg.textContent = `Enter a whole quantity between 1 and 1,000,000 for ${item ? item.item_name : 'every item'}.`; return; }
     if (tradeMode === 'buy' && qty > item.stock) { msg.textContent = `There is only ${amount(item.stock)} ${item.unit} of ${item.item_name} in the vault.`; return; }
     lines.push({ item_id: c.id, quantity: String(qty) });
   }
@@ -4181,7 +4255,7 @@ $('trade-form').addEventListener('submit', async e => {
     if (code !== state.code) return;
     $('trade-dialog').close();
     tradeCart = [];
-    $('status').textContent = kind === 'buy' ? 'Purchase order sent for review.' : 'Sale submitted for review.';
+    $('status').textContent = kind === 'buy' ? 'Purchase order sent for review.' : 'Delivery submitted for review.';
     state.view = 'home';
     render();
   } catch (err) {
@@ -4287,9 +4361,9 @@ function reviewCard(sale) {
   };
   approve.onclick = () => send('approve');
   reject.onclick = () => send('reject');
-  const parts = [el('h3', (buying ? 'Purchase order from ' : 'Sale from ') + sale.seller), ...saleSummary(sale)];
+  const parts = [el('h3', (buying ? 'Purchase order from ' : 'Add to Vault from ') + sale.seller), ...saleSummary(sale)];
   if (own) parts.push(el('p', buying ? 'This is your own purchase: another admin has to approve it.'
-    : 'This is your own sale: you can review it yourself. It is recorded in the Change log.', 'muted'));
+    : 'This is your own delivery: you can review it yourself. It is recorded in the Change log.', 'muted'));
   if (buying) parts.push(el('p', 'The items must be in your own vault stock: they leave it when you approve.', 'muted'));
   else parts.push(placeLabel);
   return card(...parts, noteLabel, actions);
@@ -4381,6 +4455,9 @@ function render() {
   const isMember = !!(state.user && state.user.is_member);
   // Events and Members are managed from Admin now; the old pages are gone.
   if (['events', 'members'].includes(state.view)) state.view = 'home';
+  // Missions is a window of My Account now (change 11): an old link to the page opens it there.
+  let openMissionsAfter = false;
+  if (state.view === 'missions') { state.view = 'home'; openMissionsAfter = isMember; }
   // Only members use the vault, the shop, missions and their account.
   if (['vault', 'missions', 'shop'].includes(state.view) && !isMember) state.view = 'home';
   // Visitors see the landing page; My Account is only for people who signed in.
@@ -4435,7 +4512,7 @@ function render() {
     $('notification-list').replaceChildren(); shownNotifications = [];
     resetEventForm(); resetMissionForm(); resetGrantForm();
     $('custom-form').reset();
-    ['trade-dialog', 'wallet-dialog', 'movements-dialog', 'detail'].forEach(id => $(id).close());
+    ['trade-dialog', 'wallet-dialog', 'movements-dialog', 'missions-dialog', 'detail'].forEach(id => $(id).close());
     $('detail-body').replaceChildren();
   }
   closeMenus();
@@ -4443,9 +4520,13 @@ function render() {
   if (state.view === 'home') renderHome();
   if (state.view === 'landing' && window.renderLanding) window.renderLanding();
   if (state.view === 'about' && window.renderAbout) window.renderAbout();
-  if (state.view === 'missions') renderMissions();
   if (state.view === 'vault') renderVault();
   if (state.view === 'shop') renderShop();
+  // The Missions window stays open while it changes something (marks, Add to Vault) and is redrawn.
+  if (!isMember && $('missions-dialog').open) $('missions-dialog').close();
+  if (openMissionsAfter) openMissions();
+  else if ($('missions-dialog').open) renderMissions();
+  setSectionBackground(pageBackground());
 }
 function saveCode(code) {
   try {
@@ -4476,6 +4557,9 @@ document.addEventListener('click', e => {
     if (!e.target.closest('#who, #menu-toggle, #nav, #bell, #notification-panel')) closeMenus();
     return;
   }
+  if (target.dataset.view === 'missions') { $('status').textContent = ''; openMissions(); return; }
+  // Going to another page closes the Missions window.
+  if ($('missions-dialog').open) $('missions-dialog').close();
   if (target.dataset.view) state.view = target.dataset.view;
   if (target.dataset.tab) state.tab = target.dataset.tab;
   $('status').textContent = '';
@@ -4751,6 +4835,13 @@ finishDiscordLogin().then(returned => {
 // ---------- Animated background ----------
 // Optional files: media/background.webp (still image) and media/background.webm (video).
 // The still image comes from CSS; without any file only the gradient is shown.
+//
+// Change 11: each section has its own background over that one, with a fade in:
+//   My Account   media/bg-account.webp / .webm      AKP Shop  media/bg-shop.webp / .webm
+//   AzKz Vault   media/bg-vault.webp / .webm        Admin     media/bg-admin.webp / .webm
+//   Missions     media/bg-missions.webp / .webm, inside the Missions window only (the page keeps My Account's)
+// Landing and About us keep the normal background. A missing file is simply skipped: the .webp alone works, the
+// .webm alone works, and with neither the normal background stays.
 (function setupBackground() {
   const video = $('bg-video');
   const toggle = $('motion-toggle');
@@ -4768,11 +4859,68 @@ finishDiscordLogin().then(returned => {
     video.play().catch(() => { /* autoplay blocked: the still image stays */ });
   }
   video.addEventListener('loadeddata', () => video.classList.add('ready'));
-  video.addEventListener('error', () => { video.classList.remove('ready'); toggle.hidden = true; });
+  let hasMainVideo = true;
+  video.addEventListener('error', () => { video.classList.remove('ready'); hasMainVideo = false; showToggle(); });
+  // Two layers: the new background fades in on the free one while the old one fades out.
+  const layers = [...document.querySelectorAll('.backdrop .bg-section')];
+  let front = 0;
+  let current = null;
+  let ticket = 0;
+  const sectionVideos = () => layers.map(l => l.querySelector('video'));
+  function showToggle() {
+    // The button only makes sense while some video can play.
+    toggle.hidden = !hasMainVideo && !sectionVideos().some(v => v.classList.contains('ready'));
+  }
+  function playSection() {
+    const layer = layers[front];
+    const v = layer && layer.querySelector('video');
+    sectionVideos().forEach(x => { if (x !== v) x.pause(); });
+    if (!v || !v.getAttribute('src') || paused || reduced) { if (v) v.pause(); return; }
+    v.play().catch(() => { /* autoplay blocked: the still image stays */ });
+  }
+  setSectionBackground = key => {
+    key = SECTION_BACKGROUNDS.includes(key) ? key : null;
+    if (key === current || !layers.length) return;
+    current = key;
+    const mine = ++ticket;
+    const old = layers[front];
+    if (!key) { layers.forEach(l => l.classList.remove('on')); playSection(); return; }
+    const next = layers[1 - front];
+    const v = next.querySelector('video');
+    next.classList.remove('on', 'has-video');
+    v.classList.remove('ready');
+    v.pause();
+    next.style.backgroundImage = '';
+    // The still image is tried first; the layer fades in once it (or the video) is ready.
+    let shown = false;
+    const show = () => {
+      if (mine !== ticket || shown) return;
+      shown = true;
+      front = 1 - front;
+      next.classList.add('on');
+      old.classList.remove('on');
+      playSection();
+    };
+    const img = new Image();
+    img.onload = () => { if (mine === ticket) { next.style.backgroundImage = `url("media/bg-${key}.webp")`; show(); } };
+    img.onerror = () => { /* no still image: the video may still come */ };
+    img.src = `media/bg-${key}.webp`;
+    if (reduced) { v.removeAttribute('src'); v.load(); return; }
+    v.onloadeddata = () => { if (mine !== ticket) return; v.classList.add('ready'); next.classList.add('has-video'); showToggle(); show(); };
+    v.onerror = () => { if (mine === ticket) v.classList.remove('ready'); };
+    // Videos are only downloaded while motion is on; the still image covers the rest.
+    if (!paused) { v.src = `media/bg-${key}.webm`; v.load(); } else { v.removeAttribute('src'); v.load(); }
+  };
+  missionsMotion = () => !paused && !reduced;
   toggle.onclick = () => {
     paused = !paused;
     try { localStorage.setItem('portal_motion', paused ? 'off' : 'on'); } catch (e) { /* ignore */ }
     apply();
+    // Turning motion on loads the video of the section that is shown.
+    if (!paused && current && !layers[front].querySelector('video').getAttribute('src')) {
+      const key = current; current = null; setSectionBackground(key);
+    } else playSection();
   };
   apply();
+  setSectionBackground(pageBackground());
 })();

@@ -318,12 +318,19 @@
     editing = false;
     review.list.replaceChildren(make('p', 'Loading…', 'muted'));
     try {
+      // Change 2: Ores / Gems are hidden from members in the website, so a reviewer who is not an admin does not
+      // get the party loot of those items (the desktop app sends one party loot per item). Admins still review it.
+      const hideOres = typeof canSeeOres === 'function' && !canSeeOres();
       const [data, portalMembers] = await Promise.all([
         rpc(code, 'pending_party_loot'),
         Promise.resolve(typeof api !== 'undefined' ? api.getMembers(code) : []).catch(() => []),
+        hideOres && typeof fetchVault === 'function' && typeof vaultTotals !== 'undefined' && !vaultTotals.length
+          ? Promise.resolve(fetchVault(code)).catch(() => []) : null,
       ]);
       if (id !== reviewLoad || code !== appState().code) return;
-      const items = Array.isArray(data) ? data : [];
+      const all = Array.isArray(data) ? data : [];
+      const items = !hideOres || typeof hiddenForMe !== 'function' ? all
+        : all.filter(x => !(x.lines || []).length || !(x.lines || []).every(l => hiddenForMe(l.item_id)));
       review.title.textContent = 'Party loot' + (items.length ? ` (${items.length})` : '');
       review.list.replaceChildren(...(items.length ? items.map(x => reviewCard(x, Array.isArray(portalMembers) ? portalMembers : []))
         : [make('p', 'No party loot waiting for review.', 'muted')]));

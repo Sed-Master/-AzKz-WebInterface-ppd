@@ -1,15 +1,17 @@
 <!doctype html>
 <html lang="en">
-<head>
+<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=90">
+  <link rel="stylesheet" href="styles.css?v=91">
   <link rel="stylesheet" href="landing.css?v=88">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
   <video id="bg-video" muted loop playsinline preload="none" tabindex="-1"></video>
+  <div class="bg-section" data-layer="a"><video muted loop playsinline preload="none" tabindex="-1"></video></div>
+  <div class="bg-section" data-layer="b"><video muted loop playsinline preload="none" tabindex="-1"></video></div>
 </div>
 <div class="wrap">
   <header>
@@ -19,7 +21,6 @@
       <button data-view="home" data-user hidden>My Account</button>
       <button data-view="vault" data-member hidden>AzKz Vault</button>
       <button data-view="shop" data-tab="wikelo" data-section="market" data-member hidden>AKP Shop</button>
-      <button data-view="missions" data-member hidden>Missions</button>
       <button data-view="shop" data-tab="admin_akp" data-section="admin" id="admin-nav" hidden>Admin</button>
     </nav>
     <div class="account">
@@ -90,7 +91,7 @@
         <div id="home-missions-box" hidden>
           <div class="section-head"><h2>Missions</h2>
             <span><button data-view="shop" data-tab="admin_missions" data-admin hidden>Manage</button>
-              <button data-view="missions">All missions</button></span></div>
+              <button type="button" data-view="missions">Open missions</button></span></div>
           <div id="home-missions" class="stack"></div>
         </div>
         <div id="home-events-box">
@@ -107,9 +108,9 @@
     <section data-page="vault" hidden>
       <div class="page-title">
         <h1>AzKz Vault</h1>
-        <button id="vault-sell" class="primary" type="button">Sell to Org</button>
+        <button id="vault-sell" class="primary" type="button">Add to Vault</button>
       </div>
-      <p class="muted">What the Org holds, as totals. Open "Sell to Org" to sell it what it is buying.</p>
+      <p class="muted">What the Org holds, as totals. Tap an item the Org is buying, or open "Add to Vault", to deliver it.</p>
       <div class="pills" id="vault-groups" role="group" aria-label="Category"></div>
       <div class="toolbar vault-tools">
         <input id="vault-q" type="search" placeholder="Search" aria-label="Search the vault">
@@ -174,7 +175,7 @@
           <label>Category <input name="category" maxlength="50" list="category-options" required></label>
           <datalist id="category-options"></datalist>
           <label>Unit <select name="unit"><option value="units">units</option><option value="SCU">SCU</option></select></label>
-          <label>Sell to Org price in AKP, per unit or SCU <input name="akp_price" type="number" min="0.01" max="1000000" step="0.01" placeholder="Without a price it cannot be sold"></label>
+          <label>Add to Vault price in AKP, per unit or SCU <input name="akp_price" type="number" min="0.01" max="1000000" step="0.01" placeholder="Without a price it cannot be sold"></label>
           <label>Image (optional) <input name="image_url" maxlength="500" placeholder="img/item-name.webp or https://…"></label>
           <label class="check"><input type="checkbox" name="active" checked> Available in item selectors</label>
           <label class="check"><input type="checkbox" name="buying"> The organization is buying this item now</label>
@@ -305,7 +306,7 @@
           <div id="mission-lines"></div>
           <button type="button" id="mission-add-line">+ Add item</button>
           <label>Status <select name="status"><option value="active">Active</option><option value="closed">Closed (hidden from members)</option></select></label>
-          <p class="muted">Progress counts approved sales submitted between the start and the end. While the mission runs, its items can be sold even if "buying" is off. Sales are paid at the Sell to Org price, so every item here needs a price in the Item list.</p>
+          <p class="muted">Progress counts approved sales submitted between the start and the end. While the mission runs, its items can be sold even if "buying" is off. Deliveries are paid at the Add to Vault price, so every item here needs a price in the Item list.</p>
           <button type="submit" class="primary">Save mission</button>
           <button type="button" id="mission-new">Clear / new mission</button>
         </form>
@@ -349,22 +350,6 @@
         <button type="submit" class="primary">Publish</button>
       </form>
     </section>
-    <section data-page="missions" hidden>
-      <h1>Missions</h1>
-      <p class="muted">Approved Sell to Org deliveries count automatically. Mark the missions you want to follow.</p>
-      <div class="toolbar mission-bar">
-        <div class="pills" id="mission-filter">
-          <button data-filter="all" aria-pressed="true">All</button>
-          <button data-filter="in_progress">In progress</button>
-          <button data-filter="favorite">Favorites</button>
-        </div>
-        <div class="pills" id="mission-view" role="group" aria-label="View">
-          <button type="button" data-mode="cards" aria-pressed="true">▦ Cards</button>
-          <button type="button" data-mode="list" aria-pressed="false">☰ List</button>
-        </div>
-      </div>
-      <div id="missions-list" class="grid missions-grid"></div>
-    </section>
     </main>
   <footer><a href="https://robertsspaceindustries.com/" target="_blank" rel="noopener noreferrer">Star Citizen official site ↗</a> <button id="motion-toggle">Pause background</button></footer>
 </div>
@@ -398,6 +383,23 @@
   <h2>Last transactions</h2>
   <div id="wallet-list"></div>
 </dialog>
+<dialog id="missions-dialog" class="missions-dialog" aria-labelledby="missions-title">
+  <div id="missions-bg" class="dlg-bg" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1"></video></div>
+  <div class="dlg-head"><h3 id="missions-title">Missions</h3><button id="missions-close" type="button" aria-label="Close">✕</button></div>
+  <p class="muted">Approved Add to Vault deliveries count automatically. Mark the missions you want to follow.</p>
+  <div class="toolbar mission-bar">
+    <div class="pills" id="mission-filter">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="in_progress">In progress</button>
+      <button type="button" data-filter="favorite">Favorites</button>
+    </div>
+    <div class="pills" id="mission-view" role="group" aria-label="View">
+      <button type="button" data-mode="cards" aria-pressed="true">▦ Cards</button>
+      <button type="button" data-mode="list" aria-pressed="false">☰ List</button>
+    </div>
+  </div>
+  <div id="missions-list" class="grid missions-grid" aria-live="polite"></div>
+</dialog>
 <dialog id="movements-dialog" aria-labelledby="movements-title">
   <div class="dlg-head"><h3 id="movements-title">My movements</h3><button id="movements-close" type="button" aria-label="Close">✕</button></div>
   <p class="muted">What you sent to the Org and asked from it: sales, purchases, requests and party loot. Tap a line to open it.</p>
@@ -409,19 +411,19 @@
   <div id="home-movements" aria-live="polite"></div>
 </dialog>
 <dialog id="trade-dialog" aria-labelledby="trade-title">
-  <div class="dlg-head"><h3 id="trade-title">Sell to Org</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
+  <div class="dlg-head"><h3 id="trade-title">Add to Vault</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
   <p id="trade-help" class="muted"></p>
   <div class="pills" id="trade-tabs" role="group" aria-label="Category"></div>
   <label>Add an item
     <select id="trade-pick" aria-label="Add an item to the order"></select></label>
   <p id="trade-empty" class="muted" aria-live="polite"></p>
   <form id="trade-form">
-    <h3 id="trade-cart-title">Selling</h3>
+    <h3 id="trade-cart-title">Adding to the Vault</h3>
     <div id="trade-lines"></div>
     <p id="trade-total" class="sale-total" aria-live="polite"></p>
     <label><span id="trade-notes-label">Notes</span>
       <textarea name="notes" maxlength="500" rows="2"></textarea></label>
-    <button type="submit" class="primary" id="trade-submit">Submit to Org</button>
+    <button type="submit" class="primary" id="trade-submit">Add to Vault</button>
     <p id="trade-msg" class="muted" role="status" aria-live="polite"></p>
   </form>
 </dialog>
@@ -442,10 +444,10 @@
   </div>
 </dialog>
 <script src="config.js?v=88"></script>
-<script src="api.js?v=88"></script>
-<script src="org.js?v=88"></script>
-<script src="app.js?v=109"></script>
-<script src="loot.js?v=5"></script>
+<script src="api.js?v=89"></script>
+<script src="org.js?v=89"></script>
+<script src="app.js?v=110"></script>
+<script src="loot.js?v=6"></script>
 <script src="landing.js?v=89"></script>
 <script src="images.js?v=88"></script>
 </body>
