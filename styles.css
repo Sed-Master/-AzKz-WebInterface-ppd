@@ -1468,3 +1468,147 @@ footer a {
     margin-left: 0;
   }
 }
+
+/* ---------- Priority levels (patch 08): P1 gold star, P2 silver star, P3 cyan star ---------- */
+.pstar {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+.pchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 2px 9px 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #0b1626;
+  font-size: .76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pchip.p1 {
+  color: #f4dd8c;
+  border-color: rgba(232, 180, 41, .55);
+}
+.pchip.p2 {
+  color: #dcdfe3;
+  border-color: rgba(190, 196, 204, .45);
+}
+.pchip.p3 {
+  color: #8defff;
+  border-color: rgba(77, 227, 240, .4);
+}
+.m-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+/* Cards: P1 gets a gold edge, P2 a silver one. Your own marks (the cyan edge) win. */
+.card.prio-1:not(.tracked) {
+  border-color: rgba(232, 180, 41, .55);
+  box-shadow: 0 0 0 1px rgba(232, 180, 41, .14) inset;
+}
+.card.prio-2:not(.tracked) {
+  border-color: rgba(190, 196, 204, .35);
+}
+.mission-row.prio-1:not(.tracked) {
+  border-left-color: #e8b429;
+}
+.mission-row.prio-2:not(.tracked) {
+  border-left-color: #aeb4bb;
+}
+/* Item list: the level button and its menu */
+.prio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  padding: 6px 2px;
+  font-size: .85rem;
+  font-weight: 700;
+}
+.prio-menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #111c2e;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+}
+.prio-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-color: transparent;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+}
+.prio-opt:hover {
+  background: #17283f;
+}
+.prio-opt.on {
+  background: rgba(61, 155, 240, .18);
+  font-weight: 700;
+}
+/* Mission form: three radio buttons in one row */
+.prio-seg {
+  display: inline-flex;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0b1626;
+}
+.prio-seg label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 14px;
+  border-left: 1px solid var(--line);
+  cursor: pointer;
+}
+.prio-seg label:first-child {
+  border-left: 0;
+}
+.prio-seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.prio-seg label:has(input:checked) {
+  background: rgba(61, 155, 240, .18);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  font-weight: 700;
+}
+.prio-seg label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.prio-seg small {
+  font-weight: 400;
+}
+@media (max-width: 520px) {
+  .prio-seg {
+    display: flex;
+    width: 100%;
+  }
+  .prio-seg label {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 10px 6px;
+  }
+}
