@@ -9,9 +9,9 @@
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
+  <div class="bg-layer" id="bg-a"></div>
+  <div class="bg-layer" id="bg-b"></div>
   <video id="bg-video" muted loop playsinline preload="none" tabindex="-1"></video>
-  <div class="bg-section" data-layer="a"><video muted loop playsinline preload="none" tabindex="-1"></video></div>
-  <div class="bg-section" data-layer="b"><video muted loop playsinline preload="none" tabindex="-1"></video></div>
 </div>
 <div class="wrap">
   <header>
@@ -91,7 +91,7 @@
         <div id="home-missions-box" hidden>
           <div class="section-head"><h2>Missions</h2>
             <span><button data-view="shop" data-tab="admin_missions" data-admin hidden>Manage</button>
-              <button type="button" data-view="missions">Open missions</button></span></div>
+              <button data-view="missions">All missions</button></span></div>
           <div id="home-missions" class="stack"></div>
         </div>
         <div id="home-events-box">
@@ -110,7 +110,7 @@
         <h1>AzKz Vault</h1>
         <button id="vault-sell" class="primary" type="button">Add to Vault</button>
       </div>
-      <p class="muted">What the Org holds, as totals. Tap an item the Org is buying, or open "Add to Vault", to deliver it.</p>
+      <p class="muted">What the Org holds, as totals. Tap an item, or open "Add to Vault", to deliver what the Org is buying.</p>
       <div class="pills" id="vault-groups" role="group" aria-label="Category"></div>
       <div class="toolbar vault-tools">
         <input id="vault-q" type="search" placeholder="Search" aria-label="Search the vault">
@@ -383,23 +383,6 @@
   <h2>Last transactions</h2>
   <div id="wallet-list"></div>
 </dialog>
-<dialog id="missions-dialog" class="missions-dialog" aria-labelledby="missions-title">
-  <div id="missions-bg" class="dlg-bg" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1"></video></div>
-  <div class="dlg-head"><h3 id="missions-title">Missions</h3><button id="missions-close" type="button" aria-label="Close">✕</button></div>
-  <p class="muted">Approved Add to Vault deliveries count automatically. Mark the missions you want to follow.</p>
-  <div class="toolbar mission-bar">
-    <div class="pills" id="mission-filter">
-      <button type="button" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" data-filter="in_progress">In progress</button>
-      <button type="button" data-filter="favorite">Favorites</button>
-    </div>
-    <div class="pills" id="mission-view" role="group" aria-label="View">
-      <button type="button" data-mode="cards" aria-pressed="true">▦ Cards</button>
-      <button type="button" data-mode="list" aria-pressed="false">☰ List</button>
-    </div>
-  </div>
-  <div id="missions-list" class="grid missions-grid" aria-live="polite"></div>
-</dialog>
 <dialog id="movements-dialog" aria-labelledby="movements-title">
   <div class="dlg-head"><h3 id="movements-title">My movements</h3><button id="movements-close" type="button" aria-label="Close">✕</button></div>
   <p class="muted">What you sent to the Org and asked from it: sales, purchases, requests and party loot. Tap a line to open it.</p>
@@ -410,6 +393,22 @@
   </div>
   <div id="home-movements" aria-live="polite"></div>
 </dialog>
+<dialog id="missions-dialog" class="missions-dialog" aria-labelledby="missions-title">
+  <div class="dlg-head"><h3 id="missions-title">Missions</h3><button id="missions-close" type="button" aria-label="Close">✕</button></div>
+  <p class="muted">Approved Add to Vault deliveries count automatically. Mark the missions you want to follow.</p>
+      <div class="toolbar mission-bar">
+        <div class="pills" id="mission-filter">
+          <button data-filter="all" aria-pressed="true">All</button>
+          <button data-filter="in_progress">In progress</button>
+          <button data-filter="favorite">Favorites</button>
+        </div>
+        <div class="pills" id="mission-view" role="group" aria-label="View">
+          <button type="button" data-mode="cards" aria-pressed="true">▦ Cards</button>
+          <button type="button" data-mode="list" aria-pressed="false">☰ List</button>
+        </div>
+      </div>
+      <div id="missions-list" class="grid missions-grid"></div>
+</dialog>
 <dialog id="trade-dialog" aria-labelledby="trade-title">
   <div class="dlg-head"><h3 id="trade-title">Add to Vault</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
   <p id="trade-help" class="muted"></p>
@@ -418,12 +417,12 @@
     <select id="trade-pick" aria-label="Add an item to the order"></select></label>
   <p id="trade-empty" class="muted" aria-live="polite"></p>
   <form id="trade-form">
-    <h3 id="trade-cart-title">Adding to the Vault</h3>
+    <h3 id="trade-cart-title">Selling</h3>
     <div id="trade-lines"></div>
     <p id="trade-total" class="sale-total" aria-live="polite"></p>
     <label><span id="trade-notes-label">Notes</span>
       <textarea name="notes" maxlength="500" rows="2"></textarea></label>
-    <button type="submit" class="primary" id="trade-submit">Add to Vault</button>
+    <button type="submit" class="primary" id="trade-submit">Submit to Org</button>
     <p id="trade-msg" class="muted" role="status" aria-live="polite"></p>
   </form>
 </dialog>
@@ -447,7 +446,7 @@
 <script src="api.js?v=89"></script>
 <script src="org.js?v=89"></script>
 <script src="app.js?v=110"></script>
-<script src="loot.js?v=6"></script>
+<script src="loot.js?v=5"></script>
 <script src="landing.js?v=89"></script>
 <script src="images.js?v=88"></script>
 </body>

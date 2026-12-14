@@ -31,7 +31,20 @@ body {
   overflow: hidden;
   background: url("media/background.webp") center / cover no-repeat, #0c1524;
 }
+/* One still image per section (bg-a / bg-b): the new one fades in over the old one. */
+.bg-layer {
+  position: absolute;
+  inset: 0;
+  background: center / cover no-repeat;
+  opacity: 0;
+  transition: opacity .9s ease;
+}
+.bg-layer.on {
+  opacity: 1;
+}
 .backdrop video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1016,6 +1029,9 @@ footer a {
   .backdrop video {
     display: none;
   }
+  .bg-layer {
+    transition: none;
+  }
   * {
     scroll-behavior: auto !important;
   }
@@ -1181,102 +1197,26 @@ footer a {
   }
 }
 
-/* ---------- Change 11: a background per section, with a fade in ----------
-   Two layers over the normal background (the gradient of .backdrop::after stays on top of both). */
-.backdrop .bg-section {
-  position: absolute;
-  inset: 0;
-  background: center / cover no-repeat;
-  opacity: 0;
-  transition: opacity 1.1s ease;
-}
-.backdrop .bg-section.on {
-  opacity: 1;
-}
-.backdrop .bg-section video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0;
-  transition: opacity .8s;
-}
-.backdrop .bg-section video.ready {
-  opacity: 1;
-}
-
-/* Missions is a window of My Account now, with its own background inside it. */
-#missions-dialog {
-  position: relative;
-  width: min(1180px, calc(100% - 24px));
-  isolation: isolate;
-}
-#missions-dialog > :not(.dlg-bg) {
-  position: relative;
-}
-#missions-dialog .dlg-bg {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  border-radius: inherit;
-  background: center / cover no-repeat;
-  opacity: 0;
-  transition: opacity 1.1s ease;
-  pointer-events: none;
-}
-#missions-dialog .dlg-bg.on {
-  opacity: 1;
-}
-#missions-dialog .dlg-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(rgba(17,28,46,.72), rgba(10,16,28,.92));
-}
-#missions-dialog .dlg-bg video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0;
-  transition: opacity .8s;
-}
-#missions-dialog .dlg-bg video.ready {
-  opacity: 1;
-}
-#missions-dialog .dlg-head {
-  position: sticky;
-  top: -18px;
-  z-index: 1;
-  margin: -18px -18px 0;
-  padding: 18px 18px 8px;
-  background: linear-gradient(#111c2e 70%, rgba(17,28,46,0));
-}
-
-/* Change 1: an AzKz Vault item the Org is buying is selectable as a whole card. */
-.vitem.vitem-pick {
+/* AzKz Vault: the whole card opens Add to Vault with the item loaded. */
+.vitem-pick {
   cursor: pointer;
-  transition: border-color .15s, background-color .15s, transform .15s;
+  transition: border-color .15s, box-shadow .15s, transform .15s;
 }
-.vitem.vitem-pick:hover {
-  border-color: var(--akp, #4cd78a);
+.vitem-pick:hover {
+  border-color: var(--akp, #f0b323);
 }
-.vitem.vitem-pick:focus-visible {
-  outline: 2px solid var(--akp, #4cd78a);
+.vitem-pick:focus-visible {
+  outline: 2px solid var(--akp, #f0b323);
   outline-offset: 2px;
 }
-.vitem.vitem-pick:active {
+.vitem-pick:active {
   transform: scale(.99);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .backdrop .bg-section video,
-  #missions-dialog .dlg-bg video {
-    display: none;
-  }
-  .backdrop .bg-section,
-  #missions-dialog .dlg-bg {
-    transition: none;
-  }
+/* Missions: a window of My Account. */
+#missions-dialog {
+  width: min(1100px, calc(100% - 24px));
+}
+#missions-dialog .mission-bar {
+  margin-top: 8px;
 }
