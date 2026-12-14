@@ -3315,3 +3315,218 @@ button.danger {
     flex-basis: 100%;
   }
 }
+
+/* ======================================================================
+   Admin > Images: bulk upload and gallery
+   ====================================================================== */
+.bu-card {
+  display: grid;
+  gap: var(--sp-2, 10px);
+  max-width: none !important;
+  margin-bottom: var(--sp-4, 24px);
+}
+.bu-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.bu-head h3 {
+  margin: 0;
+}
+.bu-head label {
+  margin: 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bu-drop {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 22px 16px;
+  border: 2px dashed var(--line);
+  border-radius: var(--ap-radius, 16px);
+  background: rgba(255, 255, 255, .02);
+  text-align: center;
+  transition: border-color .12s, background .12s;
+}
+.bu-drop.over {
+  border-color: var(--akp);
+  background: rgba(77, 227, 240, .07);
+}
+.bu-drop p {
+  margin: 0;
+}
+.bu-hint {
+  max-width: 60ch;
+  font-size: .85rem;
+}
+.bu-notes {
+  margin: 0;
+  color: #f0b323;
+  font-size: .85rem;
+}
+.bu-list {
+  display: grid;
+  gap: 6px;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.bu-row {
+  display: grid;
+  grid-template-columns: 48px minmax(160px, 1.3fr) minmax(0, 1fr) minmax(130px, auto) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .02);
+}
+.bu-row.bu-done {
+  opacity: .6;
+}
+.bu-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.bu-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.bu-name input {
+  width: 100%;
+  padding: 5px 10px;
+}
+.bu-info {
+  display: grid;
+  min-width: 0;
+}
+.bu-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .85rem;
+}
+.bu-statecell {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+.bu-err {
+  color: #ff9a9a;
+  font-size: .78rem;
+  max-width: 28ch;
+}
+.bu-row button {
+  padding: 4px 12px;
+  font-size: .82rem;
+}
+.bu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.bu-summary {
+  margin: 0 0 0 4px;
+}
+
+.ig-section {
+  display: grid;
+  gap: var(--sp-2, 10px);
+}
+.ig-unused {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .88rem;
+}
+.ig-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+.ig-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 8px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--ap-radius, 16px);
+  background: var(--panel);
+  min-width: 0;
+}
+.ig-frame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b1626;
+}
+.ig-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ig-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ig-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ig-used {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.6em;
+  font-size: .78rem;
+}
+.ig-actions {
+  display: flex;
+  gap: 6px;
+}
+.ig-actions button,
+.ig-actions .btn {
+  padding: 3px 11px;
+  font-size: .8rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bu-drop {
+    transition: none;
+  }
+}
+@media (max-width: 700px) {
+  .bu-row {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb name remove" "thumb info state";
+  }
+  .bu-row > .bu-thumb { grid-area: thumb; }
+  .bu-row > .bu-name { grid-area: name; }
+  .bu-row > .bu-info { grid-area: info; }
+  .bu-row > .bu-statecell { grid-area: state; }
+  .bu-row > button { grid-area: remove; }
+  .ig-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+.ig-section > p:empty {
+  display: none;
+}
+.bu-head select {
+  width: auto;
+}

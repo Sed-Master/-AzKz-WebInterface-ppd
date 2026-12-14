@@ -1099,11 +1099,11 @@ const SECTIONS = {
   publish: 'admin', // services are posted from Admin > Shop listings only
   review: 'admin',
   admin_akp: 'admin', admin_listings: 'admin', admin_events: 'admin',
-  admin_missions: 'admin', admin_inventory: 'admin', admin_items: 'admin', admin_requests: 'admin', admin_log: 'admin', admin_database: 'admin',
+  admin_missions: 'admin', admin_images: 'admin', admin_inventory: 'admin', admin_items: 'admin', admin_requests: 'admin', admin_log: 'admin', admin_database: 'admin',
   admin_members: 'admin', admin_logs: 'admin', admin_deliveries: 'admin', admin_auec: 'admin',
 };
 const TITLES = { market: 'AKP Shop', admin: 'Admin' };
-const ADMIN_TABS = ['admin_akp', 'admin_listings', 'admin_events', 'admin_missions',
+const ADMIN_TABS = ['admin_akp', 'admin_listings', 'admin_events', 'admin_missions', 'admin_images',
   'admin_inventory', 'admin_items', 'admin_requests', 'admin_log', 'admin_database', 'admin_members', 'admin_logs',
   'admin_deliveries', 'admin_auec'];
 // Tabs of older versions (and of notifications) now live somewhere else.
@@ -7289,6 +7289,325 @@ try {
   if (itemsPanel) {
     new MutationObserver(() => { if (!itemsPanel.hidden) loadItemImages(); })
       .observe(itemsPanel, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  // ---------- Admin > Images: bulk upload and a gallery of everything uploaded ----------
+  // Uses the same storage, the same limits and the same register_image function as the single upload boxes above.
+  const imgHost = document.getElementById('img-manager');
+  if (imgHost) {
+    const QUEUE_MAX = 60;
+    const NAME_MAX = 40;
+    const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+    const nameFrom = file => file.name.replace(/\.[^.]+$/, '').replace(/[_.\-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+    const KIND_NAMES = { item: 'Item', event: 'Event' };
+
+    // ----- 1. Bulk upload -----
+    const queue = []; // { file, name, status: 'wait' | 'busy' | 'ok' | 'err', msg, thumb, row, input, state }
+    let running = false;
+    let galleryLabels = new Set(); // 'kind|name' of the images that already exist
+    const upBox = make('section', undefined, 'card bu-card');
+    const upHead = make('div', undefined, 'bu-head');
+    upHead.append(make('h3', 'Upload several images'));
+    const kindSel = make('select');
+    kindSel.setAttribute('aria-label', 'Upload these images as');
+    kindSel.append(new Option('Items', 'item'), new Option('Events', 'event'));
+    const kindLabel = make('label', 'Use them for ');
+    kindLabel.append(kindSel);
+    upHead.append(kindLabel);
+    const fileInput = make('input');
+    Object.assign(fileInput, { type: 'file', multiple: true, accept: 'image/png,image/jpeg,image/webp' });
+    fileInput.hidden = true;
+    const choose = make('button', 'Choose images', 'primary');
+    choose.type = 'button';
+    choose.onclick = () => fileInput.click();
+    const drop = make('div', undefined, 'bu-drop');
+    drop.append(make('p', 'Drop images here, or', 'bu-drop-text'), choose,
+      make('p', `PNG, JPG or WebP, up to 15 MB each, up to ${QUEUE_MAX} at a time. Each one is shrunk to 1600 px and saved as a small WebP. The name starts as the file name: change it before uploading.`, 'muted bu-hint'));
+    const notes = make('p', '', 'bu-notes');
+    notes.setAttribute('role', 'status');
+    const list = make('div', undefined, 'bu-list');
+    const summary = make('p', '', 'muted bu-summary');
+    summary.setAttribute('role', 'status');
+    summary.setAttribute('aria-live', 'polite');
+    const go = make('button', 'Upload all', 'primary');
+    go.type = 'button';
+    const clearDone = make('button', 'Clear finished');
+    clearDone.type = 'button';
+    const clearAll = make('button', 'Clear list');
+    clearAll.type = 'button';
+    const actions = make('div', undefined, 'bu-actions');
+    actions.append(go, clearDone, clearAll, summary);
+    upBox.append(upHead, drop, fileInput, notes, list, actions);
+
+    function labelFor(q) {
+      const taken = galleryLabels.has(kindSel.value + '|' + q.name.trim().toLowerCase());
+      q.dup.hidden = !taken || q.status === 'ok';
+    }
+    function drawRow(q) {
+      q.chip.textContent = { wait: 'Waiting', busy: q.msg || 'Uploading…', ok: '✓ Uploaded', err: 'Not uploaded' }[q.status];
+      q.chip.className = 'dt-chip bu-state ' + ({ ok: 'ok', err: 'bad', busy: 'info' }[q.status] || '');
+      q.err.textContent = q.status === 'err' ? q.msg : '';
+      q.err.hidden = q.status !== 'err';
+      q.input.disabled = q.status === 'busy' || q.status === 'ok';
+      q.remove.disabled = q.status === 'busy';
+      q.row.classList.toggle('bu-done', q.status === 'ok');
+      labelFor(q);
+    }
+    function drawQueue() {
+      const waiting = queue.filter(q => q.status === 'wait' || q.status === 'err').length;
+      const done = queue.filter(q => q.status === 'ok').length;
+      list.hidden = !queue.length;
+      go.disabled = running || !waiting;
+      go.textContent = running ? 'Uploading…' : waiting ? `Upload all (${waiting})` : 'Upload all';
+      clearDone.hidden = !done;
+      clearAll.disabled = running;
+      clearAll.hidden = !queue.length;
+      if (!running) {
+        const failed = queue.filter(q => q.status === 'err').length;
+        summary.textContent = !queue.length ? '' : done && !waiting ? `${done} uploaded.`
+          : failed ? `${done} uploaded, ${failed} failed. Fix the names or press Upload all to try again.`
+          : `${queue.length} ready. They go to ${kindSel.value === 'item' ? 'Items' : 'Events'}.`;
+      }
+    }
+    function dropRow(q) {
+      if (q.thumb) URL.revokeObjectURL(q.thumb);
+      q.row.remove();
+      queue.splice(queue.indexOf(q), 1);
+      drawQueue();
+    }
+    function addFiles(files) {
+      const skipped = [];
+      for (const f of files) {
+        if (!SOURCE_TYPES.includes(f.type)) { skipped.push(`${f.name}: not a PNG, JPG or WebP`); continue; }
+        if (f.size > MAX_SOURCE) { skipped.push(`${f.name}: over 15 MB`); continue; }
+        if (queue.some(q => q.file.name === f.name && q.file.size === f.size && q.file.lastModified === f.lastModified)) {
+          skipped.push(`${f.name}: already in the list`); continue;
+        }
+        if (queue.length >= QUEUE_MAX) { skipped.push(`${f.name}: the list holds ${QUEUE_MAX} images, upload these first`); continue; }
+        const q = { file: f, name: nameFrom(f), status: 'wait', msg: '', thumb: URL.createObjectURL(f) };
+        const row = make('div', undefined, 'bu-row');
+        const img = make('img', undefined, 'bu-thumb');
+        img.alt = '';
+        img.src = q.thumb;
+        q.input = make('input');
+        Object.assign(q.input, { type: 'text', maxLength: NAME_MAX, value: q.name });
+        q.input.setAttribute('aria-label', 'Name of ' + f.name);
+        q.input.oninput = () => { q.name = q.input.value; labelFor(q); };
+        q.dup = make('small', 'An uploaded image already has this name', 'muted bu-dup');
+        q.dup.hidden = true;
+        const nameCell = make('div', undefined, 'bu-name');
+        nameCell.append(q.input, q.dup);
+        q.chip = make('span');
+        q.err = make('small', '', 'bu-err');
+        q.err.hidden = true;
+        q.remove = make('button', 'Remove');
+        q.remove.type = 'button';
+        q.remove.onclick = () => dropRow(q);
+        const info = make('div', undefined, 'bu-info');
+        info.append(make('span', f.name, 'bu-file'), make('small', fmtSize(f.size), 'muted'));
+        const stateCell = make('div', undefined, 'bu-statecell');
+        stateCell.append(q.chip, q.err);
+        row.append(img, nameCell, info, stateCell, q.remove);
+        q.row = row;
+        queue.push(q);
+        list.append(row);
+        drawRow(q);
+      }
+      notes.textContent = skipped.length ? 'Not added: ' + skipped.join(' · ') : '';
+      notes.hidden = !skipped.length;
+      drawQueue();
+    }
+    fileInput.onchange = () => { addFiles([...fileInput.files]); fileInput.value = ''; };
+    ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files) addFiles([...e.dataTransfer.files]); });
+    kindSel.onchange = () => { queue.forEach(labelFor); drawQueue(); };
+    clearDone.onclick = () => { queue.filter(q => q.status === 'ok').forEach(dropRow); };
+    clearAll.onclick = () => { [...queue].forEach(dropRow); notes.hidden = true; };
+
+    const leaving = e => { e.preventDefault(); e.returnValue = ''; };
+    async function uploadAll() {
+      if (running) return;
+      const code = state.code;
+      const kind = kindSel.value;
+      const todo = queue.filter(q => q.status === 'wait' || q.status === 'err');
+      todo.forEach(q => {
+        q.name = q.input.value.trim();
+        if (q.name.length < 2) { q.status = 'err'; q.msg = 'Enter a name (at least 2 characters).'; drawRow(q); }
+        else { q.status = 'wait'; q.msg = ''; drawRow(q); }
+      });
+      const ready = todo.filter(q => q.status === 'wait');
+      if (!ready.length) { drawQueue(); return; }
+      running = true;
+      window.addEventListener('beforeunload', leaving);
+      drawQueue();
+      let next = 0;
+      let finished = 0;
+      const one = async q => {
+        q.status = 'busy'; q.msg = 'Uploading…'; drawRow(q);
+        try {
+          await uploadImage(kind, q.name, q.file, text => { q.msg = text; q.chip.textContent = text; });
+          q.status = 'ok'; q.msg = '';
+          galleryLabels.add(kind + '|' + q.name.toLowerCase());
+        } catch (err) {
+          q.status = 'err'; q.msg = err.message;
+        }
+        finished += 1;
+        summary.textContent = `Uploading… ${finished} of ${ready.length} done.`;
+        drawRow(q);
+      };
+      const worker = async () => { while (next < ready.length && code === state.code) await one(ready[next++]); };
+      try {
+        await Promise.all([worker(), worker()]);
+      } finally {
+        running = false;
+        window.removeEventListener('beforeunload', leaving);
+      }
+      drawQueue();
+      if (code !== state.code) return;
+      $('status').textContent = summary.textContent;
+      // The selectors of the Item list and Events forms and the gallery below learn about the new images.
+      loadGallery();
+      loadItemImages();
+      try { await loadEventImages(code); } catch (err) { /* the Events form reloads them when it is opened */ }
+    }
+    go.onclick = uploadAll;
+
+    // ----- 2. Gallery of what is already uploaded -----
+    const galBox = make('section', undefined, 'ig-section');
+    const galHead = make('div', undefined, 'dt-head');
+    const galTitle = make('h2', 'Uploaded images');
+    const galCount = make('span', '', 'dt-count');
+    galTitle.append(galCount);
+    const refresh = make('button', 'Refresh');
+    refresh.type = 'button';
+    galHead.append(galTitle, refresh);
+    const galTools = make('div', undefined, 'dt-tools');
+    const search = make('input');
+    Object.assign(search, { type: 'search', placeholder: 'Search by name or where it is used' });
+    search.setAttribute('aria-label', 'Search images');
+    const seg = make('div', undefined, 'dt-seg');
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Show images for');
+    const kindFilter = { v: '' };
+    [['', 'All'], ['item', 'Items'], ['event', 'Events']].forEach(([key, label]) => {
+      const b = make('button', undefined, 'dt-seg-btn');
+      b.type = 'button';
+      b.dataset.k = key;
+      b.append(make('span', label), make('small', '', 'dt-n'));
+      b.onclick = () => { kindFilter.v = key; drawGallery(); };
+      seg.append(b);
+    });
+    const unusedLabel = make('label', undefined, 'check ig-unused');
+    const unusedBox = make('input');
+    unusedBox.type = 'checkbox';
+    unusedLabel.append(unusedBox, document.createTextNode(' Not used anywhere'));
+    galTools.append(search, seg, unusedLabel);
+    const grid = make('div', undefined, 'ig-grid');
+    const galMsg = make('p', '', 'muted');
+    galBox.append(galHead, galTools, galMsg, grid);
+    imgHost.append(upBox, galBox);
+
+    let gallery = [];
+    let usageKnown = true;
+    let galleryLoad = 0;
+    const copyUrl = async url => {
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch (e) {
+        const area = make('textarea');
+        area.value = url;
+        area.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.append(area);
+        area.select();
+        try { document.execCommand('copy'); } finally { area.remove(); }
+      }
+      $('status').textContent = 'Image address copied.';
+    };
+    function card(x) {
+      const node = make('article', undefined, 'ig-card');
+      const frame = make('div', undefined, 'ig-frame');
+      const img = image(x.url, x.label, 'ig-img', () => frame.append(make('span', 'Not available', 'muted ig-missing')));
+      if (img) { img.loading = 'lazy'; img.decoding = 'async'; frame.append(img); } else frame.append(make('span', 'Not available', 'muted ig-missing'));
+      const title = make('strong', x.label, 'ig-name');
+      title.title = x.label;
+      const tags = make('div', undefined, 'ig-tags');
+      tags.append(make('span', KIND_NAMES[x.kind] || x.kind, 'dt-chip ' + (x.kind === 'event' ? 'info' : 'gold')));
+      if (usageKnown) tags.append(x.usedBy.length ? make('span', 'In use', 'dt-chip ok') : make('span', 'Not used', 'dt-chip warn'));
+      const used = make('small', usageKnown ? (x.usedBy.length ? 'Used by: ' + x.usedBy.join(', ') : 'No item, event or listing uses it yet.') : 'Where it is used could not be checked.', 'muted ig-used');
+      const copy = make('button', 'Copy address');
+      copy.type = 'button';
+      copy.onclick = () => copyUrl(x.url);
+      const open = make('a', 'Open ↗', 'btn');
+      open.href = x.url;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      const row = make('div', undefined, 'ig-actions');
+      row.append(copy, open);
+      node.append(frame, title, tags, used, row);
+      return node;
+    }
+    function drawGallery() {
+      const term = search.value.trim().toLowerCase();
+      const matches = x => !term || (x.label + ' ' + x.usedBy.join(' ')).toLowerCase().includes(term);
+      const base = gallery.filter(matches).filter(x => !unusedBox.checked || !x.usedBy.length);
+      const shown = base.filter(x => !kindFilter.v || x.kind === kindFilter.v);
+      const unused = gallery.filter(x => !x.usedBy.length).length;
+      galCount.textContent = ' · ' + gallery.length + (gallery.length === 1 ? ' image' : ' images') + (usageKnown ? ` · ${unused} not used` : '');
+      seg.querySelectorAll('[data-k]').forEach(b => {
+        const k = b.dataset.k;
+        b.setAttribute('aria-pressed', String(k === kindFilter.v));
+        b.querySelector('.dt-n').textContent = String(k ? base.filter(x => x.kind === k).length : base.length);
+      });
+      unusedLabel.hidden = !usageKnown;
+      galMsg.textContent = shown.length ? '' : gallery.length ? 'No image matches the search or the filters.' : 'No images uploaded yet. Use the box above.';
+      grid.replaceChildren(...shown.map(card));
+    }
+    async function loadGallery() {
+      const code = state.code;
+      if (!code) return;
+      const id = ++galleryLoad;
+      galMsg.textContent = 'Loading…';
+      try {
+        const [items, events] = await Promise.all([rpc(code, 'item_image_list'), rpc(code, 'event_image_list')]);
+        if (id !== galleryLoad || code !== state.code) return;
+        const usage = new Map();
+        const note = (url, what) => { if (url) { const k = String(url).trim(); (usage.get(k) || usage.set(k, []).get(k)).push(what); } };
+        usageKnown = true;
+        const [cat, evs, posts] = await Promise.allSettled([api.getAdminCatalog(code), api.getAdminEvents(code), api.getAdminPosts(code)]);
+        if (id !== galleryLoad || code !== state.code) return;
+        if ([cat, evs, posts].some(r => r.status === 'rejected')) usageKnown = false;
+        if (cat.status === 'fulfilled') cat.value.forEach(i => note(i.image_url, 'Item: ' + (i.item_name || i.name)));
+        if (evs.status === 'fulfilled') evs.value.forEach(i => note(i.image_url, 'Event: ' + i.title));
+        if (posts.status === 'fulfilled') posts.value.forEach(i => note(i.image_url, 'Listing: ' + i.title));
+        const make1 = kind => x => ({ kind, label: x.label, url: x.image_url, usedBy: [...new Set(usage.get(String(x.image_url).trim()) || [])] });
+        gallery = [...items.map(make1('item')), ...events.map(make1('event'))]
+          .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
+        galleryLabels = new Set(gallery.map(x => x.kind + '|' + x.label.trim().toLowerCase()));
+        queue.forEach(labelFor);
+        drawGallery();
+      } catch (err) {
+        if (id === galleryLoad) galMsg.textContent = 'Could not load the images: ' + err.message + '. Is 09_images.sql installed?';
+      }
+    }
+    search.oninput = drawGallery;
+    unusedBox.onchange = drawGallery;
+    refresh.onclick = loadGallery;
+    drawQueue();
+    drawGallery();
+    const imgPanel = document.getElementById('admin_images-panel');
+    if (imgPanel) {
+      new MutationObserver(() => {
+        if (!imgPanel.hidden) { loadGallery(); return; }
+        // Leaving the tab (or signing out) removes what was loaded from the server, like the other Admin tabs.
+        galleryLoad += 1;
+        gallery = [];
+        galleryLabels = new Set();
+        usageKnown = true;
+        grid.replaceChildren();
+        galMsg.textContent = '';
+      }).observe(imgPanel, { attributes: true, attributeFilter: ['hidden'] });
+    }
   }
 })();
 } catch (err) { console.error('[images.js]', err); }
