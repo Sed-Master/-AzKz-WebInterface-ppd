@@ -4413,16 +4413,22 @@ async function renderConversionsAdmin(code, keepForm) {
   const pending = $('conv-pending');
   if (!pending.children.length) pending.replaceChildren(el('p', 'Loading…', 'muted'));
   const form = $('conv-settings-form');
-  const controls = [...form.querySelectorAll('input, button')];
+  // The Hide / Show buttons of the form keep working while it loads.
+  const controls = [...form.querySelectorAll('input, button')].filter(c => !c.closest('.af-head, .af-rail'));
+  const sw = $('conv-switch');
+  sw.disabled = true;
   try {
     const [settings, lists] = await Promise.all([rpc(code, 'admin_conversion_settings'), rpc(code, 'admin_conversions')]);
     if (id !== conversionAdminLoad || code !== state.code) return;
     $('conv-admin-note').hidden = true;
     controls.forEach(c => { c.disabled = false; });
     const s = (Array.isArray(settings) ? settings : []).find(x => x.direction === CONVERSION);
+    convSaved = s || null;
+    sw.checked = !!(s && s.enabled);
+    sw.disabled = false;
+    drawConvSwitch();
     if (s && !keepForm) {
       const f = form.elements;
-      f.enabled.checked = !!s.enabled;
       f.rate.value = s.rate;
       f.min_amount.value = hasPrice(s.min_amount) ? s.min_amount : '';
       f.max_amount.value = hasPrice(s.max_amount) ? s.max_amount : '';
@@ -4439,6 +4445,9 @@ async function renderConversionsAdmin(code, keepForm) {
       ? 'Run 26_akp_conversion.sql in Supabase to use conversions.' : 'Could not load the conversions: ' + err.message;
     $('conv-admin-note').hidden = false;
     controls.forEach(c => { c.disabled = true; });
+    convSaved = null;
+    sw.checked = false;
+    drawConvSwitch();
     pending.replaceChildren();
     $('conv-history').replaceChildren();
   }
@@ -4456,9 +4465,10 @@ $('conv-settings-form').addEventListener('submit', async e => {
   if (min && !/^[1-9][0-9]{0,11}$/.test(min)) { msg.textContent = 'The minimum must be a whole number greater than 0, or empty.'; return; }
   if (max && !/^[1-9][0-9]{0,11}$/.test(max)) { msg.textContent = 'The maximum must be a whole number greater than 0, or empty.'; return; }
   if (min && max && Number(max) < Number(min)) { msg.textContent = 'The maximum cannot be lower than the minimum.'; return; }
-  const on = f.enabled.checked;
-  if (!await askConfirm(on ? `Save the settings? Members can convert at 1 AKP = ${rateText(rate)} aUEC.`
-    : 'Save the settings? Conversions will be switched off for members.')) return;
+  // On / off is the "AKP → aUEC conversions" switch of the Wallet options bar: saving the rate does not change it.
+  const on = !!(convSaved && convSaved.enabled);
+  if (!await askConfirm(on ? `Save the settings? Members convert at 1 AKP = ${rateText(rate)} aUEC from now on.`
+    : `Save the settings? 1 AKP = ${rateText(rate)} aUEC. Conversions stay off until you turn them on in Wallet options.`)) return;
   const button = e.target.querySelector('[type=submit]');
   button.disabled = true;
   msg.textContent = 'Saving…';
@@ -5964,7 +5974,49 @@ async function loadMyAuec() {
   }
 }
 
-// ---------- Admin > AKP: Send AKP switch ----------
+// ---------- Admin > AKP: Wallet options bar (Send AKP and AKP → aUEC switches) ----------
+let convSaved = null; // the conversion settings as saved in the server (null = never saved or not loaded)
+function drawWalletState(box) {
+  const tag = box.closest('.wb-switch') && box.closest('.wb-switch').querySelector('.wb-state');
+  if (tag) tag.textContent = box.checked ? 'On' : 'Off';
+}
+function drawConvSwitch() {
+  const sw = $('conv-switch');
+  drawWalletState(sw);
+  $('conv-admin').classList.toggle('conv-off', !sw.checked);
+}
+// Saves on / off at once, with the rate and limits that are already saved (not the ones being typed in the form).
+$('conv-switch').addEventListener('change', async () => {
+  const sw = $('conv-switch');
+  const on = sw.checked;
+  const back = () => { sw.checked = !on; drawConvSwitch(); };
+  if (!convSaved || !hasPrice(convSaved.rate) || Number(convSaved.rate) <= 0) {
+    back();
+    $('feature-msg').textContent = 'Save a rate in "Conversion settings" first, then turn conversions on.';
+    $('status').textContent = $('feature-msg').textContent;
+    return;
+  }
+  if (!await askConfirm(on ? `Turn ON AKP to aUEC conversions? Members can convert at 1 AKP = ${rateText(convSaved.rate)} aUEC.`
+    : 'Turn OFF AKP to aUEC conversions? Members cannot start new ones. Conversions already waiting can still be approved or rejected.')) { back(); return; }
+  sw.disabled = true;
+  drawConvSwitch();
+  const code = state.code;
+  try {
+    await rpc(code, 'save_conversion_settings', { p_direction: CONVERSION, p_enabled: on,
+      p_rate: String(convSaved.rate), p_min: hasPrice(convSaved.min_amount) ? String(convSaved.min_amount) : '',
+      p_max: hasPrice(convSaved.max_amount) ? String(convSaved.max_amount) : '' });
+    if (code !== state.code) return;
+    convSaved = { ...convSaved, enabled: on };
+    $('feature-msg').textContent = on ? 'AKP to aUEC conversions on.' : 'AKP to aUEC conversions off.';
+    $('status').textContent = $('feature-msg').textContent;
+    renderConversionsAdmin(code, true); // keeps what is being typed in the form
+  } catch (err) {
+    back();
+    if (code === state.code) $('feature-msg').textContent = 'Not changed: ' + err.message;
+  } finally {
+    sw.disabled = false;
+  }
+});
 async function renderFeatureSwitches(code) {
   const box = $('transfers-switch');
   box.disabled = true;
@@ -5974,6 +6026,7 @@ async function renderFeatureSwitches(code) {
     if (code !== state.code) return;
     box.checked = !!s.transfers_enabled;
     box.disabled = false;
+    drawWalletState(box);
   } catch (err) {
     if (code === state.code) $('feature-msg').textContent = missingFn(err) ? PATCH06 : 'Could not load: ' + err.message;
   }
@@ -5982,7 +6035,7 @@ $('transfers-switch').addEventListener('change', async () => {
   const box = $('transfers-switch');
   const on = box.checked;
   if (!await askConfirm(on ? 'Turn ON "Send AKP"? Members can send AKP to each other again.'
-    : 'Turn OFF "Send AKP"? It is hidden in the wallet and the server refuses new transfers.')) { box.checked = !on; return; }
+    : 'Turn OFF "Send AKP"? It is hidden in the wallet and the server refuses new transfers.')) { box.checked = !on; drawWalletState(box); return; }
   box.disabled = true;
   const code = state.code;
   try {
@@ -5995,6 +6048,7 @@ $('transfers-switch').addEventListener('change', async () => {
     $('feature-msg').textContent = 'Not changed: ' + err.message;
   } finally {
     box.disabled = false;
+    drawWalletState(box);
   }
 });
 

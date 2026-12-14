@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=95">
+  <link rel="stylesheet" href="styles.css?v=96">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -209,6 +209,12 @@
         </form>
       </div>
       <div id="admin_akp-panel" hidden>
+        <section id="feature-admin" class="wallet-bar" aria-labelledby="wallet-bar-title">
+          <h2 id="wallet-bar-title" class="wallet-bar-title">Wallet options</h2>
+          <label class="wb-switch"><input type="checkbox" role="switch" id="transfers-switch"><span class="wb-track" aria-hidden="true"></span><span>Send AKP between members</span><small class="wb-state" aria-hidden="true"></small></label>
+          <label class="wb-switch"><input type="checkbox" role="switch" id="conv-switch"><span class="wb-track" aria-hidden="true"></span><span>AKP &rarr; aUEC conversions</span><small class="wb-state" aria-hidden="true"></small></label>
+          <p id="feature-msg" class="wallet-bar-msg muted" role="status" aria-live="polite"></p>
+        </section>
         <div class="split">
         <form id="grant-form" class="card">
           <h3>Give or remove AKP</h3>
@@ -226,30 +232,23 @@
           <p class="muted">You cannot change your own AKP. Another admin has to do it.</p>
           <button type="submit" class="primary">Apply</button>
         </form>
-        </div>
-        <section id="ledger-admin">
-          <h2>Latest AKP movements</h2>
+        <section id="ledger-admin" class="split-side">
+          <h3>Latest AKP movements</h3>
           <div id="admin-ledger-list"></div>
         </section>
-        <section id="feature-admin" class="card feature-admin">
-          <h2>Wallet options for members</h2>
-          <label class="check"><input type="checkbox" id="transfers-switch"> Members can send AKP to each other (Send AKP)</label>
-          <p class="muted">Off: "Send AKP" is hidden in the wallet and the server refuses new transfers. The AKP to aUEC switch is in "Conversion settings" below.</p>
-          <p id="feature-msg" class="muted" role="status" aria-live="polite"></p>
-        </section>
+        </div>
         <section id="conv-admin">
           <h2>AKP to aUEC conversions</h2>
           <p id="conv-admin-note" class="muted" hidden></p>
           <div class="split">
           <form id="conv-settings-form" class="card">
             <h3>Conversion settings</h3>
-            <label class="check"><input type="checkbox" name="enabled"> Members can convert AKP to aUEC</label>
             <label>aUEC for each 1 AKP <input name="rate" type="number" min="0.0001" max="1000000" step="0.0001" required></label>
             <div class="field-row">
               <label>Minimum AKP per conversion (optional) <input name="min_amount" type="number" min="1" step="1"></label>
               <label>Maximum AKP per conversion (optional) <input name="max_amount" type="number" min="1" step="1"></label>
             </div>
-            <p class="muted">Leave a limit empty for no limit. The aUEC are rounded down to a whole number. Conversions that are already waiting keep the rate they were asked with.</p>
+            <p class="muted">Members can convert only while "AKP &rarr; aUEC conversions" is on (Wallet options, above). Leave a limit empty for no limit. The aUEC are rounded down to a whole number. Conversions that are already waiting keep the rate they were asked with.</p>
             <button type="submit" class="primary">Save settings</button>
             <p id="conv-settings-msg" class="muted" role="status" aria-live="polite"></p>
           </form>
@@ -546,7 +545,7 @@
 </dialog>
 <script src="config.js?v=88"></script>
 <script src="org.js?v=90"></script>
-<script src="app.js?v=116"></script>
-<script src="ui.js?v=2"></script>
+<script src="app.js?v=117"></script>
+<script src="ui.js?v=3"></script>
 </body>
 </html>

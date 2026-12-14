@@ -3192,3 +3192,126 @@ button.danger {
     flex: 1 1 100%;
   }
 }
+
+/* ======================================================================
+   Admin > AKP: Wallet options bar (switches) and AKP form + movements side by side
+   ====================================================================== */
+[data-page="shop"] #admin_akp-panel .wallet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  max-width: none;
+  width: auto;
+  margin: 0 0 var(--sp-3, 16px);
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--ap-radius, 16px);
+  background: var(--panel);
+}
+[data-page="shop"] #admin_akp-panel .wallet-bar h2.wallet-bar-title {
+  margin: 0 auto 0 0;
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+[data-page="shop"] #admin_akp-panel .wallet-bar h2.wallet-bar-title::before {
+  display: none;
+}
+.wb-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  cursor: pointer;
+  font-size: .92rem;
+  white-space: nowrap;
+}
+.wb-switch > input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.wb-track {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #2a3850;
+  border: 1px solid var(--line);
+  transition: background .15s;
+}
+.wb-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #dfe8f5;
+  transition: transform .15s;
+}
+.wb-switch > input:checked + .wb-track {
+  background: var(--accent);
+  border-color: transparent;
+}
+.wb-switch > input:checked + .wb-track::after {
+  transform: translateX(16px);
+  background: #fff;
+}
+.wb-switch > input:focus-visible + .wb-track {
+  outline: 2px solid var(--akp);
+  outline-offset: 2px;
+}
+.wb-switch > input:disabled + .wb-track {
+  opacity: .45;
+}
+.wb-switch:has(> input:disabled) {
+  cursor: progress;
+}
+.wb-state {
+  min-width: 2em;
+  color: var(--muted);
+  font-size: .78rem;
+}
+.wb-switch > input:checked ~ .wb-state {
+  color: var(--akp);
+}
+[data-page="shop"] #admin_akp-panel .wallet-bar-msg {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: .85rem;
+}
+[data-page="shop"] #admin_akp-panel .wallet-bar-msg:empty {
+  display: none;
+}
+/* Conversions switched off: the section stays usable (waiting ones can be approved) but is dimmed */
+#conv-admin.conv-off > .split > .split-side {
+  opacity: .6;
+}
+/* Latest AKP movements next to the form: the table scrolls inside its column */
+#ledger-admin #admin-ledger-list {
+  min-width: 0;
+  overflow-x: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wb-track,
+  .wb-track::after {
+    transition: none;
+  }
+}
+@media (max-width: 700px) {
+  .wb-switch {
+    white-space: normal;
+  }
+  [data-page="shop"] #admin_akp-panel .wallet-bar h2.wallet-bar-title {
+    flex-basis: 100%;
+  }
+}

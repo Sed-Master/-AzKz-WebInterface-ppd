@@ -598,7 +598,8 @@ try {
     head.append(button);
     // Next to its list, a hidden form folds into a thin rail on the left: "+" starts a new entry, "»" opens it.
     const RAIL = { 'inventory-form': ['Vault item form', 'inventory-new'], 'catalog-form': ['Item form', 'catalog-new'],
-      'event-form': ['Event form', 'event-new'], 'mission-form': ['Mission form', 'mission-new'] }[id];
+      'event-form': ['Event form', 'event-new'], 'mission-form': ['Mission form', 'mission-new'],
+      'grant-form': ['AKP form', null], 'conv-settings-form': ['Conversion settings', null] }[id];
     const inSplit = !!(form.parentElement && form.parentElement.classList.contains('split'));
     if (RAIL && inSplit) {
       form.classList.add('af-railable');
@@ -615,7 +616,8 @@ try {
       openBtn.textContent = '»';
       const label = el('span', 'af-rail-label', RAIL[0]);
       label.setAttribute('aria-hidden', 'true');
-      rail.append(fresh, openBtn, label);
+      // Forms without "new entry" (AKP, Conversion settings) only get "»".
+      rail.append(...(RAIL[1] ? [fresh] : []), openBtn, label);
       form.prepend(rail);
       openBtn.addEventListener('click', () => { button.click(); focusFirst(); });
       fresh.addEventListener('click', () => {
