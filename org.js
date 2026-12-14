@@ -50,7 +50,7 @@ const ORG = {
 
   // Logo: a PNG or WebP, square, transparent background, 512 x 512 px or larger, for example 'img/logo.png'.
   // It appears in the header and next to the big name on the landing page.
-  logo: 'img/logo.png',
+  logo: 'logo',
 
   // true = every empty media slot shows its name, to help you place the media. Keep false for the public.
   slotHints: false,
