@@ -1220,3 +1220,251 @@ footer a {
 #missions-dialog .mission-bar {
   margin-top: 8px;
 }
+
+/* ---------- Patch 06 (stage 3) ---------- */
+/* Missions: kind and reward line, "in mission" mark */
+.m-reward {
+  margin: 4px 0;
+  font-size: .86rem;
+  color: var(--akp);
+  overflow-wrap: anywhere;
+}
+.m-reward.individual {
+  color: #f0b323;
+}
+.mission-tile .m-reward {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mission-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid #f0b323;
+  color: #f0b323;
+  font-size: .75rem;
+  vertical-align: middle;
+}
+.mission-for {
+  color: #f0b323;
+  margin: 4px 0;
+}
+.share-line {
+  margin: 4px 0;
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
+/* Admin > Missions: type and reward */
+.mset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  display: grid;
+  gap: 6px;
+}
+.mset legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.mset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.mset[disabled] {
+  opacity: .65;
+}
+
+/* Add to Vault: split with other members */
+.share {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  display: grid;
+  gap: 8px;
+}
+.share-label {
+  font-weight: 600;
+}
+.share-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.share-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(77, 227, 240, .08);
+  font-size: .86rem;
+}
+.share-chip.fixed {
+  padding-right: 10px;
+  border-color: var(--akp);
+}
+.share-chip button {
+  padding: 0 6px;
+  min-height: 0;
+  line-height: 1.4;
+  border-radius: 999px;
+}
+.share-drop {
+  position: relative;
+}
+.share-panel {
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel, #101b2c);
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+}
+.share-panel input {
+  width: 100%;
+}
+.share-list {
+  max-height: 220px;
+  overflow: auto;
+  display: grid;
+  gap: 2px;
+}
+.share-opt {
+  padding: 4px 6px;
+  border-radius: 8px;
+  margin: 0;
+}
+.share-opt:hover {
+  background: rgba(150, 180, 220, .08);
+}
+
+/* Admin > AKP: wallet options */
+.feature-admin {
+  margin-bottom: 16px;
+}
+.feature-admin h2 {
+  margin-top: 0;
+}
+
+/* Admin > Deliveries */
+.dl-bar {
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.dl-bar label {
+  margin: 0;
+}
+.dl-grow {
+  flex: 1 1 220px;
+}
+.dl-grow input {
+  width: 100%;
+}
+.dl-list {
+  display: grid;
+  gap: 10px;
+}
+.dl-card p {
+  margin: 4px 0;
+}
+.dl-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+.dl-total {
+  margin-left: auto;
+}
+.dl-src {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: .78rem;
+}
+.dl-src.party_loot {
+  border-color: #b48cff;
+  color: #b48cff;
+}
+.dl-items {
+  overflow-wrap: anywhere;
+}
+
+/* Admin > aUEC to pay */
+.auec-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.auec-list {
+  display: grid;
+  gap: 6px;
+}
+.auec-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel, transparent);
+}
+.auec-row input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.auec-row.paid {
+  opacity: .7;
+}
+.auec-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.auec-info small {
+  overflow-wrap: anywhere;
+}
+.auec-amount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.auec-pay {
+  position: sticky;
+  bottom: 10px;
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: end;
+}
+.auec-pay p {
+  margin: 0;
+  flex: 1 1 100%;
+}
+.auec-pay label {
+  margin: 0;
+  flex: 1 1 220px;
+}
+@media (max-width: 560px) {
+  .auec-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .auec-amount {
+    grid-column: 2;
+  }
+  .dl-total {
+    margin-left: 0;
+  }
+}

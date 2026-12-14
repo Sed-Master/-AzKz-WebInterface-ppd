@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=91">
+  <link rel="stylesheet" href="styles.css?v=92">
   <link rel="stylesheet" href="landing.css?v=88">
 </head>
 <body>
@@ -140,6 +140,8 @@
           <button data-tab="admin_missions" data-group="admin">Missions</button>
           <button data-tab="admin_requests" data-group="admin">Open requests</button>
           <button data-tab="admin_members" data-group="admin">Members</button>
+          <button data-tab="admin_deliveries" data-group="admin">Deliveries</button>
+          <button data-tab="admin_auec" data-group="admin" id="auec-tab">aUEC to pay</button>
           <button data-tab="admin_logs" data-group="admin">Party Logs</button>
           <button data-tab="admin_log" data-group="admin">Change log</button>
         </div>
@@ -230,6 +232,12 @@
         <div id="admin-ledger-list" class="grid list"></div>
         </div>
         </div>
+        <section id="feature-admin" class="card feature-admin">
+          <h2>Wallet options for members</h2>
+          <label class="check"><input type="checkbox" id="transfers-switch"> Members can send AKP to each other (Send AKP)</label>
+          <p class="muted">Off: "Send AKP" is hidden in the wallet and the server refuses new transfers. The AKP to aUEC switch is in "Conversion settings" below.</p>
+          <p id="feature-msg" class="muted" role="status" aria-live="polite"></p>
+        </section>
         <section id="conv-admin">
           <h2>AKP to aUEC conversions</h2>
           <p id="conv-admin-note" class="muted" hidden></p>
@@ -306,7 +314,40 @@
           <div id="mission-lines"></div>
           <button type="button" id="mission-add-line">+ Add item</button>
           <label>Status <select name="status"><option value="active">Active</option><option value="closed">Closed (hidden from members)</option></select></label>
-          <p class="muted">Progress counts approved sales submitted between the start and the end. While the mission runs, its items can be sold even if "buying" is off. Deliveries are paid at the Add to Vault price, so every item here needs a price in the Item list.</p>
+          <fieldset class="mset" id="mission-settings">
+            <legend>Type and reward</legend>
+            <div class="mset-row" role="radiogroup" aria-label="Mission type">
+              <label class="check"><input type="radio" name="m_kind" value="general" checked> General (the whole Org)</label>
+              <label class="check"><input type="radio" name="m_kind" value="individual"> Individual (each member)</label>
+            </div>
+            <div id="mset-general">
+              <label class="check"><input type="checkbox" name="g_reward"> Bonus when every target is reached</label>
+              <div id="mset-general-reward" hidden>
+                <div class="mset-row" role="radiogroup" aria-label="How the bonus is paid">
+                  <label class="check"><input type="radio" name="g_mode" value="fixed" checked> Fixed amount (per person)</label>
+                  <label class="check"><input type="radio" name="g_mode" value="proportional"> Proportional (pool split by AKP delivered)</label>
+                </div>
+                <div class="field-row">
+                  <label><span id="g-akp-label">AKP per person</span> <input name="g_akp" type="number" min="1" step="1" inputmode="numeric" placeholder="Optional"></label>
+                  <label><span id="g-auec-label">aUEC per person (paid in game)</span> <input name="g_auec" type="number" min="1" step="1" inputmode="numeric" placeholder="Optional"></label>
+                </div>
+                <p class="muted">Paid once, only if every target is reached before the end. Contributors: everybody in the split of each counted delivery.</p>
+              </div>
+            </div>
+            <div id="mset-individual" hidden>
+              <div class="mset-row" role="radiogroup" aria-label="Reward currency">
+                <label class="check"><input type="radio" name="i_currency" value="akp" checked> Pay in AKP</label>
+                <label class="check"><input type="radio" name="i_currency" value="auec"> Pay in aUEC (in game)</label>
+              </div>
+              <label>Reward per completion <input name="i_amount" type="number" min="1" step="1" inputmode="numeric"></label>
+              <label class="check"><input type="checkbox" name="i_repeatable"> Repeatable (a member can complete it again)</label>
+              <label class="check"><input type="checkbox" name="i_partial"> Accept partial deliveries</label>
+              <label class="check"><input type="checkbox" name="i_counts" checked> Deliveries also count for general missions</label>
+              <p class="muted">Members take it with "Take mission" and deliver with Add to Vault. Only an admin approves those deliveries. The items are paid at their normal price; the reward is paid when the member completes every item.</p>
+            </div>
+            <p id="mset-locked" class="vwarn" hidden>This mission was already completed and paid: its type and reward cannot change.</p>
+          </fieldset>
+          <p class="muted">General missions count every approved Add to Vault delivery sent between the start and the end (except deliveries of individual missions that do not count). While the mission runs, its items can be delivered even if "buying" is off. Deliveries are paid at the Add to Vault price, so every item here needs a price in the Item list.</p>
           <button type="submit" class="primary">Save mission</button>
           <button type="button" id="mission-new">Clear / new mission</button>
         </form>
@@ -315,6 +356,41 @@
         <div id="admin-missions-list" class="grid"></div>
         </div>
         </div>
+      </div>
+      <div id="admin_deliveries-panel" hidden>
+        <h2>Delivery register</h2>
+        <p class="muted">Everything delivered to the Org and approved: Add to Vault deliveries and party loot, with who shared it and who approved it. Clearing Party Logs does not change this register.</p>
+        <div class="toolbar dl-bar">
+          <label>Period <select id="dl-days">
+            <option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option>
+            <option value="90">Last 90 days</option><option value="365">Last year</option><option value="3650">Everything</option>
+          </select></label>
+          <label>Source <select id="dl-source">
+            <option value="">All</option><option value="vault">Add to Vault</option><option value="party_loot">Party loot</option>
+          </select></label>
+          <label class="dl-grow">Search <input id="dl-q" type="search" placeholder="Member, item, mission or location"></label>
+          <button type="button" id="dl-csv">Download CSV</button>
+        </div>
+        <p id="dl-count" class="muted" aria-live="polite"></p>
+        <div id="admin-deliveries-list" class="dl-list"></div>
+      </div>
+      <div id="admin_auec-panel" hidden>
+        <h2>aUEC to pay in game</h2>
+        <p class="muted">aUEC items delivered with Add to Vault, aUEC mission rewards and aUEC bonuses. Pay them in game, tick them and press "Mark as paid": the member is notified.</p>
+        <div class="toolbar">
+          <div class="pills" id="auec-filter" role="group" aria-label="Status">
+            <button type="button" data-status="pending" aria-pressed="true">Pending</button>
+            <button type="button" data-status="paid" aria-pressed="false">Paid</button>
+            <button type="button" data-status="all" aria-pressed="false">All</button>
+          </div>
+        </div>
+        <div id="auec-summary" class="auec-summary"></div>
+        <div id="admin-auec-list" class="auec-list"></div>
+        <form id="auec-pay-form" class="card auec-pay" hidden>
+          <p id="auec-selected" class="akp"></p>
+          <label>Note (optional) <input name="note" maxlength="200" placeholder="Example: paid at Area18"></label>
+          <button type="submit" class="primary">Mark as paid</button>
+        </form>
       </div>
       <div id="admin_requests-panel" hidden>
         <h2>Waiting for an answer</h2>
@@ -380,6 +456,11 @@
     <p id="convert-msg" class="muted" role="status" aria-live="polite"></p>
     <div id="convert-list" class="convert-list"></div>
   </section>
+  <section id="auec-box" class="card" hidden>
+    <h3>aUEC to receive in game</h3>
+    <p id="auec-mine-total" class="akp"></p>
+    <div id="auec-mine" class="convert-list"></div>
+  </section>
   <h2>Last transactions</h2>
   <div id="wallet-list"></div>
 </dialog>
@@ -395,7 +476,7 @@
 </dialog>
 <dialog id="missions-dialog" class="missions-dialog" aria-labelledby="missions-title">
   <div class="dlg-head"><h3 id="missions-title">Missions</h3><button id="missions-close" type="button" aria-label="Close">✕</button></div>
-  <p class="muted">Approved Add to Vault deliveries count automatically. Mark the missions you want to follow.</p>
+  <p class="muted">General missions count every approved Add to Vault delivery automatically. Individual missions: take one, deliver its items with Add to Vault and an admin approves it.</p>
       <div class="toolbar mission-bar">
         <div class="pills" id="mission-filter">
           <button data-filter="all" aria-pressed="true">All</button>
@@ -412,6 +493,11 @@
 <dialog id="trade-dialog" aria-labelledby="trade-title">
   <div class="dlg-head"><h3 id="trade-title">Add to Vault</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
   <p id="trade-help" class="muted"></p>
+  <div id="trade-mission-box" hidden>
+    <label>Delivery for a mission
+      <select id="trade-mission"><option value="">No mission</option></select></label>
+    <p id="trade-mission-note" class="muted" aria-live="polite"></p>
+  </div>
   <div class="pills" id="trade-tabs" role="group" aria-label="Category"></div>
   <label>Add an item
     <select id="trade-pick" aria-label="Add an item to the order"></select></label>
@@ -420,6 +506,18 @@
     <h3 id="trade-cart-title">Selling</h3>
     <div id="trade-lines"></div>
     <p id="trade-total" class="sale-total" aria-live="polite"></p>
+    <div id="trade-share" class="share" hidden>
+      <span class="share-label">Share the payment with (equal parts)</span>
+      <div class="share-chips" id="share-chips"></div>
+      <div class="share-drop">
+        <button type="button" id="share-toggle" aria-expanded="false" aria-controls="share-panel">Add members…</button>
+        <div id="share-panel" class="share-panel" hidden>
+          <input id="share-q" type="search" placeholder="Search a member" aria-label="Search a member">
+          <div id="share-list" class="share-list" role="group" aria-label="Members"></div>
+        </div>
+      </div>
+      <p id="share-preview" class="muted" aria-live="polite"></p>
+    </div>
     <label><span id="trade-notes-label">Notes</span>
       <textarea name="notes" maxlength="500" rows="2"></textarea></label>
     <button type="submit" class="primary" id="trade-submit">Submit to Org</button>
@@ -443,9 +541,9 @@
   </div>
 </dialog>
 <script src="config.js?v=88"></script>
-<script src="api.js?v=89"></script>
+<script src="api.js?v=90"></script>
 <script src="org.js?v=89"></script>
-<script src="app.js?v=110"></script>
+<script src="app.js?v=111"></script>
 <script src="loot.js?v=5"></script>
 <script src="landing.js?v=89"></script>
 <script src="images.js?v=88"></script>

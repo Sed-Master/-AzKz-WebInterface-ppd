@@ -36,7 +36,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted)/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Add to Vault delivery sent|Mission (taken|left)|aUEC marked|AKP transfers (on|off))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -313,11 +313,12 @@ const SECTIONS = {
   review: 'admin',
   admin_akp: 'admin', admin_listings: 'admin', admin_events: 'admin',
   admin_missions: 'admin', admin_inventory: 'admin', admin_items: 'admin', admin_requests: 'admin', admin_log: 'admin', admin_database: 'admin',
-  admin_members: 'admin', admin_logs: 'admin',
+  admin_members: 'admin', admin_logs: 'admin', admin_deliveries: 'admin', admin_auec: 'admin',
 };
 const TITLES = { market: 'AKP Shop', admin: 'Admin' };
 const ADMIN_TABS = ['admin_akp', 'admin_listings', 'admin_events', 'admin_missions',
-  'admin_inventory', 'admin_items', 'admin_requests', 'admin_log', 'admin_database', 'admin_members', 'admin_logs'];
+  'admin_inventory', 'admin_items', 'admin_requests', 'admin_log', 'admin_database', 'admin_members', 'admin_logs',
+  'admin_deliveries', 'admin_auec'];
 // Tabs of older versions (and of notifications) now live somewhere else.
 const LEGACY_TABS = { offers: 'wikelo', inventory: 'wikelo', sell: 'wikelo', wallet: 'wikelo', requests: 'wikelo', logs: 'admin_logs' };
 // "Custom service" stays switched off until further notice (its code is kept).
@@ -391,7 +392,7 @@ function updateTabs() {
   document.querySelectorAll('#tabs [data-tab]').forEach(b => {
     const tab = b.dataset.tab;
     const allowed = tab === 'custom' ? CUSTOM_SERVICE_ENABLED && isMember
-      : tab === 'review' ? canReview
+      : tab === 'review' ? canReview || isAdmin
         : b.dataset.group === 'admin' ? isAdmin : isMember;
     b.hidden = b.dataset.group !== section || !allowed;
     b.setAttribute('aria-pressed', b.dataset.tab === state.tab);
@@ -498,9 +499,10 @@ function openWallet() {
   $('wallet-msg').textContent = '';
   $('wallet-dialog').showModal();
   $('convert-msg').textContent = '';
-  loadRecipients();
+  loadWalletSwitches(); // shows or hides Send AKP, then loads the members when it is on
   loadWallet();
   loadConversions();
+  loadMyAuec();
 }
 // One line per transaction: when, what, how much.
 function walletRow(entry) {
@@ -1603,7 +1605,7 @@ const LOG_NAMES = {
   inventory_cleanup_cancel: 'Vault cleanup cancelled', maintenance_notifications: 'Old notifications cleaned',
   catalog_group: 'Item list: vault group changed', catalog_min_stock: 'Item list: minimum stock changed',
     catalog_quality: 'Item list: quality changed', catalog_import: 'Item list: imported from a spreadsheet',
-  trade_review: 'Sell / Buy order reviewed', party_loot_approve: 'Party loot approved', party_loot_reject: 'Party loot rejected',
+  trade_review: 'Add to Vault / Buy order reviewed', party_loot_approve: 'Party loot approved', party_loot_reject: 'Party loot rejected',
   catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
   event_add: 'Event added', event_edit: 'Event edited',
@@ -1612,6 +1614,8 @@ const LOG_NAMES = {
   image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
   conversion_settings: 'AKP to aUEC: settings changed', conversion_approve: 'AKP to aUEC: conversion approved',
   conversion_reject: 'AKP to aUEC: conversion rejected',
+  mission_settings: 'Mission: type / reward changed', mission_completed: 'Mission completed and paid',
+  auec_paid: 'aUEC marked as paid', feature_switch: 'Wallet option changed',
 };
 // The server stores the details as JSON text: show them as "key: value · key: value".
 function logDetails(text) {
@@ -2479,6 +2483,9 @@ function renderAdmin() {
   if (state.tab === 'admin_logs') renderLogs();
   if (state.tab === 'admin_log') renderLog(code);
   if (state.tab === 'admin_database') renderDatabase();
+  if (state.tab === 'admin_deliveries') renderDeliveries(code);
+  if (state.tab === 'admin_auec') renderAuecPayouts(code);
+  if (state.tab === 'admin_akp') renderFeatureSwitches(code);
 }
 $('inventory-new').onclick = resetInventoryForm;
 $('inventory-form').elements.catalog_item_id.onchange = showInventoryItem;
@@ -2538,7 +2545,8 @@ function notificationItem(n) {
   item.onclick = async e => {
     e.stopPropagation();
     // The page changes first; marking as read happens afterwards.
-    const target = n.target_tab === 'review' && state.user && state.user.can_review ? ['shop', 'review']
+    const target = n.target_tab === 'missions' ? ['missions', null]
+      : n.target_tab === 'review' && state.user && (state.user.can_review || state.user.is_admin) ? ['shop', 'review']
       : ['sell', 'wallet', 'requests'].includes(n.target_tab) ? ['home', null]
         : SECTIONS[n.target_tab] ? ['shop', n.target_tab] : null;
     if (target) {
@@ -2632,15 +2640,28 @@ function timeLeft(value) {
 }
 function markButtons(m) {
   const bar = el('div', undefined, 'toolbar marks');
+  const individual = isIndividual(m);
   const make = (key, on, off) => {
     const button = el('button', m[key] ? on : off, m[key] ? 'mark-on' : '');
     button.setAttribute('aria-pressed', String(!!m[key]));
     button.onclick = async () => {
+      // Individual mission: "Working on it" takes it; turning it off leaves it and loses the progress of that take.
+      if (individual && key === 'in_progress') {
+        if (m.take && m.take.pending) {
+          $('status').textContent = 'A delivery for this mission is waiting for an admin. Wait for the review before leaving it.';
+          return;
+        }
+        const question = m.in_progress
+          ? `Leave "${m.title}"? What you delivered for it so far stops counting for this mission (the items stay paid).`
+          : `Take "${m.title}"? Deliver its items with Add to Vault, choosing this mission. An admin approves it.`;
+        if (!await askConfirm(question)) return;
+      }
       bar.querySelectorAll('button').forEach(b => { b.disabled = true; });
       const code = state.code;
       const next = { favorite: m.favorite, in_progress: m.in_progress, [key]: !m[key] };
       try {
         await api.setMissionMark(code, m.id, next.favorite, next.in_progress);
+        if (individual && key === 'in_progress') $('status').textContent = next.in_progress ? `Mission taken: ${m.title}.` : `Mission left: ${m.title}.`;
         if (code === state.code) render();
       } catch (err) {
         $('status').textContent = err.message;
@@ -2649,6 +2670,27 @@ function markButtons(m) {
     };
     return button;
   };
+  if (individual) {
+    const done = !m.in_progress && !m.repeatable && Number(m.completed_times) > 0;
+    if (m.in_progress && m.phase === 'running') {
+      const deliver = el('button', m.take && m.take.pending ? 'Waiting for an admin' : 'Deliver', 'primary');
+      deliver.type = 'button';
+      deliver.disabled = !!(m.take && m.take.pending) || !m.take;
+      deliver.onclick = () => openTrade('sell', null, { takeId: m.take.id });
+      bar.append(deliver);
+    }
+    if (done) {
+      const b = el('button', '✓ Completed', 'mark-on');
+      b.type = 'button';
+      b.disabled = true;
+      b.title = 'You completed this mission. It cannot be repeated.';
+      bar.append(b);
+    } else {
+      bar.append(make('in_progress', '✓ Taken', '▶ Take mission'));
+    }
+    bar.append(make('favorite', '★ Favorite', '☆ Add to favorites'));
+    return bar;
+  }
   bar.append(make('in_progress', '▶ Working on it', 'Mark as working on it'),
     make('favorite', '★ Favorite', '☆ Add to favorites'));
   return bar;
@@ -2678,10 +2720,12 @@ function missionNote(m) {
 }
 const missionNoteClass = m => (m.priority ? 'status-pending' : m.phase === 'running' ? 'akp' : 'muted');
 // Why a mission is where it is on the page: the same words as the buttons.
-const missionTagText = m => [isRestockPriority(m) ? '★ Priority restock' : '', m.in_progress ? '▶ Working on it' : '',
+const missionTagText = m => [isRestockPriority(m) ? '★ Priority restock' : '',
+  m.in_progress ? (isIndividual(m) ? '▶ Taken' : '▶ Working on it') : '',
   m.favorite ? '★ Favorite' : ''].filter(Boolean).join(' · ');
 // One item of a mission: name, progress bar and (for members) the price and what they delivered.
 function goalRow(m, i, forMember) {
+  if (isIndividual(m)) return individualGoalRow(m, i, forMember);
   const done = Number(i.delivered) >= Number(i.target);
   const row = el('div', undefined, 'goal' + (done ? ' done' : ''));
   const label = el('div', undefined, 'goal-label');
@@ -2717,6 +2761,7 @@ function missionCard(m, forMember) {
   const node = card(...[
     el('h3', m.title),
     el('p', missionNote(m), missionNoteClass(m)),
+    missionRewardLine(m),
     m.description && !restock ? el('p', m.description, 'description') : null,
     ...m.items.map(i => goalRow(m, i, forMember)),
     missionAction(m, forMember),
@@ -2775,7 +2820,7 @@ function missionTile(m, opts = {}) {
   }
   const tag = opts.tag ? missionTagText(m) : '';
   const node = card(missionTitle(m), tag ? el('span', tag, 'mission-mark') : null,
-    el('p', missionNote(m), 'm-when ' + missionNoteClass(m)),
+    el('p', missionNote(m), 'm-when ' + missionNoteClass(m)), missionRewardLine(m),
     el('p', isRestock(m) ? '' : m.description || '', 'm-desc'), goals, actions);
   node.classList.add('mission-tile');
   missionMarks(node, m);
@@ -2801,6 +2846,8 @@ function missionRow(m) {
   bar.append(missionTitle(m), ...(tag ? [el('span', tag, 'mission-mark')] : []));
   const info = el('div', undefined, 'm-info');
   info.append(bar, el('p', missionNote(m), 'm-when ' + missionNoteClass(m)));
+  const reward = missionRewardLine(m);
+  if (reward) info.append(reward);
   const items = m.items || [];
   const mid = el('div', undefined, 'm-mid');
   if (items.length) mid.append(goalRow(m, items[0], false));
@@ -2826,10 +2873,21 @@ function renderMissions() {
     b.setAttribute('aria-pressed', String(b.dataset.mode === missionView));
   });
   $('missions-list').classList.toggle('mission-rows', missionView === 'list');
-  fill('missions-list', async () => orderMissions((await api.getMissions(code))
-    .filter(m => missionFilter === 'all' || m[missionFilter])),
-  m => (missionView === 'list' ? missionRow(m) : missionTile(m, { forMember: true })));
+  // Its own counter: the window can be open over another page, and its reload must not cancel that page's lists.
+  const id = ++missionsLoad;
+  const box = $('missions-list');
+  if (!box.children.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
+  api.getMissions(code).then(list => {
+    if (id !== missionsLoad || code !== state.code) return;
+    const shown = orderMissions(list.filter(m => missionFilter === 'all' || m[missionFilter]));
+    box.replaceChildren(...(shown.length
+      ? shown.map(m => (missionView === 'list' ? missionRow(m) : missionTile(m, { forMember: true })))
+      : [el('p', 'Nothing here yet', 'muted')]));
+  }, err => {
+    if (id === missionsLoad) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+  });
 }
+let missionsLoad = 0;
 document.querySelectorAll('#mission-filter button').forEach(button => {
   button.onclick = () => { missionFilter = button.dataset.filter; renderMissions(); };
 });
@@ -2893,9 +2951,11 @@ async function loadMovements(code) {
   const list = [];
   sales.forEach(sale => {
     const buying = sale.kind === 'buy';
-    const money = sale.status === 'approved' ? sale.awarded_akp : sale.total;
+    const shared = !buying && (sale.participants || []).length > 1 && sale.my_akp !== undefined;
+    const money = sale.status === 'approved' ? (shared ? sale.my_akp : sale.awarded_akp)
+      : !buying && (sale.participants || []).length > 1 ? estimatedShare(sale) : sale.total;
     list.push({
-      at: sale.created_at, type: buying ? 'Purchase' : 'Add to Vault',
+      at: sale.created_at, type: buying ? 'Purchase' : sale.is_own === false ? 'Shared delivery' : sale.mission ? 'Mission delivery' : 'Add to Vault',
       detail: linesText(sale.lines) + (sale.status === 'rejected' && sale.review_note ? ' · ' + sale.review_note : ''),
       state: sale.status === 'pending' ? 'pending' : 'done',
       status: { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[sale.status] || sale.status,
@@ -3255,7 +3315,7 @@ function addMissionLine(line) {
   select.setAttribute('aria-label', 'Mission item');
   missionItemOptions(select, line && line.item_id);
   const target = el('input');
-  Object.assign(target, { type: 'number', min: '0.01', step: '0.01', required: true, placeholder: 'Target' });
+  Object.assign(target, { type: 'number', min: '1', step: '1', inputMode: 'numeric', required: true, placeholder: 'Target' });
   target.setAttribute('aria-label', 'Target quantity');
   if (line) target.value = line.target;
   const remove = el('button', 'Remove');
@@ -3283,6 +3343,7 @@ function resetMissionForm() {
   $('mission-form-title').textContent = 'Add mission';
   $('mission-lines').replaceChildren();
   addMissionLine();
+  fillMissionSettings(null);
 }
 function editMissionEntry(m) {
   editingMission = { id: m.id, version: m.version };
@@ -3292,6 +3353,7 @@ function editMissionEntry(m) {
   f.ends_at.value = toInput(m.ends_at);
   $('mission-lines').replaceChildren();
   m.items.forEach(addMissionLine);
+  fillMissionSettings(m);
   $('mission-form-title').textContent = 'Edit mission: ' + m.title;
   $('mission-form').scrollIntoView({ block: 'start' });
   f.title.focus();
@@ -3355,6 +3417,7 @@ function adminMissionCard(m) {
   edit.type = 'button';
   edit.onclick = () => editMissionEntry(m);
   const node = missionCard(m, false);
+  if (m.completed_at) node.append(el('p', '✓ Completed and paid ' + reportDate(m.completed_at), 'status-approved'));
   const stats = missionStatsBox(m);
   if (stats) node.append(stats);
   const bar = el('div', undefined, 'toolbar');
@@ -3376,12 +3439,19 @@ function reportAsText(r) {
   const lines = [`MISSION RESULTS: ${r.title} (${phase})`,
     `${reportDate(r.starts_at)} to ${reportDate(r.ends_at)}`,
     `Contributors: ${r.contributors} · Sales: ${r.sales} · Favorites: ${r.followers.favorites} · Working on it: ${r.followers.in_progress}`, ''];
-  (r.items || []).forEach(i => lines.push(`${i.name}: ${amount(i.delivered)} / ${amount(i.target)} ${i.unit}` +
+  (r.items || []).forEach(i => lines.push(i.delivered === null || i.delivered === undefined
+    ? `${i.name}: ${amount(i.target)} ${i.unit} per member · ${countText(i.people, 'member delivered', 'members delivered')}` :
+    `${i.name}: ${amount(i.delivered)} / ${amount(i.target)} ${i.unit}` +
     (i.percent === null ? '' : ` (${amount(i.percent)}%)`) + ` · ${countText(i.people, 'contributor', 'contributors')}`));
   lines.push('', 'CONTRIBUTORS');
   if (!(r.people || []).length) lines.push('Nobody delivered to this mission.');
   (r.people || []).forEach((p, index) => lines.push(`${index + 1}. ${p.handle} · ${countText(p.sales, 'sale', 'sales')} · ${itemsText(p.items)} · ` +
     `${formatNumber(p.akp)} AKP · last delivery ${reportDate(p.last_at)}`));
+  if ((r.payouts || []).length) {
+    lines.push('', 'MISSION REWARDS PAID');
+    r.payouts.forEach(x => lines.push(`${x.handle}: ` + [Number(x.akp) ? formatNumber(x.akp) + ' AKP' : '',
+      Number(x.auec) ? formatNumber(x.auec) + ' aUEC' : ''].filter(Boolean).join(' + ')));
+  }
   return lines.join('\n');
 }
 async function copyText(text) {
@@ -3419,7 +3489,13 @@ function showMissionReport(r) {
       grid.append(box);
     });
   parts.push(grid);
+  const kindLine = missionRewardLine(r.settings ? { ...r.settings, kind: r.kind } : { kind: r.kind });
+  if (kindLine) parts.push(kindLine);
   (r.items || []).forEach(i => {
+    if (i.delivered === null || i.delivered === undefined) {
+      parts.push(el('p', `${i.name}: ${amount(i.target)} ${i.unit} per member · ${countText(i.people, 'member delivered', 'members delivered')}`, 'muted'));
+      return;
+    }
     const row = el('div', undefined, 'goal' + (Number(i.delivered) >= Number(i.target) ? ' done' : ''));
     const label = el('div', undefined, 'goal-label');
     label.append(el('span', i.name), el('span', `${amount(i.delivered)} / ${amount(i.target)} ${i.unit}` +
@@ -3446,7 +3522,10 @@ function showMissionReport(r) {
       parts.push(row);
     });
   }
-  parts.push(el('p', 'Counted: approved sales to the Org, sent while the mission ran, of the mission items. Purchases from the Org are not counted.', 'muted'));
+  parts.push(...reportExtras(r));
+  parts.push(el('p', r.kind === 'individual'
+    ? 'Counted: approved Add to Vault lines marked for this mission. Each member has their own progress.'
+    : 'Counted: approved Add to Vault deliveries sent while the mission ran, of the mission items, shared by everybody in each split. Purchases from the Org are not counted.', 'muted'));
   const message = el('p', '', 'muted');
   message.setAttribute('role', 'status');
   const copy = el('button', 'Copy results as text');
@@ -3498,10 +3577,16 @@ $('mission-form').addEventListener('submit', e => {
       item_id: row.querySelector('select').value, target: row.querySelector('input').value,
     })),
   };
+  const settings = readMissionSettings();
+  if (settings.error) { $('status').textContent = settings.error; return; }
   if (!editingMission) editingMission = { id: crypto.randomUUID(), isNew: true };
   const target = editingMission;
-  saveEntry(e.target.querySelector('[type=submit]'), target, d => api.saveMission({ ...d, item }),
-    () => { if (editingMission === target) resetMissionForm(); }, 'Mission saved.');
+  // The mission first, then its type and reward (patch 06). A retry sends both again: saving the same
+  // new mission twice is accepted by the server.
+  saveEntry(e.target.querySelector('[type=submit]'), target, async d => {
+    await api.saveMission({ ...d, item });
+    if (settings.value) await api.saveMissionSettings(d.code, target.id, settings.value);
+  }, () => { if (editingMission === target) resetMissionForm(); }, 'Mission saved.');
 });
 // ---------- Custom service ----------
 let customReference = null; // reused while the same text is retried, so it is not sent twice
@@ -4122,24 +4207,29 @@ function drawTrade() {
       value.className = q ? 'akp' : bad ? 'vwarn' : 'muted';
       if (buying && item && q && q > item.stock) value.textContent += ` · only ${amount(item.stock)}`;
     };
-    qty.addEventListener('input', () => { c.qty = qty.value; refresh(); drawTradeTotal(); });
+    qty.addEventListener('input', () => { c.qty = qty.value; refresh(); drawTradeTotal(); drawSharePreview(); });
     const remove = el('button', '✕');
     remove.type = 'button';
     remove.setAttribute('aria-label', 'Remove ' + (item ? item.item_name : 'item'));
     remove.onclick = () => { tradeCart = tradeCart.filter(x => x !== c); drawTrade(); };
-    row.append(el('span', item ? item.item_name + (item.quality_min ? ` (${qualityText(item.quality_min)})` : '') : 'Unknown item'), qty, value, remove);
+    const name = el('span', item ? item.item_name + (item.quality_min ? ` (${qualityText(item.quality_min)})` : '') : 'Unknown item');
+    if (!buying && tradeLineInMission(c.id)) name.append(' ', el('span', 'In mission', 'mission-chip'));
+    row.append(name, qty, value, remove);
     refresh();
     return row;
   }) : [el('p', buying ? 'Choose the items you want to buy in the list above.' : 'Choose the items you are adding to the vault in the list above.', 'muted')]));
   drawTradeTotal();
+  drawTradeExtras();
   $('trade-submit').disabled = !tradeCart.length;
 }
-async function openTrade(mode, itemId) {
+// opts.takeId: the take of an individual mission this delivery is for (its items are added to the order).
+async function openTrade(mode, itemId, opts = {}) {
   if (!state.user || !state.user.is_member || $('trade-dialog').open) return;
   if ($('detail').open) $('detail').close();
   const code = state.code;
   tradeMode = mode;
   tradeCart = [];
+  resetTradeExtras();
   $('trade-form').reset();
   $('trade-msg').textContent = '';
   drawTradeShell();
@@ -4157,6 +4247,10 @@ async function openTrade(mode, itemId) {
     if (code !== state.code) return;
     vaultTotals = totals;
     buyList = buying;
+    if (mode === 'sell') {
+      await loadTradeExtras(code);
+      if (code !== state.code) return;
+    }
     const pre = itemId ? tradeItem(itemId) : null;
     if (pre && tradePool(pre.vault_group).some(i => i.id === pre.id)) {
       tradeGroup = pre.vault_group;
@@ -4165,6 +4259,7 @@ async function openTrade(mode, itemId) {
       // The first tab that has something to offer.
       tradeGroup = (tradeTabs().find(t => tradePool(t[0]).length) || tradeTabs()[0])[0];
     }
+    if (mode === 'sell' && opts.takeId) chooseTradeMission(opts.takeId);
     drawTrade();
     const qty = $('trade-lines').querySelector('input');
     if (qty) qty.focus();
@@ -4203,6 +4298,8 @@ $('trade-form').addEventListener('submit', async e => {
     lines.push({ item_id: c.id, quantity: String(qty) });
   }
   if (!lines.length) { msg.textContent = 'Choose at least one item.'; return; }
+  const missionProblem = tradeMissionProblem();
+  if (missionProblem) { msg.textContent = missionProblem; return; }
   const total = tradeTotal();
   if (tradeMode === 'buy' && total > Number(state.user.points_balance || 0)) { msg.textContent = `Not enough AKP: this order costs ${formatNumber(total)} AKP and you have ${formatNumber(state.user.points_balance || 0)}.`; return; }
   const button = $('trade-submit');
@@ -4211,11 +4308,15 @@ $('trade-form').addEventListener('submit', async e => {
   const code = state.code;
   const kind = tradeMode;
   try {
-    await rpc(code, 'create_trade', { p_kind: kind, p_lines: lines, p_notes: e.target.elements.notes.value, p_expected_total: total });
+    const extra = kind === 'sell' ? { participants: [...tradeShare], take_id: tradeTake ? tradeTake.take.id : null } : {};
+    await api.createTrade(code, { kind, lines, notes: e.target.elements.notes.value, total, ...extra });
     if (code !== state.code) return;
+    const forMission = kind === 'sell' && tradeTake ? tradeTake.title : '';
     $('trade-dialog').close();
     tradeCart = [];
-    $('status').textContent = kind === 'buy' ? 'Purchase order sent for review.' : 'Add to Vault delivery sent for review.';
+    resetTradeExtras();
+    $('status').textContent = kind === 'buy' ? 'Purchase order sent for review.'
+      : 'Add to Vault delivery sent for review.' + (forMission ? ` Mission: ${forMission} (an admin approves it).` : '');
     state.view = 'home';
     render();
   } catch (err) {
@@ -4246,9 +4347,11 @@ function saleSummary(sale) {
   list.append(...sale.lines.map(l => el('li', `${l.item_name}: ${formatNumber(l.quantity)} ${l.unit}` +
     (l.line_auec !== null && l.line_auec !== undefined ? ` × ${formatNumber(l.unit_auec)} aUEC = ${formatNumber(l.line_auec)} aUEC (no AKP)`
       : l.line_akp === null ? '' : ` × ${amount(l.unit_price)} AKP = ${formatNumber(l.line_akp)} AKP`) +
-    (qualityOfName(l.item_name) ? ` · Quality ${qualityOfName(l.item_name)}` : ''))));
+    (qualityOfName(l.item_name) ? ` · Quality ${qualityOfName(l.item_name)}` : '') +
+    (l.for_mission ? ' · in mission' : ''))));
   return [
     sale.kind === 'buy' ? el('p', 'Purchase from the Org', 'status-pending') : null,
+    sale.mission ? el('p', 'For the mission: ' + sale.mission.title, 'mission-for') : null,
     el('p', new Date(sale.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), 'muted'),
     list,
     sale.status === 'pending' ? el('p', sale.total === null
@@ -4256,13 +4359,17 @@ function saleSummary(sale) {
     sale.total === null ? 'status-pending' : 'akp') : null,
     sale.notes ? el('p', 'Notes: ' + sale.notes, 'description') : null,
     sale.kind !== 'buy' && sale.status === 'approved' && sale.location ? el('p', 'Delivered at: ' + sale.location, 'muted') : null,
+    participantsLine(sale),
   ];
 }
 function saleCard(sale) {
   const status = { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' }[sale.status] || sale.status;
-  return card(el('h3', status, 'status-' + sale.status), ...saleSummary(sale),
-    sale.status === 'approved' ? (Number(sale.awarded_akp) === 0 ? el('p', 'No AKP paid (aUEC items)', 'muted')
-      : el('p', (sale.kind === 'buy' ? '-' : '+') + formatNumber(sale.awarded_akp) + ' AKP', 'akp')) : null,
+  const shared = sale.kind !== 'buy' && (sale.participants || []).length > 1;
+  return card(el('h3', (sale.is_own === false ? 'Shared with you by ' + sale.seller + ' · ' : '') + status, 'status-' + sale.status), ...saleSummary(sale),
+    sale.status === 'approved' ? (shared && sale.my_akp !== undefined
+      ? el('p', 'Your part: ' + mySaleAmount(sale), 'akp')
+      : Number(sale.awarded_akp) === 0 ? el('p', 'No AKP paid (aUEC items)', 'muted')
+        : el('p', (sale.kind === 'buy' ? '-' : '+') + formatNumber(sale.awarded_akp) + ' AKP', 'akp')) : null,
     sale.reviewer ? el('p', 'Reviewed by: ' + sale.reviewer, 'muted') : null,
     sale.review_note ? el('p', 'Reviewer note: ' + sale.review_note) : null);
 }
@@ -4284,6 +4391,9 @@ function reviewCard(sale) {
   const actions = el('div', undefined, 'toolbar');
   actions.append(approve, reject);
   const own = sale.is_own;
+  // A mission delivery can only be reviewed by an admin (the server checks it too).
+  const blocked = sale.can_review === false;
+  if (blocked) approve.hidden = reject.hidden = true;
   const send = async decision => {
     const location = place.value.trim();
     if (decision === 'reject' && !note.value.trim()) {
@@ -4302,7 +4412,8 @@ function reviewCard(sale) {
     const question = decision === 'reject' ? `Reject the ${buying ? 'purchase' : 'sale'} from ${sale.seller}?`
       : buying
         ? `Hand over these items to ${sale.seller}? They leave YOUR vault stock and ${sale.seller} pays ${formatNumber(sale.total)} AKP.`
-        : `Confirm you received everything? ${Number(sale.total) > 0 ? `${sale.seller} gets ${formatNumber(sale.total)} AKP` : `${sale.seller} gets no AKP (aUEC items, paid in game)`} and the items go to your vault stock at "${location}".` +
+        : `Confirm you received everything? ${splitText(sale)} The items go to your vault stock at "${location}".` +
+          (sale.mission ? ` This delivery is for the mission "${sale.mission.title}": it may complete it and pay its reward.` : '') +
           (own ? ' You are the seller: this is your own sale.' : '');
     if (!await askConfirm(question)) return;
     approve.disabled = reject.disabled = true;
@@ -4321,9 +4432,12 @@ function reviewCard(sale) {
   };
   approve.onclick = () => send('approve');
   reject.onclick = () => send('reject');
-  const parts = [el('h3', (buying ? 'Purchase order from ' : 'Sale from ') + sale.seller), ...saleSummary(sale)];
+  const parts = [el('h3', (buying ? 'Purchase order from ' : 'Add to Vault from ') + sale.seller), ...saleSummary(sale)];
+  if (blocked) parts.push(el('p', 'Mission delivery: only an admin can approve or reject it.', 'vwarn'));
+  else if (sale.mission) parts.push(el('p', 'Mission delivery: only admins can review it.', 'muted'));
   if (own) parts.push(el('p', buying ? 'This is your own purchase: another admin has to approve it.'
     : 'This is your own sale: you can review it yourself. It is recorded in the Change log.', 'muted'));
+  if (blocked) return card(...parts);
   if (buying) parts.push(el('p', 'The items must be in your own vault stock: they leave it when you approve.', 'muted'));
   else parts.push(placeLabel);
   return card(...parts, noteLabel, actions);
@@ -4604,6 +4718,9 @@ $('logout').onclick = () => {
   vaultTotals = [];
   tradeMode = 'sell';
   tradeCart = [];
+  resetTradeExtras();
+  shareMembers = []; deliveryRows = []; auecRows = []; auecSelected.clear();
+  walletSwitches = null;
   movements = [];
   movementFilter = 'all';
   homeRandomIds = [];
@@ -4777,6 +4894,583 @@ $('handle-form').addEventListener('submit', async e => {
     render();
   } catch (err) {
     $('status').textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+// =====================================================================================================
+// ---------- Patch 06 (stage 3): missions with rewards, shared deliveries, register, aUEC, switches ----------
+// Needs patch_06_missions_vault.sql. Every call that only exists in patch 06 fails softly when it is missing.
+// =====================================================================================================
+const PATCH06 = 'Run patch_06_missions_vault.sql in Supabase first.';
+const missingFn = err => /could not find the function|not found in the schema cache/i.test(String(err && err.message));
+const isIndividual = m => !!m && m.kind === 'individual';
+const auecText = n => formatNumber(n) + ' aUEC';
+
+// ---------- Missions: reward line and the progress of an individual mission ----------
+// One line under the title: the kind of mission and what it pays. General missions without a reward show nothing,
+// so they look as before.
+function missionRewardLine(m) {
+  if (!m || isRestock(m)) return null;
+  const akp = Number(m.reward_akp || 0);
+  const auec = Number(m.reward_auec || 0);
+  let text = '';
+  if (isIndividual(m)) {
+    const pay = akp ? formatNumber(akp) + ' AKP' : auec ? auecText(auec) + ' (paid in game)' : 'no reward';
+    const opts = [m.repeatable ? 'repeatable' : 'once per member', m.partial ? 'partial deliveries OK' : 'deliver everything at once'];
+    if (m.counts_for_general === false) opts.push('does not count for general missions');
+    text = `Individual · Reward ${pay} · ${opts.join(' · ')}`;
+    if (Number(m.completed_times) > 0) text += ` · You completed it ${formatNumber(m.completed_times)}×`;
+  } else if (akp || auec) {
+    const money = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) + ' (paid in game)' : ''].filter(Boolean).join(' + ');
+    text = m.reward_mode === 'proportional'
+      ? `Bonus when every target is reached: a pool of ${money}, split by the AKP value each contributor delivered`
+      : `Bonus when every target is reached: ${money} for each contributor`;
+    if (m.completed_at) text = '✓ Completed · ' + text.replace('Bonus when every target is reached: ', 'bonus paid: ');
+  } else {
+    return null;
+  }
+  const line = el('p', text, 'm-reward' + (isIndividual(m) ? ' individual' : ''));
+  line.title = text;
+  return line;
+}
+// Individual mission: each member has their own progress (in m.take). Without a take it shows what is asked.
+function individualGoalRow(m, i, forMember) {
+  const row = el('div', undefined, 'goal');
+  const label = el('div', undefined, 'goal-label');
+  const progress = m.take && (m.take.progress || []).find(p => p.item_id === i.item_id);
+  if (!m.take) {
+    label.append(el('span', i.name), el('span', `${amount(i.target)} ${i.unit}` + (forMember === true ? '' : ' per member')));
+    row.append(label);
+    if (forMember === true) row.append(el('small', (hasPrice(i.price) ? `${amount(i.price)} AKP per ${perUnit(i.unit)} · ` : '') +
+      'Take the mission to start', 'muted'));
+    return row;
+  }
+  const delivered = Number(progress ? progress.delivered : i.mine || 0);
+  const pending = Number(progress ? progress.pending : 0);
+  const done = delivered >= Number(i.target);
+  if (done) row.classList.add('done');
+  label.append(el('span', i.name), el('span', `${done ? '✓ ' : ''}${amount(delivered)} / ${amount(i.target)} ${i.unit}`));
+  const bar = el('progress');
+  bar.max = Number(i.target);
+  bar.value = Math.min(delivered, Number(i.target));
+  bar.setAttribute('aria-label', i.name + ' your progress');
+  row.append(label, bar);
+  if (forMember === true) {
+    row.append(el('small', 'Your progress' + (pending ? ` · ${amount(pending)} ${i.unit} waiting for an admin` : '') +
+      (hasPrice(i.price) ? ` · ${amount(i.price)} AKP per ${perUnit(i.unit)}` : ''), 'muted'));
+  }
+  return row;
+}
+
+// ---------- Admin > Missions: type and reward of the mission form ----------
+const msetForm = () => $('mission-form').elements;
+function drawMissionSettings() {
+  const f = msetForm();
+  const individual = f.m_kind.value === 'individual';
+  $('mset-general').hidden = individual;
+  $('mset-individual').hidden = !individual;
+  $('mset-general-reward').hidden = !f.g_reward.checked;
+  const pool = f.g_mode.value === 'proportional';
+  $('g-akp-label').textContent = pool ? 'AKP pool (split)' : 'AKP per person';
+  $('g-auec-label').textContent = pool ? 'aUEC pool (split, paid in game)' : 'aUEC per person (paid in game)';
+}
+function fillMissionSettings(m) {
+  const f = msetForm();
+  const kind = m && m.kind === 'individual' ? 'individual' : 'general';
+  f.m_kind.value = kind;
+  const akp = m && m.reward_akp ? String(m.reward_akp) : '';
+  const auec = m && m.reward_auec ? String(m.reward_auec) : '';
+  f.g_reward.checked = kind === 'general' && !!(akp || auec);
+  f.g_mode.value = m && m.reward_mode === 'proportional' ? 'proportional' : 'fixed';
+  f.g_akp.value = kind === 'general' ? akp : '';
+  f.g_auec.value = kind === 'general' ? auec : '';
+  f.i_currency.value = kind === 'individual' && !akp && auec ? 'auec' : 'akp';
+  f.i_amount.value = kind === 'individual' ? akp || auec : '';
+  f.i_repeatable.checked = !!(m && m.repeatable);
+  f.i_partial.checked = !!(m && m.partial);
+  f.i_counts.checked = !(m && m.counts_for_general === false);
+  // A completed general mission was already paid: its reward cannot change.
+  const locked = !!(m && m.completed_at);
+  $('mission-settings').disabled = locked;
+  $('mset-locked').hidden = !locked;
+  drawMissionSettings();
+}
+const wholeText = value => String(value || '').trim();
+const isWhole = (text, max) => /^[0-9]+$/.test(text) && Number(text) >= 1 && Number(text) <= max;
+// { value: settings to send } | { value: null } (nothing to send) | { error: text }
+function readMissionSettings() {
+  if ($('mission-settings').disabled) return { value: null };
+  const f = msetForm();
+  if (f.m_kind.value === 'individual') {
+    const amountText = wholeText(f.i_amount.value);
+    const akp = f.i_currency.value === 'akp';
+    if (!isWhole(amountText, akp ? 1e9 : 1e12)) return { error: 'Enter the reward of the individual mission as a whole number.' };
+    return { value: {
+      kind: 'individual', reward_akp: akp ? amountText : '', reward_auec: akp ? '' : amountText,
+      repeatable: f.i_repeatable.checked, partial: f.i_partial.checked, counts_for_general: f.i_counts.checked,
+    } };
+  }
+  if (!f.g_reward.checked) return { value: { kind: 'general', reward_akp: '', reward_auec: '' } };
+  const akp = wholeText(f.g_akp.value);
+  const auec = wholeText(f.g_auec.value);
+  if (!akp && !auec) return { error: 'Enter the bonus in AKP, in aUEC or both, or untick "Bonus when every target is reached".' };
+  if (akp && !isWhole(akp, 1e9)) return { error: 'The AKP bonus must be a whole number.' };
+  if (auec && !isWhole(auec, 1e12)) return { error: 'The aUEC bonus must be a whole number.' };
+  return { value: { kind: 'general', reward_mode: f.g_mode.value, reward_akp: akp, reward_auec: auec } };
+}
+['m_kind', 'g_mode', 'i_currency'].forEach(name => {
+  document.querySelectorAll(`#mission-form [name="${name}"]`).forEach(r => r.addEventListener('change', drawMissionSettings));
+});
+msetForm().g_reward.addEventListener('change', drawMissionSettings);
+
+// ---------- Admin > Missions > Results: takes and rewards paid ----------
+function reportExtras(r) {
+  const parts = [];
+  const takes = r.takes || [];
+  if (r.kind === 'individual') {
+    parts.push(el('h3', `Members who took it (${takes.length})`));
+    if (!takes.length) parts.push(el('p', 'Nobody took this mission yet.', 'muted'));
+    takes.forEach(t => {
+      const row = el('div', undefined, 'mr-row');
+      const who = el('span');
+      who.append(el('strong', t.handle), el('small', 'since ' + reportDate(t.created_at), 'muted'));
+      const status = { in_progress: 'Working on it', completed: '✓ Completed', cancelled: 'Left' }[t.status] || t.status;
+      const progress = (t.progress || []).map(p => `${p.name} ${amount(p.delivered)}/${amount(p.target)}`).join(', ');
+      const reward = [Number(t.reward_akp) ? formatNumber(t.reward_akp) + ' AKP' : '', Number(t.reward_auec) ? auecText(t.reward_auec) : '']
+        .filter(Boolean).join(' + ');
+      row.append(who, el('span', status, t.status === 'completed' ? 'status-approved' : 'muted'),
+        el('span', progress, 'mr-items'), el('span', reward || '—', 'mr-end akp'));
+      parts.push(row);
+    });
+  }
+  const payouts = r.payouts || [];
+  if (payouts.length) {
+    parts.push(el('h3', `Mission rewards paid (${payouts.length})`));
+    payouts.forEach(x => {
+      const row = el('div', undefined, 'mr-row');
+      row.append(el('strong', x.handle), el('span', reportDate(x.created_at), 'muted'),
+        el('span', Number(x.credit_akp) ? `credit ${amount(x.credit_akp)} AKP delivered` : '', 'mr-items'),
+        el('span', [Number(x.akp) ? '+' + formatNumber(x.akp) + ' AKP' : '', Number(x.auec) ? auecText(x.auec) : '']
+          .filter(Boolean).join(' + ') || '—', 'mr-end akp'));
+      parts.push(row);
+    });
+  }
+  return parts;
+}
+
+// ---------- Deliveries: participants and the split ----------
+const shareOf = (total, n, isSeller) => {
+  const t = Number(total) || 0;
+  const each = Math.floor(t / n);
+  return each + (isSeller ? t - each * n : 0);
+};
+function participantsLine(sale) {
+  const people = sale.participants || [];
+  if (sale.kind === 'buy' || people.length < 2) return null;
+  const approved = sale.status === 'approved';
+  const text = people.map(p => p.handle + (p.is_seller ? ' (delivered)' : '') + (approved
+    ? ': ' + [Number(p.akp) ? formatNumber(p.akp) + ' AKP' : '', Number(p.auec) ? auecText(p.auec) : ''].filter(Boolean).join(' + ') || ': 0'
+    : '')).join(' · ');
+  return el('p', 'Shared in equal parts: ' + text, 'share-line');
+}
+function mySaleAmount(sale) {
+  return [Number(sale.my_akp) ? '+' + formatNumber(sale.my_akp) + ' AKP' : '',
+    Number(sale.my_auec) ? auecText(sale.my_auec) + ' (paid in game)' : ''].filter(Boolean).join(' + ') || 'no AKP';
+}
+function estimatedShare(sale) {
+  if (sale.total === null || sale.total === undefined || sale.total === '') return sale.total;
+  return shareOf(sale.total, (sale.participants || []).length || 1, sale.is_own !== false);
+}
+// The approval question: who gets what.
+function splitText(sale) {
+  const people = sale.participants || [];
+  const n = people.length || 1;
+  const akp = Number(sale.total) || 0;
+  const auec = Number(sale.total_auec) || 0;
+  const money = (a, b) => [a ? formatNumber(a) + ' AKP' : '', b ? auecText(b) + ' to pay in game' : ''].filter(Boolean).join(' + ') || 'no AKP';
+  if (n < 2) return `${sale.seller} gets ${money(akp, auec)}.`;
+  const others = people.filter(p => !p.is_seller).map(p => p.handle);
+  return `${n} members share it in equal parts: ${sale.seller} gets ${money(shareOf(akp, n, true), shareOf(auec, n, true))}; ` +
+    `${others.join(', ')} get ${money(shareOf(akp, n, false), shareOf(auec, n, false))} each.`;
+}
+
+// ---------- Add to Vault: delivery for an individual mission, and the split with other members ----------
+let tradeShare = new Set(); // handles chosen to share the payment (the sender is always included)
+let tradeTake = null; // the individual mission (with its take) this delivery is for
+let tradeMissions = []; // my individual missions in progress
+let shareMembers = []; // members that can be chosen
+function resetTradeExtras() {
+  tradeShare = new Set();
+  tradeTake = null;
+  tradeMissions = [];
+  $('share-panel').hidden = true;
+  $('share-toggle').setAttribute('aria-expanded', 'false');
+  $('share-q').value = '';
+  $('trade-mission-note').textContent = '';
+}
+async function loadTradeExtras(code) {
+  const [members, missions] = await Promise.all([
+    Promise.resolve(api.getMembers(code)).catch(() => []),
+    Promise.resolve(api.getMissions(code)).catch(() => []),
+  ]);
+  if (code !== state.code) return;
+  const me = String((state.user && state.user.handle) || '').toLowerCase();
+  shareMembers = (Array.isArray(members) ? members : []).map(m => String(m.handle))
+    .filter(h => h && h.toLowerCase() !== me).sort((a, b) => a.localeCompare(b));
+  tradeMissions = (Array.isArray(missions) ? missions : [])
+    .filter(m => isIndividual(m) && m.take && m.take.status === 'in_progress' && m.phase === 'running');
+}
+// What is still missing of each item of the mission (target - approved).
+const takeMissing = m => (m.items || []).map(i => {
+  const p = ((m.take && m.take.progress) || []).find(x => x.item_id === i.item_id);
+  const delivered = Number(p ? p.delivered : i.mine || 0);
+  return { item_id: i.item_id, name: i.name, unit: i.unit, missing: Math.max(0, Math.ceil(Number(i.target) - delivered)) };
+});
+function chooseTradeMission(takeId) {
+  const m = tradeMissions.find(x => x.take.id === takeId) || null;
+  tradeTake = m && !m.take.pending ? m : null;
+  $('trade-mission').value = tradeTake ? takeId : '';
+  if (!tradeTake) return;
+  // The items still missing are added to the order with the quantity that completes them.
+  let firstGroup = null;
+  takeMissing(tradeTake).forEach(x => {
+    const item = tradeItem(x.item_id);
+    if (!item || x.missing <= 0) return;
+    const line = tradeCart.find(c => c.id === x.item_id);
+    if (line) { if (!readQty(line.qty)) line.qty = String(x.missing); }
+    else if (tradeCart.length < 20) tradeCart.push({ id: x.item_id, qty: String(x.missing) });
+    if (!firstGroup) firstGroup = item.vault_group;
+  });
+  if (firstGroup && tradeTabs().some(t => t[0] === firstGroup)) tradeGroup = firstGroup;
+}
+const tradeLineInMission = itemId => !!tradeTake && (tradeTake.items || []).some(i => i.item_id === itemId);
+// Checked again by the server.
+function tradeMissionProblem() {
+  if (tradeMode !== 'sell' || !tradeTake) return '';
+  if (!tradeCart.some(c => tradeLineInMission(c.id))) return `Add at least one item of the mission "${tradeTake.title}".`;
+  if (tradeTake.partial) return '';
+  const short = takeMissing(tradeTake).find(x => {
+    if (x.missing <= 0) return false;
+    const line = tradeCart.find(c => c.id === x.item_id);
+    return !line || (readQty(line.qty) || 0) < x.missing;
+  });
+  return short ? `This mission does not accept partial deliveries: add ${amount(short.missing)} ${short.unit} of ${short.name}.` : '';
+}
+function drawTradeExtras() {
+  const selling = tradeMode === 'sell';
+  // Mission selector: only with individual missions in progress.
+  $('trade-mission-box').hidden = !selling || !tradeMissions.length;
+  if (selling && tradeMissions.length) {
+    const select = $('trade-mission');
+    select.replaceChildren(new Option('No mission', ''), ...tradeMissions.map(m => {
+      const o = new Option(m.title + (m.take.pending ? ' (waiting for an admin)' : ''), m.take.id);
+      o.disabled = !!m.take.pending;
+      return o;
+    }));
+    select.value = tradeTake ? tradeTake.take.id : '';
+    $('trade-mission-note').textContent = tradeTake
+      ? 'Lines marked "In mission" count for it. Only an admin approves this delivery. ' +
+        (tradeTake.partial ? 'Partial deliveries are accepted.' : 'Deliver everything that is missing at once.')
+      : '';
+  }
+  // Split with other members.
+  $('trade-share').hidden = !selling;
+  if (!selling) return;
+  const chips = $('share-chips');
+  const me = el('span', ((state.user && state.user.handle) || 'You') + ' (you, always included)', 'share-chip fixed');
+  chips.replaceChildren(me, ...[...tradeShare].sort((a, b) => a.localeCompare(b)).map(h => {
+    const chip = el('span', h, 'share-chip');
+    const x = el('button', '✕');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Remove ' + h);
+    x.onclick = () => { tradeShare.delete(h); drawTradeExtras(); };
+    chip.append(x);
+    return chip;
+  }));
+  $('share-toggle').textContent = tradeShare.size ? `Add or remove members… (${tradeShare.size})` : 'Add members…';
+  drawShareList();
+  drawSharePreview();
+}
+function drawShareList() {
+  const term = $('share-q').value.trim().toLowerCase();
+  const shown = shareMembers.filter(h => !term || h.toLowerCase().includes(term));
+  $('share-list').replaceChildren(...(shown.length ? shown.slice(0, 200).map(h => {
+    const label = el('label', undefined, 'check share-opt');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = tradeShare.has(h);
+    box.onchange = () => {
+      if (box.checked && tradeShare.size >= 29) { box.checked = false; $('trade-msg').textContent = 'Up to 30 members can share a delivery.'; return; }
+      if (box.checked) tradeShare.add(h); else tradeShare.delete(h);
+      const keep = $('share-q').value;
+      drawTradeExtras();
+      $('share-q').value = keep;
+    };
+    label.append(box, document.createTextNode(' ' + h));
+    return label;
+  }) : [el('p', shareMembers.length ? 'Nobody matches the search.' : 'Could not load the members.', 'muted')]));
+}
+function drawSharePreview() {
+  const preview = $('share-preview');
+  if (tradeMode !== 'sell') { preview.textContent = ''; return; }
+  const n = tradeShare.size + 1;
+  if (n === 1) { preview.textContent = 'Nobody else: you get the whole payment.'; return; }
+  const akp = tradeTotal();
+  const auec = tradeAuecTotal();
+  const part = (mine) => [akp ? formatNumber(shareOf(akp, n, mine)) + ' AKP' : '', auec ? auecText(shareOf(auec, n, mine)) : '']
+    .filter(Boolean).join(' + ') || '0 AKP';
+  preview.textContent = `${n} members, equal parts: you get ${part(true)}, every other member ${part(false)}` +
+    ((akp % n) || (auec % n) ? ' (the remainder goes to you).' : '.');
+}
+$('trade-mission').addEventListener('change', () => {
+  const id = $('trade-mission').value;
+  if (id) chooseTradeMission(id); else tradeTake = null;
+  drawTrade();
+});
+$('share-toggle').addEventListener('click', () => {
+  const open = $('share-panel').hidden;
+  $('share-panel').hidden = !open;
+  $('share-toggle').setAttribute('aria-expanded', String(open));
+  if (open) { drawShareList(); $('share-q').focus(); }
+});
+$('share-q').addEventListener('input', drawShareList);
+$('share-panel').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('share-panel').hidden = true; $('share-toggle').setAttribute('aria-expanded', 'false'); $('share-toggle').focus(); }
+});
+$('trade-dialog').addEventListener('click', e => {
+  if (!$('share-panel').hidden && !e.target.closest('.share-drop')) {
+    $('share-panel').hidden = true;
+    $('share-toggle').setAttribute('aria-expanded', 'false');
+  }
+});
+
+// ---------- Wallet: Send AKP switch and the aUEC still to receive ----------
+let walletSwitches = null;
+async function loadWalletSwitches() {
+  const code = state.code;
+  try {
+    walletSwitches = await api.getFeatureSwitches(code);
+  } catch (err) {
+    walletSwitches = missingFn(err) ? { transfers_enabled: true } : walletSwitches; // before patch 06: as before
+  }
+  if (code !== state.code) return;
+  const on = !walletSwitches || walletSwitches.transfers_enabled !== false;
+  $('transfer-form').hidden = !on;
+  if (on) loadRecipients();
+}
+async function loadMyAuec() {
+  const code = state.code;
+  try {
+    const list = await api.getMyAuecPayouts(code);
+    if (code !== state.code) return;
+    const rows = Array.isArray(list) ? list : [];
+    const pending = rows.filter(x => x.status === 'pending');
+    const total = pending.reduce((s, x) => s + Number(x.amount || 0), 0);
+    $('auec-box').hidden = !rows.length;
+    $('auec-mine-total').textContent = pending.length ? `${auecText(total)} waiting to be paid in game` : 'Nothing waiting: everything was paid.';
+    $('auec-mine').replaceChildren(...rows.slice(0, 10).map(x => {
+      const row = el('div', undefined, 'conv-item');
+      const info = el('div', undefined, 'conv-info');
+      info.append(el('strong', auecText(x.amount)), el('small', [x.details, new Date(x.created_at).toLocaleString('en-GB',
+        { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · '), 'muted'));
+      const side = el('div', undefined, 'conv-side');
+      side.append(el('span', x.status === 'paid' ? 'Paid' : 'Waiting', x.status === 'paid' ? 'status-approved' : 'status-pending'));
+      row.append(info, side);
+      return row;
+    }));
+  } catch (err) {
+    if (code === state.code) $('auec-box').hidden = true;
+  }
+}
+
+// ---------- Admin > AKP: Send AKP switch ----------
+async function renderFeatureSwitches(code) {
+  const box = $('transfers-switch');
+  box.disabled = true;
+  $('feature-msg').textContent = '';
+  try {
+    const s = await api.getFeatureSwitches(code);
+    if (code !== state.code) return;
+    box.checked = !!s.transfers_enabled;
+    box.disabled = false;
+  } catch (err) {
+    if (code === state.code) $('feature-msg').textContent = missingFn(err) ? PATCH06 : 'Could not load: ' + err.message;
+  }
+}
+$('transfers-switch').addEventListener('change', async () => {
+  const box = $('transfers-switch');
+  const on = box.checked;
+  if (!await askConfirm(on ? 'Turn ON "Send AKP"? Members can send AKP to each other again.'
+    : 'Turn OFF "Send AKP"? It is hidden in the wallet and the server refuses new transfers.')) { box.checked = !on; return; }
+  box.disabled = true;
+  const code = state.code;
+  try {
+    await api.setTransfers(code, on);
+    if (code !== state.code) return;
+    $('feature-msg').textContent = on ? 'AKP transfers on.' : 'AKP transfers off.';
+    $('status').textContent = $('feature-msg').textContent;
+  } catch (err) {
+    box.checked = !on;
+    $('feature-msg').textContent = 'Not changed: ' + err.message;
+  } finally {
+    box.disabled = false;
+  }
+});
+
+// ---------- Admin > Deliveries: register of what was delivered to the Org ----------
+let deliveryRows = [];
+let deliveryLoad = 0;
+const SOURCE_NAMES = { vault: 'Add to Vault', party_loot: 'Party loot' };
+const dlLines = x => (x.lines || []).map(l => `${l.item_name} ${amount(l.quantity)} ${l.unit}` + (l.for_mission ? ' (mission)' : '')).join(', ');
+const dlPeople = x => (x.participants || []).map(p => p.handle + ': ' +
+  ([Number(p.akp) ? formatNumber(p.akp) + ' AKP' : '', Number(p.auec) ? auecText(p.auec) : ''].filter(Boolean).join(' + ') || '0')).join(' · ');
+async function renderDeliveries(code) {
+  const id = ++deliveryLoad;
+  $('admin-deliveries-list').replaceChildren(el('p', 'Loading…', 'muted'));
+  $('dl-count').textContent = '';
+  try {
+    const rows = await api.getDeliveryLog(code, $('dl-days').value);
+    if (id !== deliveryLoad || code !== state.code) return;
+    deliveryRows = Array.isArray(rows) ? rows : [];
+    drawDeliveries();
+  } catch (err) {
+    if (id === deliveryLoad) $('admin-deliveries-list').replaceChildren(el('p', missingFn(err) ? PATCH06 : 'Could not load: ' + err.message, 'muted'));
+  }
+}
+function shownDeliveries() {
+  const source = $('dl-source').value;
+  const term = $('dl-q').value.trim().toLowerCase();
+  return deliveryRows.filter(x => (!source || x.source === source) && (!term ||
+    [x.deliverer, x.reviewer, x.location, x.mission, x.notes, dlLines(x), dlPeople(x)].join(' ').toLowerCase().includes(term)));
+}
+function drawDeliveries() {
+  const shown = shownDeliveries();
+  const akp = shown.reduce((s, x) => s + Number(x.total_akp || 0), 0);
+  const auec = shown.reduce((s, x) => s + Number(x.total_auec || 0), 0);
+  $('dl-count').textContent = `${countText(shown.length, 'delivery', 'deliveries')} · ${formatNumber(akp)} AKP` +
+    (auec ? ' · ' + auecText(auec) : '') + (deliveryRows.length >= 500 ? ' · showing the latest 500' : '');
+  $('admin-deliveries-list').replaceChildren(...(shown.length ? shown.map(x => {
+    const node = card(
+      el('div', undefined, 'dl-head'),
+      el('p', dlLines(x), 'dl-items'),
+      x.participants && x.participants.length ? el('p', 'Paid to: ' + dlPeople(x), 'muted') : null,
+      x.mission ? el('p', 'Mission: ' + x.mission, 'mission-for') : null,
+      el('p', ['Location: ' + (x.location || 'not set'), x.reviewer ? 'approved by ' + x.reviewer : '',
+        'sent ' + reportDate(x.sent_at)].filter(Boolean).join(' · '), 'muted'),
+      x.notes ? el('p', 'Notes: ' + x.notes, 'muted') : null);
+    const head = node.querySelector('.dl-head');
+    head.append(el('strong', x.deliverer), el('span', SOURCE_NAMES[x.source] || x.source, 'dl-src ' + x.source),
+      el('span', reportDate(x.approved_at), 'muted'),
+      el('span', [formatNumber(x.total_akp || 0) + ' AKP', Number(x.total_auec) ? auecText(x.total_auec) : ''].filter(Boolean).join(' + '), 'akp dl-total'));
+    node.classList.add('dl-card');
+    return node;
+  }) : [el('p', deliveryRows.length ? 'Nothing matches the filters.' : 'No approved deliveries in this period.', 'muted')]));
+}
+const csvCell = v => {
+  const t = String(v === null || v === undefined ? '' : v);
+  return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+};
+$('dl-csv').addEventListener('click', () => {
+  const rows = shownDeliveries();
+  if (!rows.length) { $('status').textContent = 'Nothing to download.'; return; }
+  const head = ['approved_at', 'sent_at', 'source', 'delivered_by', 'items', 'total_akp', 'total_auec', 'paid_to', 'mission', 'location', 'approved_by', 'notes', 'id'];
+  const lines = [head.join(',')].concat(rows.map(x => [x.approved_at, x.sent_at, SOURCE_NAMES[x.source] || x.source, x.deliverer, dlLines(x),
+    x.total_akp || 0, x.total_auec || 0, dlPeople(x), x.mission || '', x.location, x.reviewer, x.notes, x.id].map(csvCell).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const link = el('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `azkz-deliveries-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+$('dl-days').addEventListener('change', () => renderDeliveries(state.code));
+$('dl-source').addEventListener('change', drawDeliveries);
+$('dl-q').addEventListener('input', drawDeliveries);
+
+// ---------- Admin > aUEC to pay ----------
+let auecRows = [];
+let auecStatus = 'pending';
+let auecLoad = 0;
+const auecSelected = new Set();
+const AUEC_SOURCES = { delivery: 'Add to Vault (aUEC items)', mission_reward: 'Mission reward', mission_bonus: 'Mission bonus' };
+async function renderAuecPayouts(code) {
+  const id = ++auecLoad;
+  document.querySelectorAll('#auec-filter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.status === auecStatus)));
+  $('admin-auec-list').replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
+    const rows = await api.getAuecPayouts(code, auecStatus);
+    if (id !== auecLoad || code !== state.code) return;
+    auecRows = Array.isArray(rows) ? rows : [];
+    const ids = new Set(auecRows.filter(x => x.status === 'pending').map(x => x.id));
+    [...auecSelected].forEach(x => { if (!ids.has(x)) auecSelected.delete(x); });
+    drawAuec();
+  } catch (err) {
+    if (id === auecLoad) $('admin-auec-list').replaceChildren(el('p', missingFn(err) ? PATCH06 : 'Could not load: ' + err.message, 'muted'));
+  }
+}
+function drawAuec() {
+  const pending = auecRows.filter(x => x.status === 'pending');
+  // Totals per member: a button selects all of that member's pending payments.
+  const byMember = new Map();
+  pending.forEach(x => byMember.set(x.member, (byMember.get(x.member) || 0) + Number(x.amount)));
+  $('auec-summary').replaceChildren(...[...byMember.entries()].sort((a, b) => b[1] - a[1]).map(([member, total]) => {
+    const b = el('button', `${member}: ${auecText(total)}`, 'auec-chip');
+    b.type = 'button';
+    b.title = 'Select all pending payments of ' + member;
+    b.onclick = () => { pending.filter(x => x.member === member).forEach(x => auecSelected.add(x.id)); drawAuec(); };
+    return b;
+  }));
+  $('admin-auec-list').replaceChildren(...(auecRows.length ? auecRows.map(x => {
+    const row = el('div', undefined, 'auec-row' + (x.status === 'paid' ? ' paid' : ''));
+    const pick = el('input');
+    pick.type = 'checkbox';
+    pick.disabled = x.status !== 'pending';
+    pick.checked = auecSelected.has(x.id);
+    pick.setAttribute('aria-label', `Select ${auecText(x.amount)} for ${x.member}`);
+    pick.onchange = () => { if (pick.checked) auecSelected.add(x.id); else auecSelected.delete(x.id); drawAuecSelection(); };
+    const info = el('div', undefined, 'auec-info');
+    info.append(el('strong', x.member), el('small', [AUEC_SOURCES[x.source] || x.source, x.details,
+      new Date(x.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · '), 'muted'));
+    if (x.status === 'paid') info.append(el('small', `Paid ${reportDate(x.paid_at)}` + (x.paid_by ? ' by ' + x.paid_by : '') +
+      (x.paid_note ? ' · ' + x.paid_note : ''), 'status-approved'));
+    row.append(pick, info, el('span', auecText(x.amount), 'akp auec-amount'));
+    return row;
+  }) : [el('p', auecStatus === 'pending' ? 'Nothing to pay right now.' : 'Nothing here yet.', 'muted')]));
+  drawAuecSelection();
+}
+function drawAuecSelection() {
+  const chosen = auecRows.filter(x => auecSelected.has(x.id));
+  const total = chosen.reduce((s, x) => s + Number(x.amount), 0);
+  $('auec-pay-form').hidden = !chosen.length;
+  $('auec-selected').textContent = `${countText(chosen.length, 'payment', 'payments')} selected · ${auecText(total)}` +
+    ` · ${[...new Set(chosen.map(x => x.member))].join(', ')}`;
+}
+document.querySelectorAll('#auec-filter button').forEach(b => {
+  b.addEventListener('click', () => { auecStatus = b.dataset.status; auecSelected.clear(); renderAuecPayouts(state.code); });
+});
+$('auec-pay-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const chosen = auecRows.filter(x => auecSelected.has(x.id) && x.status === 'pending');
+  if (!chosen.length) return;
+  const total = chosen.reduce((s, x) => s + Number(x.amount), 0);
+  if (!await askConfirm(`Mark ${countText(chosen.length, 'payment', 'payments')} (${auecText(total)}) as paid? ` +
+    'Do it only after sending the aUEC in game. The members are notified.')) return;
+  const button = e.target.querySelector('[type=submit]');
+  button.disabled = true;
+  const code = state.code;
+  try {
+    const r = await api.markAuecPaid(code, chosen.map(x => x.id), e.target.elements.note.value.trim());
+    if (code !== state.code) return;
+    auecSelected.clear();
+    e.target.reset();
+    $('status').textContent = `aUEC marked as paid: ${countText(r.paid, 'payment', 'payments')}, ${auecText(r.total_auec)}` +
+      (r.skipped ? ` (${r.skipped} were already paid)` : '') + '.';
+    renderAuecPayouts(code);
+  } catch (err) {
+    if (code === state.code) $('status').textContent = 'Not marked: ' + err.message;
   } finally {
     button.disabled = false;
   }

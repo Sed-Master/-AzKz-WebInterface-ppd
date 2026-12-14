@@ -249,6 +249,24 @@ const api = {
     rpc(marker, 'set_mission_mark', { p_mission_id: id, p_favorite: favorite, p_in_progress: inProgress }),
   getAdminMissions: marker => rpc(marker, 'admin_missions'),
   saveMission: d => rpc(d.code, 'save_mission', saveArgs(d)),
+  // Patch 06: type, reward and options of a mission (admin)
+  saveMissionSettings: (marker, missionId, settings) =>
+    rpc(marker, 'save_mission_settings', { p_mission_id: missionId, p_settings: settings }),
+
+  // Patch 06: Add to Vault with participants / for an individual mission. The new parameters are only sent
+  // when they are used, so the call is the same as before for a normal order.
+  createTrade: (marker, d) => rpc(marker, 'create_trade', Object.assign(
+    { p_kind: d.kind, p_lines: d.lines, p_notes: d.notes, p_expected_total: d.total },
+    d.participants && d.participants.length ? { p_participants: d.participants } : {},
+    d.take_id ? { p_take_id: d.take_id } : {})),
+
+  // Patch 06: switches, delivery register and aUEC payouts
+  getFeatureSwitches: marker => rpc(marker, 'feature_switches'),
+  setTransfers: (marker, enabled) => rpc(marker, 'admin_set_transfers', { p_enabled: !!enabled }),
+  getDeliveryLog: (marker, days) => rpc(marker, 'admin_delivery_log', { p_days: Number(days) || 30 }),
+  getAuecPayouts: (marker, status) => rpc(marker, 'admin_auec_payouts', { p_status: status || 'pending' }),
+  markAuecPaid: (marker, ids, note) => rpc(marker, 'mark_auec_paid', { p_ids: ids, p_note: note || '' }),
+  getMyAuecPayouts: marker => rpc(marker, 'my_auec_payouts'),
 
   // Events (admin)
   getEventImages: marker => rpc(marker, 'event_image_list'),
