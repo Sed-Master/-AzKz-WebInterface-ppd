@@ -4542,7 +4542,8 @@ function render() {
   if ((ADMIN_TABS.includes(state.tab) || state.tab === 'publish') && !(state.user && state.user.is_admin)) {
     state.tab = 'wikelo';
   }
-  if (state.tab === 'review' && !(state.user && state.user.can_review)) state.tab = 'wikelo';
+  // Admins review too (they are reviewers by role): Review sales stays inside Admin instead of sending them to the shop.
+  if (state.tab === 'review' && !(state.user && (state.user.can_review || state.user.is_admin))) state.tab = 'wikelo';
   if (state.tab === 'admin_logs' && !(state.user && state.user.is_admin)) state.tab = 'wikelo';
   // A request opened from My movements closes when it changes something.
   if (detailRequest) { detailRequest = false; $('detail').close(); }

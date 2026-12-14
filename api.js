@@ -188,7 +188,11 @@ const api = {
   loginOptions: () => call('/rest/v1/rpc/login_options', { body: {} }),
   manualLogin,
   logout: signOut,
-  me: marker => rpc(marker, 'me'),
+  // Admins are reviewers by role (patch 07 does the same in the database): the website treats them as such.
+  me: async marker => {
+    const user = await rpc(marker, 'me');
+    return user && user.is_admin && !user.can_review ? { ...user, can_review: true } : user;
+  },
   setHandle: (marker, handle) => rpc(marker, 'set_handle', { new_handle: handle }),
 
   // Members
