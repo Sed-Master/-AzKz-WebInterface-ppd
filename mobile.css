@@ -191,11 +191,18 @@
 
 /* --- Sidebar --- */
 .an-mode-sidebar.an-admin {
+  --side-w: 232px;
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
   column-gap: 28px;
   row-gap: 0;
   align-items: start;
+  transition: grid-template-columns .2s ease, column-gap .2s ease;
+}
+/* Folded: a narrow strip of icons, the page gets the room */
+.an-mode-sidebar.an-admin.an-side-collapsed {
+  --side-w: 56px;
+  column-gap: 16px;
 }
 .an-mode-sidebar.an-admin > * {
   grid-column: 2;
@@ -273,13 +280,113 @@
 .an2-side-item .an2-name {
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.an2-side-item .an2-badge {
+  flex: none;
+  margin-left: 0;
 }
 .an2-ico {
   flex: none;
   width: 1.4em;
   text-align: center;
 }
+/* Fold / open button: first line of the sidebar */
+.an2-toggle {
+  display: none;
+}
+.an-mode-sidebar .an2-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: .85rem;
+  text-align: left;
+}
+.an2-toggle:hover {
+  background: rgba(150, 180, 220, .1);
+  color: var(--text);
+}
+.an2-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.an2-toggle .an2-chev {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.an2-side-item {
+  position: relative;
+}
+.an-side-collapsed .an2-side {
+  padding: 8px 6px;
+}
+.an-side-collapsed .an2-toggle,
+.an-side-collapsed .an2-side-item {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+.an-side-collapsed .an2-toggle .an2-name,
+.an-side-collapsed .an2-side-item .an2-name {
+  display: none;
+}
+.an-side-collapsed .an2-ico {
+  width: auto;
+  font-size: 1.15rem;
+}
+/* Area headings become thin separators */
+.an-side-collapsed .an2-side-head {
+  height: 1px;
+  margin: 6px 8px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--line);
+}
+.an-side-collapsed .an2-side-head > * {
+  display: none;
+}
+.an-side-collapsed .an2-side-item .an2-badge {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  min-width: 16px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: .62rem;
+  line-height: 1.5;
+}
+/* Forms and their lists side by side need room: with the sidebar open, stack them below 1400 px */
+@media (min-width: 1200px) and (max-width: 1399px) {
+  .an-mode-sidebar:not(.an-side-collapsed) .split {
+    display: block;
+  }
+  .an-mode-sidebar:not(.an-side-collapsed) .split > form,
+  .an-mode-sidebar:not(.an-side-collapsed) [id$="-panel"] .split > form.card {
+    max-width: 640px !important;
+  }
+  .an-mode-sidebar:not(.an-side-collapsed) .split > .split-side {
+    margin-top: var(--sp-4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .an-mode-sidebar.an-admin {
+    transition: none;
+  }
+}
 @media (max-width: 900px) {
+  .an2-toggle,
+  .an-mode-sidebar .an2-toggle {
+    display: none;
+  }
   .an-mode-sidebar.an-admin {
     display: block;
   }

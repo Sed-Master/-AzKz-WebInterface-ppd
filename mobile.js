@@ -1,10 +1,12 @@
 // AzKz portal - phone layout, spacing and the Admin menu (sidebar).
-// Load it LAST in index.html, after images.js:   <script src="mobile.js?v=3"></script>
+// Load it LAST in index.html, after images.js:   <script src="mobile.js?v=4"></script>
 // It changes no other file's logic: it reads the buttons app.js already draws and clicks them for you, so every page
 // keeps working. It loads mobile.css (same folder, same ?v=): raise the number to refresh both.
 //
 //   * Admin menu by screen width:
-//       wider than 900 px  sidebar: a vertical menu on the left, the areas as headings, counters of pending work
+//       wider than 900 px  sidebar: a vertical menu on the left, the areas as headings, counters of pending work.
+//                          The button at its top folds it into a narrow strip of icons (and opens it again). The choice is
+//                          remembered; until you choose, it starts folded on screens narrower than 1100 px.
 //       701 to 900 px      two rows: the 4 areas, then the sections of the active area
 //       up to 700 px       one dropdown with the areas as headings
 //   * Other rows of 3 or more tabs (AKP Shop, AzKz Vault groups, Add to Vault categories): a dropdown on phones.
@@ -154,6 +156,31 @@
   side.setAttribute('aria-label', 'Admin sections');
   adminBox.append(tabRow, side);
   toolbar.append(adminBox);
+
+  // ---------- Fold / open the sidebar (wide screens) ----------
+  const SIDE_KEY = 'portal_admin_side'; // 'open' | 'closed'; nothing saved = automatic by width
+  const narrow = window.matchMedia('(max-width: 1099px)');
+  const savedSide = () => { try { return localStorage.getItem(SIDE_KEY); } catch (e) { return null; } };
+  const isFolded = () => (savedSide() === 'closed' ? true : savedSide() === 'open' ? false : narrow.matches);
+  const toggle = el('button', 'an2-toggle');
+  toggle.type = 'button';
+  toggle.append(el('span', 'an2-ico an2-chev'), el('span', 'an2-name'));
+  function applyFold() {
+    const folded = isFolded();
+    page.classList.toggle('an-side-collapsed', folded);
+    toggle.setAttribute('aria-expanded', String(!folded));
+    const label = folded ? 'Show menu' : 'Hide menu';
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.querySelector('.an2-chev').textContent = folded ? '»' : '«';
+    toggle.querySelector('.an2-name').textContent = label;
+  }
+  toggle.onclick = () => {
+    try { localStorage.setItem(SIDE_KEY, isFolded() ? 'open' : 'closed'); } catch (e) { /* ignore */ }
+    applyFold();
+  };
+  if (narrow.addEventListener) narrow.addEventListener('change', applyFold);
+  applyFold();
   const titleRow = page.querySelector('.page-title');
   const lastTab = {};
   let shape = '';
@@ -209,17 +236,21 @@
         return b;
       }));
       // sidebar
-      side.replaceChildren(...groups.flatMap(g => {
+      side.replaceChildren(toggle, ...groups.flatMap(g => {
         const head = el('p', 'an2-side-head');
-        head.append(g.label);
+        head.append(el('span', 'an2-hl', g.label));
         const n = badge(groupCount(g));
         if (n) head.append(n);
         const list = g.items.map(real => {
           const b = el('button', 'an2-side-item');
           b.type = 'button';
           b.dataset.go = real.dataset.tab;
-          b.title = (META[real.dataset.tab] || [])[1] || '';
-          b.append(el('span', 'an2-ico', (META[real.dataset.tab] || ['•'])[0]), el('span', 'an2-name', plain(real)));
+          const hint = (META[real.dataset.tab] || [])[1] || '';
+          b.title = plain(real) + (hint ? ' - ' + hint : ''); // the folded strip shows only icons
+          b.setAttribute('aria-label', plain(real));
+          const ico = el('span', 'an2-ico', (META[real.dataset.tab] || ['•'])[0]);
+          ico.setAttribute('aria-hidden', 'true');
+          b.append(ico, el('span', 'an2-name', plain(real)));
           const c = badge(pendingOf(real));
           if (c) b.append(c);
           b.onclick = () => click(real.dataset.tab);

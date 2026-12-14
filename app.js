@@ -1674,6 +1674,63 @@ function logTable(entries) {
   box.append(table);
   return box;
 }
+// ---------- Admin > AKP: latest AKP movements, in the same table style as the change log ----------
+(() => {
+  const css = document.createElement('style');
+  css.textContent = '.log-table .log-amt{white-space:nowrap;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:var(--akp)}' +
+    '.log-table .log-amt.neg{color:#ff8e8e}' +
+    '.log-table th.log-amt{color:var(--muted);font-weight:600}' +
+    '@media (max-width:640px){' +
+    '.log-table.ledger-table tr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who amt" "why why" "when by"}' +
+    '.log-table.ledger-table .log-what{grid-area:who;grid-column:auto;min-width:0;overflow-wrap:anywhere}' +
+    '.log-table.ledger-table .log-amt{grid-area:amt}' +
+    '.log-table.ledger-table .log-details{grid-area:why;grid-column:auto}' +
+    '.log-table.ledger-table .log-when{grid-area:when;font-size:.82rem}' +
+    '.log-table.ledger-table .log-who{grid-area:by;justify-self:end;font-size:.82rem}}';
+  document.head.append(css);
+})();
+function ledgerTable(entries) {
+  const box = el('div', undefined, 'log-box');
+  if (!entries.length) { box.append(el('p', 'Nothing here yet', 'muted')); return box; }
+  const table = el('table', undefined, 'log-table ledger-table');
+  const head = el('thead');
+  const hr = el('tr');
+  [['When'], ['Member'], ['AKP', 'log-amt'], ['Reason'], ['By']].forEach(([t, c]) => hr.append(el('th', t, c)));
+  head.append(hr);
+  const body = el('tbody');
+  entries.forEach(x => {
+    const delta = Number(x.delta);
+    const tr = el('tr');
+    const reason = el('td', x.reason || '—', 'log-details');
+    reason.title = x.reason || '';
+    tr.append(
+      el('td', new Date(x.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }), 'log-when'),
+      el('td', x.handle, 'log-what'),
+      el('td', (delta > 0 ? '+' : '') + formatNumber(delta), 'log-amt' + (delta < 0 ? ' neg' : '')),
+      reason,
+      el('td', x.by_handle, 'log-who'));
+    tr.tabIndex = 0;
+    const toggle = () => tr.classList.toggle('open');
+    tr.addEventListener('click', toggle);
+    tr.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); toggle(); } });
+    body.append(tr);
+  });
+  table.append(head, body);
+  box.append(table);
+  return box;
+}
+async function renderLedger(code) {
+  const id = ++renderId;
+  const box = $('admin-ledger-list');
+  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
+    const entries = await api.getAdminLedger(code);
+    if (id !== renderId) return;
+    box.replaceChildren(ledgerTable(entries));
+  } catch (err) {
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+  }
+}
 async function renderLog(code) {
   const id = ++renderId;
   const box = $('admin-log-list');
@@ -3662,11 +3719,7 @@ function resetGrantForm() {
   showGrantSummary();
 }
 async function renderGrant(code) {
-  fill('admin-ledger-list', () => api.getAdminLedger(code), x => card(
-    el('h3', x.handle + '  ' + (x.delta > 0 ? '+' : '') + formatNumber(x.delta) + ' AKP'),
-    el('p', x.reason, 'description'),
-    el('p', new Date(x.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) +
-      ' · by ' + x.by_handle, 'muted')));
+  renderLedger(code);
   try {
     const members = await api.getAdminMembers(code);
     if (code !== state.code) return;
