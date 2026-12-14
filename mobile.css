@@ -1,10 +1,153 @@
-/* AzKz portal - phone layout (up to 700 px wide) and grouped Admin tabs. Loaded by mobile.js, after every other style. */
+/* AzKz portal - spacing, Admin menu layouts and phone layout. Loaded by mobile.js, after every other style. */
 
-/* ---------- Admin: groups of tabs (all screens) ---------- */
+/* =====================================================================
+   1. SPACING SCALE: the same few distances everywhere
+      --sp-1  tight (inside a control group)      --sp-3  between a heading/intro and its content, panel top
+      --sp-2  between a heading and its content   --sp-4  between two sections of a tab
+   ===================================================================== */
+:root {
+  --sp-1: 6px;
+  --sp-2: 10px;
+  --sp-3: 16px;
+  --sp-4: 24px;
+}
+.grid,
+.list,
+.dl-list,
+.auec-list,
+.loot-list {
+  gap: 12px;
+}
+.toolbar {
+  gap: var(--sp-2);
+}
+
+/* A tab (panel): always 16 px under the menu, its first block touches the top of the panel */
+[data-page="shop"] > [id$="-panel"],
+[data-page="shop"] > #review-list,
+[data-page="shop"] > #shop-list,
+[data-page="shop"] > #post-form {
+  margin-top: var(--sp-3);
+}
+[data-page="shop"] [id$="-panel"] > :first-child,
+[data-page="shop"] [id$="-panel"] .split > :first-child,
+[data-page="shop"] [id$="-panel"] .split-side > :first-child {
+  margin-top: 0;
+}
+/* Sections of a tab: 24 px apart. A heading or an intro line sits close to what it introduces. */
+[data-page="shop"] [id$="-panel"] > * + * {
+  margin-top: var(--sp-4);
+}
+[data-page="shop"] [id$="-panel"] > p {
+  margin: 0 0 var(--sp-3);
+}
+[data-page="shop"] [id$="-panel"] > p + *,
+[data-page="shop"] [id$="-panel"] > h2 + * {
+  margin-top: 0;
+}
+/* Headings of a tab: one size, one rhythm */
+[data-page="shop"] [id$="-panel"] h2,
+[data-page="shop"] #review-list h2,
+[data-page="vault"] h2 {
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+[data-page="shop"] [id$="-panel"] h2:first-child,
+[data-page="shop"] [id$="-panel"] .split-side > h2:first-child,
+[data-page="shop"] [id$="-panel"] .feature-admin h2 {
+  margin-top: 0;
+}
+[data-page="shop"] [id$="-panel"] h2 + p,
+[data-page="shop"] [id$="-panel"] h2 + .toolbar {
+  margin-top: 0;
+}
+[data-page="shop"] [id$="-panel"] .split-side > h2 + .grid,
+[data-page="shop"] [id$="-panel"] .split-side > h2 + .list {
+  margin-top: 0;
+}
+/* Forms next to their list */
+@media (min-width: 1200px) {
+  .split {
+    gap: 0 var(--sp-4);
+  }
+  .split > form,
+  [data-page="shop"] [id$="-panel"] .split > form {
+    margin-top: 0;
+  }
+}
+@media (max-width: 1199px) {
+  .split > form {
+    margin-top: 0;
+  }
+  .split > .split-side {
+    margin-top: var(--sp-4);
+  }
+}
+/* IDs of the forms (#grant-form, #event-form...) carry their own 16 px: the panel already provides it */
+[data-page="shop"] [id$="-panel"] .split > form {
+  margin-top: 0 !important;
+}
+#conv-admin {
+  margin-top: var(--sp-4);
+}
+[data-page="shop"] [id$="-panel"] > :empty,
+[data-page="shop"] [id$="-panel"] > .auec-summary:empty {
+  margin: 0;
+}
+[data-page="shop"] [id$="-panel"] > .auec-summary:not(:empty) {
+  margin: var(--sp-2) 0 0;
+}
+[data-page="shop"] [id$="-panel"] > .toolbar + p {
+  margin-top: var(--sp-2);
+}
+/* Cards of a tab never get wider than 640 px (the #grant-form and #mission-form IDs asked for 720) */
+@media (max-width: 1199px) {
+  [data-page="shop"] [id$="-panel"] form.card {
+    max-width: 640px !important;
+  }
+}
+/* Wallet options: same width as the forms (settings cards) next to it */
+.feature-admin {
+  max-width: 640px;
+  width: 100%;
+  margin-bottom: 0;
+}
+/* A restock / mission opened in the details window: room between its text and its border */
+#detail .mission-detail {
+  padding: var(--sp-3) 20px !important;
+}
+#detail .mission-detail > * {
+  margin-top: 0;
+  margin-bottom: var(--sp-2);
+}
+#detail .mission-detail > :last-child {
+  margin-bottom: 0;
+}
+#detail .mission-detail > .goal {
+  margin-top: var(--sp-2);
+}
+#detail .mission-detail > button {
+  margin-top: var(--sp-2);
+}
+.mission-tile {
+  padding: var(--sp-3) 20px;
+}
+.mission-row {
+  padding: 14px 20px;
+}
+#missions-dialog {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+/* =====================================================================
+   2. ADMIN MENU: sidebar > 900 px, area rows 701-900 px, dropdown on phones (see mobile.js)
+   ===================================================================== */
 .an2 {
   flex: 1 1 100%;
   display: grid;
-  gap: 8px;
+  gap: var(--sp-2);
   min-width: 0;
 }
 .an2 .pills {
@@ -12,7 +155,26 @@
   max-width: 100%;
   border-radius: 26px;
 }
-/* The group you are in is outlined; the tab you are on is filled. */
+#tabs.an2-hide {
+  display: none;
+}
+.an2-badge {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e6c366;
+  color: #1a1305;
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+/* The sidebar only shows on wide screens. Phones: see the end of this file. */
+.an2-side {
+  display: none;
+}
 .an2-groups button {
   font-weight: 600;
 }
@@ -21,16 +183,130 @@
   border-color: var(--accent);
   color: var(--text);
 }
-#tabs.an2-hide {
+.an-mode-sidebar .an2-groups,
+.an-mode-sidebar .an2-tabs {
   display: none;
 }
+
+
+/* --- Sidebar --- */
+.an-mode-sidebar.an-admin {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  column-gap: 28px;
+  row-gap: 0;
+  align-items: start;
+}
+.an-mode-sidebar.an-admin > * {
+  grid-column: 2;
+  min-width: 0;
+}
+.an-mode-sidebar.an-admin > .page-title {
+  grid-column: 1 / -1;
+}
+.an-mode-sidebar.an-admin > .toolbar {
+  display: none;
+}
+.an-mode-sidebar.an-admin > .an2 {
+  grid-column: 1;
+  grid-row: 2 / span 60;
+  position: sticky;
+  top: var(--sp-3);
+  margin-top: var(--sp-3);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+.an-mode-sidebar .an2-side {
+  display: grid;
+  gap: 2px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+}
+.an2-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--sp-3) 8px 4px;
+  font-size: .74rem;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.an2-side-head:first-child {
+  margin-top: 4px;
+}
+.an2-side-item {
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+}
+.an2-side-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+.an2-side-item:hover {
+  background: rgba(150, 180, 220, .1);
+}
+.an2-side-item[aria-current="page"] {
+  background: var(--accent);
+  color: #06101d;
+  font-weight: 600;
+}
+.an2-side-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.an2-side-item[aria-current="page"] .an2-badge {
+  background: #06101d;
+  color: #e6c366;
+}
+.an-mode-sidebar.an-admin > .an2 {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(150, 180, 220, .25) transparent;
+}
+.an2-side-item .an2-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.an2-ico {
+  flex: none;
+  width: 1.4em;
+  text-align: center;
+}
+@media (max-width: 900px) {
+  .an-mode-sidebar.an-admin {
+    display: block;
+  }
+  .an-mode-sidebar.an-admin > .toolbar {
+    display: flex;
+  }
+  .an-mode-sidebar.an-admin > .an2 {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .an-mode-sidebar .an2-side {
+    display: none;
+  }
+  .an-mode-sidebar .an2-groups,
+  .an-mode-sidebar .an2-tabs {
+    display: flex;
+  }
+}
+
 
 /* ---------- Dropdown that replaces a row of pills (only phones show it) ---------- */
 .m-pick {
   display: none;
   flex: 1 1 100%;
   min-width: 0;
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-2);
 }
 .m-pick-l {
   display: block;
@@ -53,12 +329,18 @@
   appearance: none;
   background: #111c2e url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'><path d='M1 1.5l6 6 6-6' fill='none' stroke='%2393a3bb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat right 16px center / 14px 9px;
 }
+.an2 > .m-pick {
+  margin: 0;
+}
 
 /* Add to Vault: Submit + its message. Plain on wide screens. */
 .m-bar {
   display: block;
 }
 
+/* =====================================================================
+   3. PHONES (up to 700 px)
+   ===================================================================== */
 @media (max-width: 700px) {
   .m-pick.on {
     display: block;
@@ -66,9 +348,20 @@
   .m-as-select {
     display: none !important;
   }
-  .an2-groups,
-  .an2-tabs {
-    display: none;
+  /* Admin on a phone: the dropdown */
+  .an2 .an2-groups,
+  .an2 .an2-tabs,
+  .an2 .an2-side {
+    display: none !important;
+  }
+  .an-mode-sidebar.an-admin > .toolbar {
+    display: flex;
+  }
+  .feature-admin {
+    max-width: none;
+  }
+  #detail .mission-detail {
+    padding: var(--sp-3) !important;
   }
 
   /* ---------- Page ---------- */
