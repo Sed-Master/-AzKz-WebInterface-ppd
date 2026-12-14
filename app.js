@@ -19,6 +19,121 @@ function card(...children) {
   node.append(...children.filter(Boolean));
   return node;
 }
+
+// ---------- Priority levels: P1 (urgent, gold star), P2 (important, silver star), P3 (normal, cyan star) ----------
+// Missions and items go from 1 (the most urgent) to 3 (normal). Needs patch_08_priority_levels.sql. Without it every mission
+// and item counts as P3, except what was already a priority before (an item with the old star, a restock with nothing
+// in the vault): that one is P1.
+const PRIO_NAMES = { 1: 'Urgent', 2: 'Important', 3: 'Normal' };
+const PRIO_STAR_SHAPE = 'five'; // 'five' = classic 5-point star, 'compass' = the 4-point star of the AzKz logo
+const SVG_NS = 'http://www.w3.org/2000/svg';
+(function addPrioSprite() {
+  const shapes = {"five": "M12.00,1.60L14.91,8.60L22.46,9.20L16.71,14.13L18.47,21.50L12.00,17.55L5.53,21.50L7.29,14.13L1.54,9.20L9.09,8.60Z", "compass": "M12.00,0.50L14.44,9.56L23.50,12.00L14.44,14.44L12.00,23.50L9.56,14.44L0.50,12.00L9.56,9.56Z"};
+  const d = shapes[PRIO_STAR_SHAPE] || shapes.five;
+  const cy = PRIO_STAR_SHAPE === 'compass' ? 12 : 12.6;
+  const look = { 1: ['gold', '#8a5d00', '#fff6cf'], 2: ['silver', '#4a4f55', '#ffffff'], 3: ['cyan', '#04607f', '#eafcff'] };
+  const symbols = [1, 2, 3].map(n => `<symbol id="azp-p${n}" viewBox="0 0 24 24">` +
+    `<path d="${d}" fill="url(#azp-${look[n][0]})" stroke="${look[n][1]}" stroke-width=".9" stroke-linejoin="miter"/>` +
+    `<path d="${d}" fill="none" stroke="${look[n][2]}" stroke-opacity=".55" stroke-width=".5" stroke-linejoin="miter" ` +
+    `transform="translate(12 ${cy}) scale(.8) translate(-12 -${cy})"/></symbol>`).join('');
+  const grad = (id, stops) => `<linearGradient id="azp-${id}" x1="0" y1="0" x2="1" y2="1">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  document.body.insertAdjacentHTML('afterbegin', '<svg id="azp-sprite" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;overflow:hidden"><defs>' +
+    grad('gold', [[0, '#f7e7a3'], [.35, '#e8b429'], [.6, '#f4dd8c'], [1, '#d79a12']]) +
+    grad('silver', [[0, '#f4f4f4'], [.4, '#8f9399'], [.62, '#dcdfe3'], [1, '#6f7378']]) +
+    grad('cyan', [[0, '#d4f9ff'], [.4, '#4de3f0'], [.62, '#8defff'], [1, '#0aa6d8']]) + '</defs>' + symbols + '</svg>');
+})();
+const prioNumber = n => (Number(n) === 1 || Number(n) === 2 || Number(n) === 3 ? Number(n) : 3);
+function prioStar(level, size) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'pstar');
+  svg.setAttribute('width', String(size || 18));
+  svg.setAttribute('height', String(size || 18));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const use = document.createElementNS(SVG_NS, 'use');
+  use.setAttribute('href', '#azp-p' + prioNumber(level));
+  svg.append(use);
+  return svg;
+}
+// The small badge: the colored star and "P1" / "P2" / "P3".
+function prioChip(level) {
+  const n = prioNumber(level);
+  const chip = el('span', undefined, 'pchip p' + n);
+  chip.title = `Priority P${n}: ${PRIO_NAMES[n]}`;
+  chip.append(prioStar(n, 16), document.createTextNode('P' + n));
+  return chip;
+}
+// The three choices as one row of radio buttons (the mission form). Native radios, so the keyboard works as usual.
+function buildPrioSeg(box, name, current) {
+  box.replaceChildren(...[1, 2, 3].map(n => {
+    const label = el('label');
+    const input = el('input');
+    input.type = 'radio';
+    input.name = name;
+    input.value = String(n);
+    input.defaultChecked = n === current;
+    label.append(input, prioStar(n, 18), el('span', `P${n}`), el('small', PRIO_NAMES[n], 'muted'));
+    return label;
+  }));
+}
+// A small menu under a button to choose the level (the Item list). One menu at a time; Escape or a click outside closes it.
+let prioMenuEl = null;
+let prioMenuAnchor = null;
+function closePrioMenu() {
+  if (prioMenuEl) prioMenuEl.remove();
+  if (prioMenuAnchor) prioMenuAnchor.setAttribute('aria-expanded', 'false');
+  prioMenuEl = prioMenuAnchor = null;
+}
+function openPrioMenu(anchor, current, onPick) {
+  const same = prioMenuAnchor === anchor;
+  closePrioMenu();
+  if (same) return;
+  const menu = el('div', undefined, 'prio-menu');
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Priority');
+  [1, 2, 3].forEach(n => {
+    const b = el('button', undefined, 'prio-opt' + (n === current ? ' on' : ''));
+    b.type = 'button';
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', String(n === current));
+    b.append(prioStar(n, 18), el('span', `P${n} · ${PRIO_NAMES[n]}`));
+    b.onclick = () => { const a = anchor; closePrioMenu(); a.focus(); if (n !== current) onPick(n); };
+    b.onkeydown = e => {
+      const all = [...menu.querySelectorAll('button')];
+      const at = all.indexOf(b);
+      if (e.key === 'ArrowDown') { e.preventDefault(); all[(at + 1) % all.length].focus(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); all[(at + all.length - 1) % all.length].focus(); }
+    };
+    menu.append(b);
+  });
+  document.body.append(menu);
+  anchor.setAttribute('aria-expanded', 'true');
+  prioMenuEl = menu;
+  prioMenuAnchor = anchor;
+  placePrioMenu();
+  (menu.querySelector('.on') || menu.querySelector('button')).focus();
+}
+// The menu follows its button (a phone fires scroll and resize events when its address bar shows or hides).
+function placePrioMenu() {
+  if (!prioMenuEl || !prioMenuAnchor) return;
+  if (!prioMenuAnchor.isConnected) { closePrioMenu(); return; }
+  const box = prioMenuAnchor.getBoundingClientRect();
+  if (box.bottom < 0 || box.top > window.innerHeight) { closePrioMenu(); return; }
+  const width = prioMenuEl.offsetWidth;
+  const height = prioMenuEl.offsetHeight;
+  const below = box.bottom + 6 + height <= window.innerHeight;
+  prioMenuEl.style.left = Math.min(Math.max(8, box.right - width), window.innerWidth - width - 8) + 'px';
+  prioMenuEl.style.top = (below ? box.bottom + 6 : Math.max(8, box.top - 6 - height)) + 'px';
+}
+document.addEventListener('click', e => {
+  if (prioMenuEl && !e.target.closest('.prio-menu') && !e.target.closest('[data-prio-anchor]')) closePrioMenu();
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && prioMenuEl) { e.preventDefault(); e.stopPropagation(); const a = prioMenuAnchor; closePrioMenu(); if (a) a.focus(); }
+}, true);
+window.addEventListener('resize', placePrioMenu);
+window.addEventListener('scroll', placePrioMenu, { passive: true });
 // In-app replacement for the browser confirm box. Resolves to true or false.
 function askConfirm(message) {
   const dialog = $('confirm-dialog');
@@ -799,7 +914,7 @@ const vaultPlace = r => {
     // the same columns in the header and in every row, so each value sits under its title
     '.vrow-head,.vrow{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 5.2rem 4.8rem minmax(0,.8fr) 4rem;column-gap:10px;align-items:center;padding:0 14px}' +
     '.vrows.member .vrow-head,.vrows.member .vrow{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 6rem 5.5rem}' +
-    '.vrows.catalog .vrow-head,.vrows.catalog .vrow{grid-template-columns:minmax(0,1fr) 6.6rem 5.4rem 14.2rem}' +
+    '.vrows.catalog .vrow-head,.vrows.catalog .vrow{grid-template-columns:minmax(0,1fr) 6.6rem 5.4rem 14.8rem}' +
     '.vrows.catalog .vrow>.vcell:first-child{white-space:normal}' +
     '.vcell small{display:block;font-size:.76rem;font-weight:400;color:var(--muted)}' +
     '.vcell small.auec{font-size:.82rem;font-weight:600;color:#f0b323}' +
@@ -811,7 +926,7 @@ const vaultPlace = r => {
     '.vwarn{color:#f0b323}.vlab{display:none}' +
     '.vrow>button{justify-self:end;padding:6px 12px}' +
     // fixed slots for the three buttons, so they line up from row to row
-    '.vacts{display:grid;grid-template-columns:7.4rem 2.4rem 3.6rem;gap:6px;justify-self:end}' +
+    '.vacts{display:grid;grid-template-columns:7.4rem 3rem 3.6rem;gap:6px;justify-self:end}' +
     '.vacts button{padding:6px 4px;white-space:nowrap;width:100%;text-align:center;font-size:.85rem}' +
     '@media (max-width:640px){.vrow-head{display:none}' +
     '.vrow,.vrows.member .vrow,.vrows.catalog .vrow{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}' +
@@ -1777,7 +1892,7 @@ const minHint = el('small', '', 'muted');
   const label = el('label', 'Minimum stock in the vault ');
   label.append(minInput, minHint);
   groupSelect.closest('label').after(label,
-    el('p', 'While the vault holds less than this, a "Restock" mission appears by itself (a priority when there is none). Members can add the item to the vault even if it is not being bought. The item needs an Add to Vault price.', 'muted'));
+    el('p', 'While the vault holds less than this, a "Restock" mission appears by itself (one priority level more urgent when there is none). Members can add the item to the vault even if it is not being bought. The item needs an Add to Vault price.', 'muted'));
 })();
 function showMinHint(id) {
   const m = id && catalogMin.get(String(id));
@@ -1805,6 +1920,21 @@ async function loadQualities(code) {
     qualityReady = false; // the Item list keeps working without it
   }
 }
+// Priority level of each item (needs patch_08_priority_levels.sql). Without it the Item list keeps the old star.
+const catalogLevels = new Map(); // item id -> 1..3
+let prioReady = false;
+async function loadPriorityLevels(code) {
+  try {
+    const list = await rpc(code, 'item_priority_levels');
+    if (code !== state.code) return;
+    catalogLevels.clear();
+    list.forEach(x => catalogLevels.set(String(x.id), prioNumber(x.priority_level)));
+    prioReady = true;
+  } catch (err) {
+    prioReady = false; // the Item list keeps working without it
+  }
+}
+const itemLevel = c => (prioReady && catalogLevels.has(String(c.id)) ? catalogLevels.get(String(c.id)) : (c.priority ? 1 : 3));
 async function loadRestock(code) {
   try {
     const list = await rpc(code, 'restock_status');
@@ -2002,6 +2132,22 @@ async function toggleBuying(entry, button) {
     button.disabled = false;
   }
 }
+async function setItemPriority(entry, level, button) {
+  button.disabled = true;
+  const code = state.code;
+  $('status').textContent = 'Saving…';
+  try {
+    await api.setPriorityLevel(code, entry.id, level);
+    if (code !== state.code) return;
+    // The open form would now hold an outdated copy of this item.
+    if (editingEntry && editingEntry.id === entry.id) resetCatalogForm();
+    $('status').textContent = `Priority P${level} saved.`;
+    renderAdmin();
+  } catch (err) {
+    if (code === state.code) $('status').textContent = 'Not saved: ' + err.message;
+    button.disabled = false;
+  }
+}
 async function togglePriority(entry, button) {
   button.disabled = true;
   const code = state.code;
@@ -2047,12 +2193,27 @@ function catalogRow(entry) {
   const toggle = el('button', entry.buying ? 'Stop buying' : 'Start buying', entry.buying ? '' : 'primary');
   toggle.type = 'button';
   toggle.onclick = () => toggleBuying(entry, toggle);
-  const star = el('button', entry.priority ? '★' : '☆', entry.priority ? 'priority-on' : '');
-  star.type = 'button';
-  star.title = entry.priority ? 'Priority (click to remove)' : 'Set priority';
-  star.setAttribute('aria-label', (entry.priority ? 'Remove priority from ' : 'Set priority for ') + entry.item_name);
-  star.setAttribute('aria-pressed', String(!!entry.priority));
-  star.onclick = () => togglePriority(entry, star);
+  let star;
+  if (prioReady) {
+    // P1 (urgent) .. P3 (normal): the button shows the level; a click opens the three choices.
+    const level = itemLevel(entry);
+    star = el('button', undefined, 'prio-btn');
+    star.type = 'button';
+    star.dataset.prioAnchor = '1';
+    star.append(prioStar(level, 18), el('span', String(level)));
+    star.title = `Priority P${level}: ${PRIO_NAMES[level]}. Click to change it`;
+    star.setAttribute('aria-label', `Priority of ${entry.item_name}: P${level}, ${PRIO_NAMES[level]}. Change it`);
+    star.setAttribute('aria-haspopup', 'menu');
+    star.setAttribute('aria-expanded', 'false');
+    star.onclick = () => openPrioMenu(star, level, n => setItemPriority(entry, n, star));
+  } else {
+    star = el('button', entry.priority ? '★' : '☆', entry.priority ? 'priority-on' : '');
+    star.type = 'button';
+    star.title = entry.priority ? 'Priority (click to remove)' : 'Set priority';
+    star.setAttribute('aria-label', (entry.priority ? 'Remove priority from ' : 'Set priority for ') + entry.item_name);
+    star.setAttribute('aria-pressed', String(!!entry.priority));
+    star.onclick = () => togglePriority(entry, star);
+  }
   const edit = el('button', 'Edit');
   edit.type = 'button';
   edit.setAttribute('aria-label', 'Edit ' + entry.item_name);
@@ -2071,7 +2232,7 @@ function showCatalog() {
   const term = $('catalog-search').value.trim().toLowerCase();
   const filter = $('catalog-filter').value;
   const matches = {
-    all: () => true, buying: c => c.buying, priority: c => c.priority,
+    all: () => true, buying: c => c.buying, priority: c => itemLevel(c) < 3,
     'not-buying': c => c.active && !c.buying, disabled: c => !c.active,
   }[filter] || (() => true);
   const filtering = !!term || filter !== 'all';
@@ -2394,7 +2555,7 @@ async function renderCatalog(code) {
   const box = $('admin-catalog-list');
   if (!box.children.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
   try {
-    const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code), loadQualities(code)]);
+    const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code), loadQualities(code), loadPriorityLevels(code)]);
     if (!await loadAdminCatalog(code)) return;
     await prices;
     if (code !== state.code) return;
@@ -2756,17 +2917,18 @@ function markButtons(m) {
 // its progress is the stock in the vault, and it is a priority when the vault has none.
 const isRestock = m => m.kind === 'restock';
 const isRestockPriority = m => isRestock(m) && !!m.priority;
+// P1 (urgent) .. P3 (normal). The server sends priority_level; before patch 08 an empty restock was the only priority (P1).
+const missionLevel = m => { const n = Number(m && m.priority_level); return n >= 1 && n <= 3 ? n : (isRestockPriority(m) ? 1 : 3); };
 // The order of the missions a member sees. What the member marked always comes FIRST ("working on it", then favorites),
-// then the restock missions with nothing in the vault (priority for the Org), then everything else in the order the
-// server gave. The sort is stable, so inside each group the server order is kept.
-const missionRank = m => (m.in_progress ? 0 : m.favorite ? 1 : isRestockPriority(m) ? 2 : 3);
+// then by level: P1, P2, P3, and inside each level the order the server gave. The sort is stable.
+const missionRank = m => (m.in_progress ? 0 : m.favorite ? 1 : 1 + missionLevel(m));
 const orderMissions = list => list.map((m, i) => ({ m, i }))
   .sort((a, b) => (missionRank(a.m) - missionRank(b.m)) || (a.i - b.i)).map(x => x.m);
 // The line under the title of a mission: when it ends, or why a restock mission exists.
 function missionNote(m) {
   const first = (m.items && m.items[0]) || {};
   return isRestock(m)
-    ? (m.priority ? '★ Priority · the vault is out of stock'
+    ? (m.priority ? 'The vault is out of stock'
       : `Open until the vault holds ${amount(first.target)} ${first.unit}`)
     : {
       running: 'Ends in ' + timeLeft(m.ends_at) + ' · ' + dateText(m.ends_at),
@@ -2777,8 +2939,7 @@ function missionNote(m) {
 }
 const missionNoteClass = m => (m.priority ? 'status-pending' : m.phase === 'running' ? 'akp' : 'muted');
 // Why a mission is where it is on the page: the same words as the buttons.
-const missionTagText = m => [isRestockPriority(m) ? '★ Priority restock' : '',
-  m.in_progress ? (isIndividual(m) ? '▶ Taken' : '▶ Working on it') : '',
+const missionTagText = m => [m.in_progress ? (isIndividual(m) ? '▶ Taken' : '▶ Working on it') : '',
   m.favorite ? '★ Favorite' : ''].filter(Boolean).join(' · ');
 // One item of a mission: name, progress bar and (for members) the price and what they delivered.
 function goalRow(m, i, forMember) {
@@ -2815,8 +2976,10 @@ function missionAction(m, forMember) {
 }
 function missionCard(m, forMember) {
   const restock = isRestock(m);
+  const head = el('h3', m.title, 'm-head');
+  head.append(' ', prioChip(missionLevel(m)));
   const node = card(...[
-    el('h3', m.title),
+    head,
     el('p', missionNote(m), missionNoteClass(m)),
     missionRewardLine(m),
     m.description && !restock ? el('p', m.description, 'description') : null,
@@ -2825,7 +2988,7 @@ function missionCard(m, forMember) {
   ].filter(Boolean));
   if (m.in_progress) node.classList.add('tracked');
   if (restock) node.classList.add('restock');
-  if (m.priority) node.classList.add('restock-priority');
+  node.classList.add('prio-' + missionLevel(m));
   return node;
 }
 // ---------- Missions: cards of the same size, or one row per mission ----------
@@ -2855,7 +3018,7 @@ function missionTitle(m) {
 function missionMarks(node, m) {
   if (m.in_progress) node.classList.add('tracked');
   if (isRestock(m)) node.classList.add('restock');
-  if (m.priority) node.classList.add('restock-priority');
+  node.classList.add('prio-' + missionLevel(m));
   node.addEventListener('click', e => { if (!e.target.closest('button, a')) openMissionDetail(m); });
 }
 // opts.forMember: show the price and what the member delivered, and the mark buttons. opts.tag: say why it is here.
@@ -2876,7 +3039,9 @@ function missionTile(m, opts = {}) {
     actions.querySelectorAll('button').forEach(b => { b.title = b.textContent; });
   }
   const tag = opts.tag ? missionTagText(m) : '';
-  const node = card(missionTitle(m), tag ? el('span', tag, 'mission-mark') : null,
+  const titleBar = el('div', undefined, 'm-titlebar');
+  titleBar.append(missionTitle(m), prioChip(missionLevel(m)));
+  const node = card(titleBar, tag ? el('span', tag, 'mission-mark') : null,
     el('p', missionNote(m), 'm-when ' + missionNoteClass(m)), missionRewardLine(m),
     el('p', isRestock(m) ? '' : m.description || '', 'm-desc'), goals, actions);
   node.classList.add('mission-tile');
@@ -2885,7 +3050,7 @@ function missionTile(m, opts = {}) {
 }
 function missionTileCompact(m, opts) {
   const bar = el('div', undefined, 'm-titlebar');
-  bar.append(missionTitle(m));
+  bar.append(missionTitle(m), prioChip(missionLevel(m)));
   const tag = opts.tag ? missionTagText(m) : '';
   if (tag) bar.append(el('span', tag, 'mission-mark'));
   const sell = missionAction(m, false); // only a restock mission has a button here
@@ -2900,7 +3065,7 @@ function missionTileCompact(m, opts) {
 function missionRow(m) {
   const bar = el('div', undefined, 'm-titlebar');
   const tag = missionTagText(m);
-  bar.append(missionTitle(m), ...(tag ? [el('span', tag, 'mission-mark')] : []));
+  bar.append(missionTitle(m), prioChip(missionLevel(m)), ...(tag ? [el('span', tag, 'mission-mark')] : []));
   const info = el('div', undefined, 'm-info');
   info.append(bar, el('p', missionNote(m), 'm-when ' + missionNoteClass(m)));
   const reward = missionRewardLine(m);
@@ -3095,9 +3260,9 @@ $('movements-close').onclick = () => $('movements-dialog').close();
 // of the server); the free places are filled with random running missions, chosen once per session so the page does
 // not change every time it is redrawn.
 let homeRandomIds = [];
-// Fixed missions, in this order: the ones you are working on, your favorites, and then the restock missions with
-// nothing in the vault (priority for the Org). What you marked is never pushed out by a restock mission.
-const isFixedMission = m => m.in_progress || m.favorite || isRestockPriority(m);
+// Fixed missions, in this order: the ones you are working on, your favorites, and then the urgent ones (P1).
+// What you marked is never pushed out by an urgent mission.
+const isFixedMission = m => m.in_progress || m.favorite || missionLevel(m) === 1;
 function homeMissions(missions, limit) {
   const marked = orderMissions(missions.filter(isFixedMission));
   const fixed = marked.slice(0, limit);
@@ -3106,10 +3271,12 @@ function homeMissions(missions, limit) {
   const rest = missions.filter(m => !isFixedMission(m));
   const running = rest.filter(m => m.phase === 'running' || m.phase === 'restock');
   const pool = running.length >= room ? running : rest;
-  // Keep the ones already chosen while they are still in the pool, then draw what is missing.
-  const picked = homeRandomIds.map(id => pool.find(m => m.id === id)).filter(Boolean).slice(0, room);
-  const extra = shuffled(pool.filter(m => !picked.includes(m))).slice(0, room - picked.length);
-  const chosen = picked.concat(extra);
+  // Keep the ones already chosen while they are still in the pool, then draw the rest. P2 goes before P3; inside a
+  // level the kept ones come first.
+  const picked = homeRandomIds.map(id => pool.find(m => m.id === id)).filter(Boolean);
+  const extra = shuffled(pool.filter(m => !picked.includes(m)));
+  const chosen = picked.concat(extra).map((m, i) => ({ m, i }))
+    .sort((a, b) => (missionLevel(a.m) - missionLevel(b.m)) || (a.i - b.i)).map(x => x.m).slice(0, room);
   homeRandomIds = chosen.map(m => m.id);
   return fixed.concat(chosen);
 }
@@ -3229,7 +3396,7 @@ const restockBox = el('section', undefined, 'card restock-box');
 restockBox.append(el('h3', 'Restock missions (automatic)'));
 const restockList = el('div', undefined, 'restock-list');
 restockList.setAttribute('aria-live', 'polite');
-restockBox.append(el('p', 'They are not created by hand: an item with a minimum stock (Item list > Edit) gets one while the vault holds less than that. When the vault has none it is a priority.', 'muted'), restockList);
+restockBox.append(el('p', 'They are not created by hand: an item with a minimum stock (Item list > Edit) gets one while the vault holds less than that. When the vault has none it goes up one priority level (P1 at most).', 'muted'), restockList);
 (() => {
   const panel = $('admin_missions-panel');
   if (panel) panel.prepend(restockBox);
@@ -4134,6 +4301,8 @@ const SELL_TABS = [['operation', 'Operation Assets'], ['wikelo', 'Wikelo Items']
 const BUY_TABS = [['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items']];
 const tradeTabs = () => (tradeMode === 'buy' ? BUY_TABS : SELL_TABS);
 // What the window offers in a tab. Selling: what the Org is buying (never Ores / Gems). Buying: what is in stock.
+// Level of an item of the Add to Vault list (priority_level comes from patch 08; before it, the old flag is P1).
+const buyLevel = b => { const n = Number(b && b.priority_level); return n >= 1 && n <= 3 ? n : (b && b.priority ? 1 : 3); };
 function tradePool(group) {
   if (group === 'services') return [];
   const info = new Map(buyList.map(i => [i.id, i]));
@@ -4142,13 +4311,13 @@ function tradePool(group) {
     : vaultTotals.filter(x => x.vault_group === group && x.vault_group !== 'ores_gems' && x.sellable);
   return base.map(x => {
     const b = info.get(x.id) || {};
-    return { ...x, stock: Number(x.stock), priority: !!b.priority, mission: b.mission || null };
-  }).sort((a, b) => (Number(b.priority) - Number(a.priority)) || a.item_name.localeCompare(b.item_name));
+    return { ...x, stock: Number(x.stock), priority: !!b.priority, level: buyLevel(b), mission: b.mission || null };
+  }).sort((a, b) => (a.level - b.level) || a.item_name.localeCompare(b.item_name));
 }
 const tradeItem = id => {
   const x = vaultTotals.find(v => v.id === id);
   const b = buyList.find(i => i.id === id) || {};
-  return x ? { ...x, stock: Number(x.stock), priority: !!b.priority, mission: b.mission || null } : null;
+  return x ? { ...x, stock: Number(x.stock), priority: !!b.priority, level: buyLevel(b), mission: b.mission || null } : null;
 };
 // Every item counts in whole units / SCU: only whole numbers from 1 to 1,000,000.
 const readQty = text => {
@@ -4212,7 +4381,7 @@ function tradeNote(text, warn) {
   $('trade-empty').className = warn ? 'vwarn' : 'muted';
 }
 const tradeOption = (item, buying) => {
-  const text = `${item.priority ? '★ ' : ''}${item.item_name}${item.quality_min ? ' · ' + qualityText(item.quality_min) : ''} · ${paysAuec(item) ? formatNumber(item.auec_price) + ' aUEC' : amount(item.akp_price) + ' AKP'}/${perUnit(item.unit)}` +
+  const text = `${item.level < 3 ? 'P' + item.level + ' · ' : ''}${item.item_name}${item.quality_min ? ' · ' + qualityText(item.quality_min) : ''} · ${paysAuec(item) ? formatNumber(item.auec_price) + ' aUEC' : amount(item.akp_price) + ' AKP'}/${perUnit(item.unit)}` +
     (buying ? ` · ${qtyText(item.stock, item.unit)} in stock` : '') +
     (item.mission ? (String(item.mission).startsWith('Restock') ? ' · Restock' : ' · Mission') : '');
   const option = new Option(text, item.id);
@@ -4786,6 +4955,8 @@ $('logout').onclick = () => {
   minReady = false;
   catalogQuality.clear();
   qualityReady = false;
+  catalogLevels.clear();
+  prioReady = false;
   ++conversionLoad; ++conversionAdminLoad;
   conversionOptions = null; conversionList = [];
   $('convert-form').reset(); $('convert-msg').textContent = '';
@@ -5019,6 +5190,7 @@ function individualGoalRow(m, i, forMember) {
 
 // ---------- Admin > Missions: type and reward of the mission form ----------
 const msetForm = () => $('mission-form').elements;
+buildPrioSeg($('mission-priority'), 'm_priority', 3);
 function drawMissionSettings() {
   const f = msetForm();
   const individual = f.m_kind.value === 'individual';
@@ -5044,8 +5216,11 @@ function fillMissionSettings(m) {
   f.i_repeatable.checked = !!(m && m.repeatable);
   f.i_partial.checked = !!(m && m.partial);
   f.i_counts.checked = !(m && m.counts_for_general === false);
+  const radio = document.querySelector(`#mission-form input[name="m_priority"][value="${prioNumber(m && m.priority_level)}"]`);
+  if (radio) radio.checked = true;
   // A completed general mission was already paid: its reward cannot change.
   const locked = !!(m && m.completed_at);
+  $('mission-priority-box').disabled = locked;
   $('mission-settings').disabled = locked;
   $('mset-locked').hidden = !locked;
   drawMissionSettings();
@@ -5053,25 +5228,27 @@ function fillMissionSettings(m) {
 const wholeText = value => String(value || '').trim();
 const isWhole = (text, max) => /^[0-9]+$/.test(text) && Number(text) >= 1 && Number(text) <= max;
 // { value: settings to send } | { value: null } (nothing to send) | { error: text }
+const missionFormPriority = () => { const r = document.querySelector('#mission-form input[name="m_priority"]:checked'); return r ? Number(r.value) : 3; };
 function readMissionSettings() {
   if ($('mission-settings').disabled) return { value: null };
   const f = msetForm();
+  const priority = missionFormPriority();
   if (f.m_kind.value === 'individual') {
     const amountText = wholeText(f.i_amount.value);
     const akp = f.i_currency.value === 'akp';
     if (!isWhole(amountText, akp ? 1e9 : 1e12)) return { error: 'Enter the reward of the individual mission as a whole number.' };
     return { value: {
       kind: 'individual', reward_akp: akp ? amountText : '', reward_auec: akp ? '' : amountText,
-      repeatable: f.i_repeatable.checked, partial: f.i_partial.checked, counts_for_general: f.i_counts.checked,
+      repeatable: f.i_repeatable.checked, partial: f.i_partial.checked, counts_for_general: f.i_counts.checked, priority,
     } };
   }
-  if (!f.g_reward.checked) return { value: { kind: 'general', reward_akp: '', reward_auec: '' } };
+  if (!f.g_reward.checked) return { value: { kind: 'general', reward_akp: '', reward_auec: '', priority } };
   const akp = wholeText(f.g_akp.value);
   const auec = wholeText(f.g_auec.value);
   if (!akp && !auec) return { error: 'Enter the bonus in AKP, in aUEC or both, or untick "Bonus when every target is reached".' };
   if (akp && !isWhole(akp, 1e9)) return { error: 'The AKP bonus must be a whole number.' };
   if (auec && !isWhole(auec, 1e12)) return { error: 'The aUEC bonus must be a whole number.' };
-  return { value: { kind: 'general', reward_mode: f.g_mode.value, reward_akp: akp, reward_auec: auec } };
+  return { value: { kind: 'general', reward_mode: f.g_mode.value, reward_akp: akp, reward_auec: auec, priority } };
 }
 ['m_kind', 'g_mode', 'i_currency'].forEach(name => {
   document.querySelectorAll(`#mission-form [name="${name}"]`).forEach(r => r.addEventListener('change', drawMissionSettings));

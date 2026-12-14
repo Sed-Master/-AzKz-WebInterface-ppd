@@ -281,6 +281,8 @@ const api = {
   getAdminCatalog: marker => rpc(marker, 'admin_catalog'),
   saveCatalogItem: d => rpc(d.code, 'save_catalog_item', saveArgs(d)),
   setPriority: (marker, id, priority) => rpc(marker, 'set_priority', { p_item_id: id, p_priority: priority }),
+  // Patch 08: priority level of an item, 1 (urgent) to 3 (normal)
+  setPriorityLevel: (marker, id, level) => rpc(marker, 'set_priority_level', { p_item_id: id, p_level: Number(level) }),
   getAdminInventory: async marker => (await rpc(marker, 'admin_inventory'))
     .map(x => ({ ...x, unit_cost_points: x.unit_cost_points ?? '' })),
   saveInventory: d => rpc(d.code, 'save_inventory', saveArgs(d)),
