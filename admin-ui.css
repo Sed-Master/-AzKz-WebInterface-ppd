@@ -1,0 +1,208 @@
+/* AzKz portal - Admin tabs: one header per tab, forms that can be hidden and one shared look.
+   Loaded by admin-ui.js, after every other style. Only the Admin tabs change. */
+[data-page="shop"] {
+  --ap-radius: 16px;
+}
+
+/* =====================================================================
+   1. TAB HEADER: icon, title and a short description, the same in every tab
+   ===================================================================== */
+.ap-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "ico title act" "ico hint act";
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 0 0 var(--sp-3, 16px);
+  border-bottom: 1px solid var(--line);
+}
+.ap-ico {
+  grid-area: ico;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(77, 227, 240, .35);
+  border-radius: 12px;
+  background: rgba(77, 227, 240, .07);
+  color: var(--akp);
+}
+.ap-ico .ico {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  vertical-align: middle;
+}
+[data-page="shop"] .ap-head h2.ap-title {
+  grid-area: title;
+  margin: 0;
+  font-size: 1.45rem;
+  line-height: 1.2;
+  letter-spacing: .01em;
+}
+[data-page="shop"] .ap-head .ap-hint {
+  grid-area: hint;
+  margin: 0;
+  color: var(--muted);
+  font-size: .92rem;
+  line-height: 1.4;
+}
+.ap-actions {
+  grid-area: act;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2, 10px);
+  justify-content: flex-end;
+}
+.ap-actions:empty {
+  display: none;
+}
+/* Review sales has no panel: its header sits right before its list */
+[data-page="shop"] > .ap-head-review {
+  margin-top: var(--sp-3, 16px);
+}
+[data-page="shop"] > .ap-head-review + #review-list {
+  margin-top: var(--sp-4, 24px);
+}
+
+/* =====================================================================
+   2. SECTIONS INSIDE A TAB: one heading style (cyan marker, like the HUD)
+   ===================================================================== */
+[data-page="shop"] [id$="-panel"] h2:not(.ap-title),
+[data-page="shop"] [id$="-panel"] .split-side > h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+[data-page="shop"] [id$="-panel"] h2:not(.ap-title)::before,
+[data-page="shop"] [id$="-panel"] .split-side > h3::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 1.05em;
+  border-radius: 2px;
+  background: var(--akp);
+  box-shadow: 0 0 8px rgba(77, 227, 240, .45);
+}
+[data-page="shop"] [id$="-panel"] .split-side > h3 {
+  margin: var(--sp-4, 24px) 0 var(--sp-2, 10px);
+  font-size: 1rem;
+}
+[data-page="shop"] [id$="-panel"] .split-side > h3:first-child {
+  margin-top: 0;
+}
+
+/* =====================================================================
+   3. BOXES: the same corners for cards, groups, tables and tools
+   ===================================================================== */
+[data-page="shop"] [id$="-panel"] .card,
+[data-page="shop"] #review-list > .card,
+[data-page="shop"] [id$="-panel"] .vgrp,
+[data-page="shop"] [id$="-panel"] .db-box,
+[data-page="shop"] [id$="-panel"] .db-metric,
+[data-page="shop"] [id$="-panel"] .cleanup,
+[data-page="shop"] [id$="-panel"] .import-box,
+[data-page="shop"] [id$="-panel"] .log-box,
+[data-page="shop"] [id$="-panel"] .log-tools {
+  border-radius: var(--ap-radius);
+}
+
+/* =====================================================================
+   4. FORMS THAT CAN BE HIDDEN
+   ===================================================================== */
+.af-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2, 10px);
+  margin: 0 0 var(--sp-3, 16px);
+}
+.af-head > h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 !important;
+  overflow-wrap: anywhere;
+}
+.af-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 10px;
+  font-size: .85rem;
+  color: var(--muted);
+  background: transparent;
+}
+.af-toggle:hover {
+  color: var(--text);
+  border-color: rgba(77, 227, 240, .45);
+}
+.af-chev {
+  display: inline-grid;
+  place-items: center;
+  line-height: 0;
+  transition: transform .15s;
+}
+.af-chev .ico {
+  width: 1.1em;
+  height: 1.1em;
+  margin: 0;
+}
+.af-toggle[aria-expanded="false"] .af-chev {
+  transform: rotate(-90deg);
+}
+/* Hidden: only its title bar stays */
+[data-page="shop"] form.af-collapsed > :not(.af-head) {
+  display: none !important;
+}
+[data-page="shop"] form.card.af-collapsed {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+[data-page="shop"] form.af-collapsed > .af-head {
+  margin: 0;
+}
+/* Next to its list: the list takes the whole width and the form becomes a bar above it */
+[data-page="shop"] [id$="-panel"] .split.af-split-collapsed {
+  display: block;
+}
+[data-page="shop"] [id$="-panel"] .split.af-split-collapsed > form.card.af-collapsed {
+  max-width: none !important;
+  width: 100%;
+}
+[data-page="shop"] [id$="-panel"] .split.af-split-collapsed > .split-side {
+  margin-top: var(--sp-3, 16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-chev {
+    transition: none;
+  }
+}
+
+/* =====================================================================
+   5. PHONES (up to 700 px)
+   ===================================================================== */
+@media (max-width: 700px) {
+  .ap-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "ico title" "hint hint" "act act";
+    row-gap: 6px;
+  }
+  .ap-ico {
+    width: 38px;
+    height: 38px;
+  }
+  .ap-actions {
+    justify-content: stretch;
+  }
+  .ap-actions > * {
+    flex: 1 1 auto;
+  }
+  .af-toggle {
+    padding: 0 12px;
+  }
+}
