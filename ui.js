@@ -1,5 +1,5 @@
 // AzKz portal - layout helpers that run after app.js: phone layout and Admin sidebar (was mobile.js),
-// icons (was icons.js) and Admin tab headers / hideable forms (was admin-ui.js). Styles: styles.css.
+// icons (was icons.js), Admin tab headers / hideable forms (was admin-ui.js) and the Tools menu. Styles: styles.css.
 
 // ===== mobile.js =====
 try {
@@ -696,3 +696,31 @@ try {
   };
 })();
 } catch (err) { console.error('[admin-ui.js]', err); }
+  // ===== tools menu =====
+  try {
+  // AzKz menu > Tools: a folded line that opens the list of external tools. The links are written in index.html
+  // (#tools-list); the wrapper has "data-user", so only signed-in users see it. It folds again when the menu closes.
+  (() => {
+    const menu = document.getElementById('brand-menu');
+    const toggle = document.getElementById('tools-toggle');
+    const list = document.getElementById('tools-list');
+    if (!menu || !toggle || !list) return;
+    const open = on => {
+      list.hidden = !on;
+      toggle.setAttribute('aria-expanded', String(on));
+    };
+    // The page closes every menu on a click that is not on a page button: this one is only a switch.
+    toggle.addEventListener('click', e => { e.stopPropagation(); open(list.hidden); });
+    new MutationObserver(() => { if (menu.hidden) open(false); }).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+    // Arrow keys move through the visible items of the menu.
+    menu.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const items = [...menu.querySelectorAll('[role="menuitem"]')].filter(n => n.offsetParent !== null);
+      if (!items.length) return;
+      const at = items.indexOf(document.activeElement);
+      const next = e.key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length - 1 : at - 1);
+      e.preventDefault();
+      items[next].focus();
+    });
+  })();
+  } catch (err) { console.error('[tools menu]', err); }

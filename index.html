@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=97">
+  <link rel="stylesheet" href="styles.css?v=98">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -55,6 +55,23 @@
   <div id="brand-menu" class="brand-menu" role="menu" aria-label="Pages" hidden>
     <button type="button" role="menuitem" data-view="landing" data-visitor>Landing</button>
     <button type="button" role="menuitem" data-view="about">About us</button>
+    <div class="brand-tools" data-user hidden>
+      <div class="brand-menu-sep" role="separator"></div>
+      <button type="button" role="menuitem" id="tools-toggle" class="brand-tools-toggle" aria-expanded="false" aria-controls="tools-list">Tools <span class="tools-caret" aria-hidden="true" data-noicons>▾</span></button>
+      <div id="tools-list" class="brand-tools-list" role="group" aria-label="Tools" hidden>
+        <p class="brand-tools-group" role="presentation">Economy</p>
+        <a role="menuitem" class="brand-tool" href="https://uexcorp.space/" target="_blank" rel="noopener noreferrer"><span>UEX Corp ↗</span><small>Prices, trade routes, refineries</small></a>
+        <a role="menuitem" class="brand-tool" href="https://sc-trade.tools/" target="_blank" rel="noopener noreferrer"><span>SC Trade Tools ↗</span><small>Trade routes and item finder</small></a>
+        <p class="brand-tools-group" role="presentation">Ships</p>
+        <a role="menuitem" class="brand-tool" href="https://www.spviewer.eu/" target="_blank" rel="noopener noreferrer"><span>SPViewer ↗</span><small>Ship performance and comparison</small></a>
+        <a role="menuitem" class="brand-tool" href="https://erkul.games/" target="_blank" rel="noopener noreferrer"><span>Erkul ↗</span><small>DPS calculator and loadouts</small></a>
+        <a role="menuitem" class="brand-tool" href="https://fleetyards.net/" target="_blank" rel="noopener noreferrer"><span>FleetYards ↗</span><small>Ship database and fleets</small></a>
+        <p class="brand-tools-group" role="presentation">Universe</p>
+        <a role="menuitem" class="brand-tool" href="https://robertsspaceindustries.com/en/starmap" target="_blank" rel="noopener noreferrer"><span>ARK Starmap ↗</span><small>Official 3D star map</small></a>
+        <a role="menuitem" class="brand-tool" href="https://starcitizen.tools/" target="_blank" rel="noopener noreferrer"><span>Star Citizen Wiki ↗</span><small>Community wiki</small></a>
+        <a role="menuitem" class="brand-tool" href="https://starmap.space/" target="_blank" rel="noopener noreferrer"><span>starmap.space ↗</span><small>Community map of locations</small></a>
+      </div>
+    </div>
   </div>
   <form id="handle-form" class="card" hidden>
     <h3>One last step</h3>
@@ -550,6 +567,6 @@
 <script src="config.js?v=88"></script>
 <script src="org.js?v=90"></script>
 <script src="app.js?v=118"></script>
-<script src="ui.js?v=4"></script>
+<script src="ui.js?v=5"></script>
 </body>
 </html>

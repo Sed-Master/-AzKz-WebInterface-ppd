@@ -3530,3 +3530,70 @@ button.danger {
 .bu-head select {
   width: auto;
 }
+
+/* ======================================================================
+   AzKz menu: Tools (external links, signed-in users only)
+   ====================================================================== */
+.brand-menu {
+  max-height: calc(100vh - 88px);
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
+}
+.brand-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+.brand-menu .brand-tools-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tools-caret {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: .75rem;
+  color: var(--muted);
+  transition: transform .15s;
+}
+.brand-tools-toggle[aria-expanded="true"] .tools-caret {
+  transform: rotate(180deg);
+}
+.brand-tools-list {
+  display: grid;
+  margin: 0 0 4px 12px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.brand-tools-group {
+  margin: 8px 10px 2px;
+  color: var(--muted);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.brand-tools-group:first-child {
+  margin-top: 2px;
+}
+.brand-tool {
+  display: grid;
+  gap: 1px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+.brand-tool:hover,
+.brand-tool:focus-visible {
+  background: #17283f;
+}
+.brand-tool > small {
+  color: var(--muted);
+  font-size: .76rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tools-caret {
+    transition: none;
+  }
+}
