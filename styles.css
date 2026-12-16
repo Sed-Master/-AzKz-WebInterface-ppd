@@ -4252,3 +4252,275 @@ textarea,
 .dt-stack .dt-note {
   min-width: 130px;
 }
+
+/* ======================================================================
+   Add to Vault / Buy from Org: the items on the left, "Your order" on the right
+   ====================================================================== */
+#trade-dialog {
+  width: min(1040px, calc(100% - 24px));
+}
+.trade-help {
+  margin: 0 0 8px;
+}
+.trade-link {
+  display: inline;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  text-decoration: underline;
+}
+.trade-more {
+  margin: 0 0 10px;
+  padding: 2px 12px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+}
+.trade-panes {
+  display: none;
+}
+.trade-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 10px;
+}
+.trade-cat {
+  min-width: 0;
+}
+#trade-search {
+  display: block;
+  width: 100%;
+  margin: 10px 0 6px;
+}
+#trade-empty:empty {
+  display: none;
+}
+.trade-items {
+  display: grid;
+  gap: 2px;
+  max-height: min(54vh, 480px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.titem {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+.titem:hover {
+  background: rgba(255, 255, 255, .04);
+}
+.titem.in {
+  border-color: rgba(61, 155, 240, .55);
+  background: rgba(61, 155, 240, .08);
+}
+.titem-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.titem-info small {
+  font-size: .82rem;
+}
+.titem-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+}
+.titem-head strong {
+  overflow-wrap: anywhere;
+}
+.titem button {
+  padding: 5px 14px;
+  font-size: .88rem;
+  white-space: nowrap;
+}
+.titem button.titem-on {
+  border-color: rgba(61, 155, 240, .7);
+  color: #9ccdff;
+}
+.trade-order {
+  position: sticky;
+  top: 0;
+  max-width: none;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .025);
+}
+.trade-order > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+.tcount {
+  min-width: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #06101d;
+  font-size: .8rem;
+  font-weight: 800;
+  text-align: center;
+}
+.tline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.tline-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.tline-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+}
+.tline-info small {
+  font-size: .82rem;
+}
+.tstep {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #111c2e;
+}
+.tstep button {
+  width: 32px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.tstep button:hover {
+  background: rgba(255, 255, 255, .07);
+}
+.tstep input {
+  width: 62px;
+  height: 34px;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.tstep input::-webkit-inner-spin-button,
+.tstep input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+.tline.bad .tstep {
+  border-color: rgba(255, 110, 110, .7);
+}
+.tline .rm {
+  width: 30px;
+  min-height: 0;
+  height: 30px;
+  padding: 0;
+  text-align: center;
+}
+#trade-lines > p {
+  margin: 6px 0;
+}
+.trade-order #trade-total {
+  margin: 10px 0 4px;
+}
+.tbal {
+  margin: 8px 0;
+}
+.tbal-bar {
+  height: 8px;
+  border-radius: 9px;
+  background: rgba(127, 150, 180, .22);
+  overflow: hidden;
+}
+.tbal-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--akp);
+}
+.tbal.bad .tbal-bar i {
+  background: #ff8e8e;
+}
+.tbal p {
+  margin: 5px 0 0;
+  font-size: .9rem;
+}
+.tbal.bad p {
+  color: #ff8e8e;
+}
+@media (max-width: 700px) {
+  .trade-panes {
+    display: flex;
+    width: 100%;
+    margin: 6px 0 0;
+  }
+  .trade-panes button {
+    flex: 1 1 0;
+  }
+  .trade-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trade-grid[data-pane="items"] .trade-order,
+  .trade-grid[data-pane="order"] .trade-cat {
+    display: none;
+  }
+  .trade-order {
+    position: static;
+  }
+  .trade-items {
+    max-height: none;
+  }
+  .tstep button,
+  .tstep input {
+    height: 44px;
+  }
+  .tline {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tline .rm {
+    grid-column: 2;
+    grid-row: 1;
+    width: 44px;
+    height: 44px;
+  }
+  .tline .tstep {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+.tstep input:focus-visible {
+  outline: none;
+}
+.tstep:focus-within {
+  border-color: var(--accent);
+}

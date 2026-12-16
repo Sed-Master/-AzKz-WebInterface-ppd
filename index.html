@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=116">
+  <link rel="stylesheet" href="styles.css?v=117">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -536,22 +536,31 @@
       <div id="missions-list" class="grid missions-grid"></div>
 </dialog>
 <dialog id="trade-dialog" aria-labelledby="trade-title">
-  <div class="dlg-head"><h3 id="trade-title">Add to Vault</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
-  <p id="trade-help" class="muted"></p>
-  <div id="trade-mission-box" hidden>
+    <div class="dlg-head"><h3 id="trade-title">Add to Vault</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
+    <p class="muted trade-help"><span id="trade-help"></span> <button type="button" id="trade-help-toggle" class="trade-link" aria-expanded="false" aria-controls="trade-help-more">How it works</button></p>
+    <p id="trade-help-more" class="trade-more" hidden></p>
+    <div id="trade-mission-box" hidden>
     <label>Delivery for a mission
       <select id="trade-mission"><option value="">No mission</option></select></label>
     <p id="trade-mission-note" class="muted" aria-live="polite"></p>
   </div>
-  <div class="pills" id="trade-tabs" role="group" aria-label="Category"></div>
-  <label>Add an item
-    <select id="trade-pick" aria-label="Add an item to the order"></select></label>
-  <p id="trade-empty" class="muted" aria-live="polite"></p>
-  <form id="trade-form">
-    <h3 id="trade-cart-title">Selling</h3>
-    <div id="trade-lines"></div>
-    <p id="trade-total" class="sale-total" aria-live="polite"></p>
-    <div id="trade-share" class="share" hidden>
+    <div class="pills trade-panes" id="trade-panes" role="group" aria-label="Show">
+      <button type="button" data-pane="items" aria-pressed="true">Items</button>
+      <button type="button" data-pane="order" aria-pressed="false">Your order<span id="trade-pane-count"></span></button>
+    </div>
+    <div class="trade-grid" id="trade-grid" data-pane="items">
+      <section class="trade-cat" aria-label="Items">
+        <div class="pills" id="trade-tabs" role="group" aria-label="Category"></div>
+        <input id="trade-search" type="search" placeholder="Search items" aria-label="Search items" autocomplete="off">
+        <p id="trade-empty" class="muted" aria-live="polite"></p>
+        <div id="trade-items" class="trade-items"></div>
+      </section>
+      <form id="trade-form" class="trade-order" aria-label="Your order">
+        <h3 id="trade-cart-title">Selling</h3>
+        <div id="trade-lines"></div>
+        <p id="trade-total" class="sale-total" aria-live="polite"></p>
+        <div id="trade-balance" class="tbal" hidden><div class="tbal-bar" aria-hidden="true"><i></i></div><p id="trade-balance-text" aria-live="polite"></p></div>
+        <div id="trade-share" class="share" hidden>
       <span class="share-label">Share the payment with (equal parts)</span>
       <div class="share-chips" id="share-chips"></div>
       <div class="share-drop">
@@ -563,12 +572,13 @@
       </div>
       <p id="share-preview" class="muted" aria-live="polite"></p>
     </div>
-    <label><span id="trade-notes-label">Notes</span>
-      <textarea name="notes" maxlength="500" rows="2"></textarea></label>
-    <button type="submit" class="primary" id="trade-submit">Submit to Org</button>
-    <p id="trade-msg" class="muted" role="status" aria-live="polite"></p>
-  </form>
-</dialog>
+        <label><span id="trade-notes-label">Notes</span>
+          <textarea name="notes" maxlength="500" rows="2"></textarea></label>
+        <button type="submit" class="primary" id="trade-submit">Submit to Org</button>
+        <p id="trade-msg" class="muted" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </dialog>
 <dialog id="detail" aria-label="Listing details">
   <button id="detail-close">Close</button>
   <div id="detail-body"></div>
@@ -587,7 +597,7 @@
 </dialog>
 <script src="config.js?v=88"></script>
 <script src="org.js?v=90"></script>
-<script src="app.js?v=134"></script>
+<script src="app.js?v=135"></script>
 <script src="ui.js?v=10"></script>
 </body>
 </html>

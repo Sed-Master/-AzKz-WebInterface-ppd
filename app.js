@@ -5232,11 +5232,17 @@ function tradeTotal() {
   });
   return total;
 }
+// ---------- Add to Vault / Buy from Org: one floating window ----------
+// Two columns: the items (tabs, search, Add) and "Your order" (quantities, total, share, notes, send).
+// On phones it is one column with two panes: Items | Your order.
+let tradeQuery = ''; // the search text
+let tradePane = 'items'; // phones: items | order
+let tradeAvailable = null; // AKP the member can spend now (balance minus what is reserved); null = not loaded
+const TRADE_MAX_LINES = 20;
+const availableAkp = () => (tradeAvailable !== null ? tradeAvailable : Number((state.user && state.user.points_balance) || 0));
 function drawTradeTotal() {
   const buying = tradeMode === 'buy';
   const total = tradeTotal();
-  const have = state.user && state.user.points_balance;
-  const short = buying && have !== undefined && have !== null && total > Number(have);
   const auecTotal = buying ? 0 : tradeAuecTotal();
   const parts = [];
   if (total || !auecTotal) parts.push(el('span', formatNumber(total) + ' AKP', 'akp'));
@@ -5244,90 +5250,177 @@ function drawTradeTotal() {
     if (parts.length) parts.push(el('span', ' + '));
     parts.push(el('span', formatNumber(auecTotal) + ' aUEC', 'akp'), el('span', ' (no AKP for the aUEC items)', 'muted'));
   }
-  $('trade-total').replaceChildren(el('span', buying ? 'Estimated cost: ' : 'Estimated total: '),
-    ...parts,
-    buying && have !== undefined && have !== null
-      ? el('span', ` · you have ${formatNumber(have)} AKP` + (short ? ' (not enough)' : ''), short ? 'vwarn' : 'muted') : '');
+  $('trade-total').replaceChildren(el('span', buying ? 'Estimated cost: ' : 'Estimated total: '), ...parts);
+  // Buying: how much of the available AKP this order uses, and what is missing.
+  const bal = $('trade-balance');
+  bal.hidden = !buying;
+  if (buying) {
+    const have = availableAkp();
+    const short = total > have;
+    bal.classList.toggle('bad', short);
+    bal.querySelector('i').style.width = Math.min(100, have > 0 ? total / have * 100 : (total ? 100 : 0)) + '%';
+    $('trade-balance-text').textContent = short
+      ? `You need ${formatNumber(total - have)} more AKP (you have ${formatNumber(have)} available).`
+      : `You have ${formatNumber(have)} AKP available` + (total ? `: ${formatNumber(have - total)} left after this order.` : '.');
+  }
   return total;
 }
+const TRADE_HELP = {
+  buy: ['You pay the Item list price in AKP. The AKP are reserved when you send the order.',
+    'You pay the Item list price in AKP. The AKP are reserved as soon as you send the order. An admin hands the items over from the Org vault and approves it: the AKP leave your balance then. Rejected or cancelled: they are released.'],
+  sell: ['Only what the Org is buying is shown, at a fixed price. A reviewer confirms your delivery.',
+    'Only what the Org is buying is shown. The Org pays a fixed AKP price. A reviewer confirms the delivery and enters where the items are. Quantities are whole units / SCU. Items that only have an aUEC price are paid in aUEC in game: they give no AKP.'],
+};
 function drawTradeShell() {
   const buying = tradeMode === 'buy';
+  const help = TRADE_HELP[buying ? 'buy' : 'sell'];
   $('trade-title').textContent = buying ? 'Buy from Org' : 'Add to Vault';
-  $('trade-help').textContent = buying
-    ? 'You pay the Item list price in AKP. The AKP are reserved as soon as you send the order. An admin hands the items over from the Org vault and approves it: the AKP leave your balance then. Rejected or cancelled: they are released.'
-    : 'Only what the Org is buying is shown. The Org pays a fixed AKP price. A reviewer confirms the delivery and enters where the items are. Quantities are whole units / SCU. Items that only have an aUEC price are paid in aUEC in game: they give no AKP.';
+  $('trade-help').textContent = help[0];
+  $('trade-help-more').textContent = help[1];
   $('trade-cart-title').textContent = buying ? 'Buying' : 'Adding to the vault';
   $('trade-notes-label').textContent = buying ? 'Notes (where to meet, when you are online)' : 'Notes (quality, delivery location, availability)';
-  $('trade-submit').textContent = buying ? 'Send purchase order' : 'Add to Vault';
 }
-// Short text under the dropdown: loading, errors, or why there is nothing to pick.
+// Short text under the search: loading, errors, or why there is nothing to pick.
 function tradeNote(text, warn) {
   $('trade-empty').textContent = text || '';
   $('trade-empty').className = warn ? 'vwarn' : 'muted';
 }
-const tradeOption = (item, buying) => {
-  const text = `${item.level < 3 ? 'P' + item.level + ' · ' : ''}${item.item_name}${item.quality_min ? ' · ' + qualityText(item.quality_min) : ''} · ${paysAuec(item) ? formatNumber(item.auec_price) + ' aUEC' : amount(item.akp_price) + ' AKP'}/${perUnit(item.unit)}` +
-    (buying ? ` · ${qtyText(item.stock, item.unit)} in stock` : '') +
-    (item.mission ? (String(item.mission).startsWith('Restock') ? ' · Restock' : ' · Mission') : '');
-  const option = new Option(text, item.id);
-  option.title = item.item_name;
-  return option;
-};
+// One item of the list: picture, name, tags, price and the Add button (or "Added", to take it out again).
+function tradeItemRow(item, buying) {
+  const inCart = tradeCart.some(c => c.id === item.id);
+  const row = el('div', undefined, 'titem' + (inCart ? ' in' : ''));
+  const head = el('div', undefined, 'titem-head');
+  head.append(el('strong', item.item_name));
+  if (item.level < 3) head.append(prioChip(item.level));
+  if (item.quality_min) head.append(el('span', qualityText(item.quality_min), 'qchip'));
+  if (item.mission) head.append(el('span', String(item.mission).startsWith('Restock') ? 'Restock' : 'Mission', 'mission-chip'));
+  const per = perUnit(item.unit);
+  const price = paysAuec(item) ? `${formatNumber(item.auec_price)} aUEC per ${per} (no AKP)` : `${amount(item.akp_price)} AKP per ${per}`;
+  const info = el('div', undefined, 'titem-info');
+  info.append(head, el('small', price + (buying ? ` · ${qtyText(item.stock, item.unit)} in stock` : ''), 'muted'));
+  const button = el('button', inCart ? '✓ Added' : 'Add', inCart ? 'titem-on' : '');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(inCart));
+  button.setAttribute('aria-label', (inCart ? 'Remove ' : 'Add ') + item.item_name);
+  button.title = inCart ? 'Click to take it out of the order' : '';
+  button.onclick = () => toggleTradeItem(item.id);
+  row.append(thumb(item), info, button);
+  return row;
+}
+function drawTradeItems() {
+  const buying = tradeMode === 'buy';
+  const pool = tradePool(tradeGroup);
+  const term = tradeQuery.trim().toLowerCase();
+  const shown = pool.filter(i => !term || `${i.item_name} ${i.category || ''} ${i.quality_min ? qualityText(i.quality_min) : ''}`.toLowerCase().includes(term));
+  tradeNote(!pool.length
+    ? (buying ? 'Nothing in stock in this category.' : 'The Org is not buying anything in this category right now.')
+    : !shown.length ? `No item matches "${tradeQuery.trim()}".` : '');
+  $('trade-items').replaceChildren(...shown.map(i => tradeItemRow(i, buying)));
+}
+// One line of the order: name and tags, quantity with - / +, the value and the remove button.
+function tradeLineNode(c, buying) {
+  const item = tradeItem(c.id);
+  const row = el('div', undefined, 'tline');
+  const name = el('div', undefined, 'tline-name');
+  name.append(el('strong', item ? item.item_name : 'Unknown item'));
+  if (item && item.quality_min) name.append(el('span', qualityText(item.quality_min), 'qchip'));
+  if (!buying && tradeLineInMission(c.id)) name.append(el('span', 'In mission', 'mission-chip'));
+  const per = item ? perUnit(item.unit) : '';
+  const unitText = item ? (paysAuec(item) ? `${formatNumber(item.auec_price)} aUEC per ${per}` : `${amount(item.akp_price)} AKP per ${per}`) : '';
+  const value = el('span', '—', 'muted');
+  const sub = el('small');
+  sub.append(document.createTextNode(unitText + ' · '), value);
+  const info = el('div', undefined, 'tline-info');
+  info.append(name, sub);
+  const qty = el('input');
+  Object.assign(qty, { type: 'number', min: '1', max: '1000000', step: '1', inputMode: 'numeric', placeholder: 'Qty', value: c.qty });
+  // No decimals: the keys that write them are ignored (the wheel and the arrows already move by 1).
+  qty.addEventListener('keydown', e => { if (['.', ',', 'e', 'E', '+', '-'].includes(e.key)) e.preventDefault(); });
+  qty.setAttribute('aria-label', 'Quantity of ' + (item ? item.item_name : ''));
+  const minus = el('button', '−');
+  const plus = el('button', '+');
+  minus.type = plus.type = 'button';
+  minus.setAttribute('aria-label', 'One less ' + (item ? item.item_name : ''));
+  plus.setAttribute('aria-label', 'One more ' + (item ? item.item_name : ''));
+  const step = el('div', undefined, 'tstep');
+  step.append(minus, qty, plus);
+  const refresh = () => {
+    const q = readQty(c.qty);
+    const bad = c.qty !== '' && q === null;
+    const over = !!(buying && item && q && q > item.stock);
+    value.textContent = q && item ? (paysAuec(item) ? formatNumber(lineAuec(q, item.auec_price)) + ' aUEC' : formatNumber(lineValue(q, item.akp_price)) + ' AKP') : bad ? 'invalid' : '—';
+    if (over) value.textContent += ` · only ${amount(item.stock)} in the vault`;
+    value.className = q && !over ? 'akp' : bad || over ? 'vwarn' : 'muted';
+    row.classList.toggle('bad', bad || over);
+    qty.setAttribute('aria-invalid', String(bad || over));
+  };
+  const change = () => { refresh(); drawTradeTotal(); drawTradeSubmit(); drawSharePreview(); };
+  qty.addEventListener('input', () => { c.qty = qty.value; change(); });
+  minus.onclick = () => { c.qty = String(Math.max(1, (readQty(c.qty) || 2) - 1)); qty.value = c.qty; change(); };
+  plus.onclick = () => { c.qty = String(Math.min(1000000, (readQty(c.qty) || 0) + 1)); qty.value = c.qty; change(); };
+  const remove = el('button', '✕', 'rm');
+  remove.type = 'button';
+  remove.setAttribute('aria-label', 'Remove ' + (item ? item.item_name : 'item'));
+  remove.onclick = () => { tradeCart = tradeCart.filter(x => x !== c); drawTrade(); };
+  row.append(info, step, remove);
+  refresh();
+  return row;
+}
+// The send button shows the total when buying, and is off while the order is empty.
+function drawTradeSubmit() {
+  const buying = tradeMode === 'buy';
+  const total = tradeTotal();
+  $('trade-submit').textContent = buying ? 'Send purchase order' + (tradeCart.length && total ? ` · ${formatNumber(total)} AKP` : '') : 'Add to Vault';
+  $('trade-submit').disabled = !tradeCart.length;
+}
+function drawTradePane() {
+  $('trade-grid').dataset.pane = tradePane;
+  document.querySelectorAll('#trade-panes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pane === tradePane)));
+  $('trade-pane-count').textContent = tradeCart.length ? ` (${tradeCart.length})` : '';
+}
 function drawTrade() {
   drawTradeShell();
   const tabs = tradeTabs();
   if (!tabs.some(t => t[0] === tradeGroup)) tradeGroup = tabs[0][0];
   $('trade-tabs').replaceChildren(...tabs.map(([group, label]) => {
-    const b = el('button', label);
+    const b = el('button', `${label} (${tradePool(group).length})`);
     b.type = 'button';
     b.setAttribute('aria-pressed', String(group === tradeGroup));
-    b.onclick = () => { tradeGroup = group; drawTrade(); };
+    b.onclick = () => { tradeGroup = group; tradeQuery = ''; $('trade-search').value = ''; drawTrade(); };
     return b;
   }));
-  const pool = tradePool(tradeGroup);
+  const label = (tabs.find(t => t[0] === tradeGroup) || [0, ''])[1];
+  $('trade-search').placeholder = `Search ${plural(tradePool(tradeGroup).length, 'item', 'items')} in ${label}…`;
+  drawTradeItems();
   const buying = tradeMode === 'buy';
-  // The dropdown lists what is not in the order yet; choosing an item adds it below.
-  const added = new Set(tradeCart.map(c => c.id));
-  const available = pool.filter(item => !added.has(item.id));
-  const pick = $('trade-pick');
-  pick.replaceChildren(new Option(available.length ? `Choose an item to add… (${available.length})` : 'Nothing to add', ''),
-    ...available.map(item => tradeOption(item, buying)));
-  pick.value = '';
-  pick.disabled = !available.length;
-  tradeNote(!pool.length
-    ? (buying ? 'Nothing in stock in this category.' : 'The Org is not buying anything in this category right now.')
-    : !available.length ? 'You added every item of this category.' : '');
   // The chosen items, with their quantities.
-  $('trade-lines').replaceChildren(...(tradeCart.length ? tradeCart.map(c => {
-    const item = tradeItem(c.id);
-    const row = el('div', undefined, 'trade-line');
-    const qty = el('input');
-    Object.assign(qty, { type: 'number', min: '1', max: '1000000', step: '1', inputMode: 'numeric', placeholder: 'Quantity', value: c.qty });
-    // No decimals: the keys that write them are ignored (the wheel and the arrows already move by 1).
-    qty.addEventListener('keydown', e => { if (['.', ',', 'e', 'E', '+', '-'].includes(e.key)) e.preventDefault(); });
-    qty.setAttribute('aria-label', 'Quantity of ' + (item ? item.item_name : ''));
-    const value = el('span', '—', 'muted');
-    const refresh = () => {
-      const q = readQty(c.qty);
-      const bad = c.qty !== '' && q === null;
-      value.textContent = q && item ? (paysAuec(item) ? formatNumber(lineAuec(q, item.auec_price)) + ' aUEC' : formatNumber(lineValue(q, item.akp_price)) + ' AKP') : bad ? 'invalid' : '—';
-      value.className = q ? 'akp' : bad ? 'vwarn' : 'muted';
-      if (buying && item && q && q > item.stock) value.textContent += ` · only ${amount(item.stock)}`;
-    };
-    qty.addEventListener('input', () => { c.qty = qty.value; refresh(); drawTradeTotal(); drawSharePreview(); });
-    const remove = el('button', '✕');
-    remove.type = 'button';
-    remove.setAttribute('aria-label', 'Remove ' + (item ? item.item_name : 'item'));
-    remove.onclick = () => { tradeCart = tradeCart.filter(x => x !== c); drawTrade(); };
-    const name = el('span', item ? item.item_name + (item.quality_min ? ` (${qualityText(item.quality_min)})` : '') : 'Unknown item');
-    if (!buying && tradeLineInMission(c.id)) name.append(' ', el('span', 'In mission', 'mission-chip'));
-    row.append(name, qty, value, remove);
-    refresh();
-    return row;
-  }) : [el('p', buying ? 'Choose the items you want to buy in the list above.' : 'Choose the items you are adding to the vault in the list above.', 'muted')]));
+  $('trade-lines').replaceChildren(...(tradeCart.length ? tradeCart.map(c => tradeLineNode(c, buying))
+    : [el('p', 'Choose the items from the list: they appear here with their quantity.', 'muted')]));
+  $('trade-cart-title').append(' ', el('span', String(tradeCart.length), 'tcount'));
   drawTradeTotal();
   drawTradeExtras();
-  $('trade-submit').disabled = !tradeCart.length;
+  drawTradeSubmit();
+  drawTradePane();
+}
+// Add an item to the order, or take it out when it is already there.
+function toggleTradeItem(id) {
+  const line = tradeCart.find(c => c.id === id);
+  $('trade-msg').textContent = '';
+  if (line) {
+    tradeCart = tradeCart.filter(c => c !== line);
+    drawTrade();
+    return;
+  }
+  if (tradeCart.length >= TRADE_MAX_LINES) {
+    $('trade-msg').textContent = 'An order can have up to 20 items.';
+    return;
+  }
+  tradeCart.push({ id, qty: '' });
+  drawTrade();
+  // Wide screens: the cursor goes to the new quantity (on phones the order is another pane).
+  const inputs = [...$('trade-lines').querySelectorAll('input')];
+  const last = inputs[inputs.length - 1];
+  if (last && last.offsetParent !== null) last.focus();
 }
 // opts.takeId: the take of an individual mission this delivery is for (its items are added to the order).
 async function openTrade(mode, itemId, opts = {}) {
@@ -5336,24 +5429,34 @@ async function openTrade(mode, itemId, opts = {}) {
   const code = state.code;
   tradeMode = mode;
   tradeCart = [];
+  tradeQuery = '';
+  tradePane = 'items';
+  tradeAvailable = null;
   resetTradeExtras();
   $('trade-form').reset();
+  $('trade-search').value = '';
   $('trade-msg').textContent = '';
+  $('trade-help-more').hidden = true;
+  $('trade-help-toggle').setAttribute('aria-expanded', 'false');
+  $('trade-help-toggle').textContent = 'How it works';
   drawTradeShell();
-  $('trade-pick').replaceChildren(new Option('Loading…', ''));
-  $('trade-pick').disabled = true;
+  $('trade-items').replaceChildren(el('p', 'Loading…', 'muted'));
   tradeNote('');
   $('trade-lines').replaceChildren();
   $('trade-submit').disabled = true;
+  drawTradePane();
   $('trade-dialog').showModal();
   try {
-    const [totals, buying] = await Promise.all([
+    const [totals, buying, wallet] = await Promise.all([
       fetchVault(code),
       mode === 'sell' ? api.getBuyList(code) : Promise.resolve(buyList),
+      // Buying: the AKP that can be spent now (what is reserved for other orders is not available).
+      mode === 'buy' ? Promise.resolve(api.getWallet(code)).catch(() => null) : null,
     ]);
     if (code !== state.code) return;
     vaultTotals = totals;
     buyList = buying;
+    tradeAvailable = wallet && wallet.available !== undefined && wallet.available !== null ? Number(wallet.available) : null;
     if (mode === 'sell') {
       await loadTradeExtras(code);
       if (code !== state.code) return;
@@ -5367,31 +5470,28 @@ async function openTrade(mode, itemId, opts = {}) {
       tradeGroup = (tradeTabs().find(t => tradePool(t[0]).length) || tradeTabs()[0])[0];
     }
     if (mode === 'sell' && opts.takeId) chooseTradeMission(opts.takeId);
+    // An item chosen from the vault or a mission: the order is what matters, so a phone starts on it.
+    if (tradeCart.length && window.matchMedia('(max-width: 700px)').matches) tradePane = 'order';
     drawTrade();
     const qty = $('trade-lines').querySelector('input');
-    if (qty) qty.focus();
+    if (qty && qty.offsetParent !== null) qty.focus();
   } catch (err) {
     if (code === state.code) {
-      $('trade-pick').replaceChildren(new Option('Nothing to add', ''));
+      $('trade-items').replaceChildren();
       tradeNote(err.message, true);
     }
   }
 }
 $('trade-close').onclick = () => $('trade-dialog').close();
-// Choosing an item in the dropdown adds it to the order and puts the cursor in its quantity.
-$('trade-pick').addEventListener('change', () => {
-  const id = $('trade-pick').value;
-  if (!id || tradeCart.some(c => c.id === id)) return;
-  if (tradeCart.length >= 20) {
-    $('trade-msg').textContent = 'An order can have up to 20 items.';
-    $('trade-pick').value = '';
-    return;
-  }
-  $('trade-msg').textContent = '';
-  tradeCart.push({ id, qty: '' });
-  drawTrade();
-  const inputs = $('trade-lines').querySelectorAll('input');
-  if (inputs.length) inputs[inputs.length - 1].focus();
+$('trade-search').addEventListener('input', () => { tradeQuery = $('trade-search').value; drawTradeItems(); });
+$('trade-help-toggle').onclick = () => {
+  const open = $('trade-help-more').hidden;
+  $('trade-help-more').hidden = !open;
+  $('trade-help-toggle').setAttribute('aria-expanded', String(open));
+  $('trade-help-toggle').textContent = open ? 'Hide details' : 'How it works';
+};
+document.querySelectorAll('#trade-panes button').forEach(b => {
+  b.onclick = () => { tradePane = b.dataset.pane; drawTradePane(); };
 });
 $('trade-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -5408,7 +5508,7 @@ $('trade-form').addEventListener('submit', async e => {
   const missionProblem = tradeMissionProblem();
   if (missionProblem) { msg.textContent = missionProblem; return; }
   const total = tradeTotal();
-  if (tradeMode === 'buy' && total > Number(state.user.points_balance || 0)) { msg.textContent = `Not enough AKP: this order costs ${formatNumber(total)} AKP and you have ${formatNumber(state.user.points_balance || 0)}.`; return; }
+  if (tradeMode === 'buy' && total > availableAkp()) { msg.textContent = `Not enough AKP: this order costs ${formatNumber(total)} AKP and you have ${formatNumber(availableAkp())} available.`; return; }
   const button = $('trade-submit');
   button.disabled = true;
   msg.textContent = 'Submitting…';
