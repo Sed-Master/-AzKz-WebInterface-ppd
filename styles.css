@@ -22,8 +22,17 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: system-ui, sans-serif;
+  font-family: 'azkzfont', sans-serif;
   color: var(--text);
+}
+
+/* Adding a custom font from fonts folder, font is a ttf named azkzfont */
+@font-face {
+font-family: 'azkzfont';
+src: url('./fonts/azkzfont.ttf') format('truetype');
+font-weight: normal;
+font-style: normal;
+font-display: swap;
 }
 
 /* Background layers: still image, then video, then the gradient on top. */
