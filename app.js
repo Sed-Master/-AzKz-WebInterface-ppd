@@ -1,7 +1,56 @@
-// AzKz portal - data access (was api.js) and the whole portal (app.js, loot.js, landing.js, images.js).
-// Each add-on at the end is in its own try block: if one fails, the rest of the portal keeps working.
-// Portal data layer (Supabase).
-// The only layer that knows where the data comes from. Settings are in config.js.
+// =====================================================================================================================
+// AzKz portal - app.js: data access and every page of the portal.
+//
+// LOAD ORDER (index.html):  config.js -> org.js -> app.js -> ui.js          Styles: styles.css (one file).
+//   config.js  SUPABASE_URL and SUPABASE_KEY (publishable key only).
+//   org.js     ORG: texts, links and media of the public pages (Landing, About us).
+//   app.js     this file.  ui.js  sidebar / phone layout, icons, Admin tab headers, Tools menu (runs after app.js).
+//
+// SERVER: Supabase (PostgreSQL). Every read and write goes through rpc(name, args) to a SECURITY DEFINER function;
+//   the server repeats every check. Base schema: azkz_install.sql. Later changes: patch_06 ... patch_15 (each one says
+//   in a comment here where it is needed). A call to a function that is not installed fails softly with a message.
+//
+// MAP OF THIS FILE (search the section titles, they start with "// ----------"):
+//   Session / Discord sign-in / Manual sign-in  keepSession, accessToken, rpc, startLogin, finishLogin, manualLogin
+//   Data                                         api.* : one wrapper per server function (the only place with names)
+//   Admin lists as tables                        dtTable, dtRow, dtCell, fillTable + the row builders of Shop listings,
+//                                                Events, Members, Open requests, Deliveries, aUEC to pay, Missions
+//   Priority levels and shared helpers           prioChip, askConfirm, image, openDetail (listing window), requestCard,
+//                                                receivedRow (Open requests table), showDetail (detail window), fill
+//   Admin > Database                             health checks, table sizes, cleanup of old notifications
+//   Wallet / Convert AKP to aUEC                 loadWallet, openWallet, send AKP, drawConversions, cancelConversion
+//   Org vault (Admin > Inventory)                inventory form (editItem, resetInventoryForm), grouped list
+//                                                (showVault, vaultRowNode, vaultGroup), filters, Expand / Collapse,
+//                                                "1 column / 2 columns" (listColControl, drawListCols), Move (openMove)
+//   Vault cleanup                                Patch cleanup box: request, review and delete vault rows
+//   AKP Shop and AzKz Vault                      Buy from Org cards, member vault page (renderVault, drawVault),
+//                                                change log and Latest AKP movements tables
+//   Item list                                    item form (price, aUEC price, vault group, minimum stock, quality,
+//                                                priority), delete an item, grouped list (showCatalog), import sheet
+//   Notifications                                bell panel: loadNotifications, markRead, clearNotifications
+//   Home page / Missions / My Account            missionCard, missionTile, openMissionDetail, markButtons,
+//                                                My movements (openMovements, openMovement), renderHome
+//   Events and missions (admins)                 event form, mission form (items, priority, type), Results window
+//   AKP management (admins)                      Give or remove AKP (grant list, multi-select), conversions review
+//   Party Logs                                   logs sent by the desktop app, delete my own logs
+//   Add to Vault / Buy from Org                  the trade window: openTrade, drawTrade, tradeLineNode, submit
+//   Review sales                                 reviewCard (approve / reject), purchase stock source (patch 13)
+//   render()                                     draws the current view; every change of state ends calling it
+//   Sign-in, AzKz menu, handle window            startDiscordLogin, brand menu, syncHandleDialog (first sign-in)
+//   Missions: rewards                            missionRewardLine (cards), missionRewardPanel (details window)
+//   Mission form type and reward                 drawMissionSettings, fillMissionSettings, readMissionSettings
+//   Add to Vault extras                          delivery for an individual mission, split with other members
+//   Wallet options / Deliveries / aUEC to pay    SQL-only switches shown read-only, delivery register, payouts
+//   Animated background                          one image or clip per section
+//   Party loot and game links                    review of party loot (Directors / Executives), player links
+//   Landing and About us                         public pages built from ORG (window.renderLanding, renderAbout)
+//   Image uploads                                upload boxes of Events / Item list, Admin > Images (bulk + gallery)
+//
+// The last three parts are each in their own try block: if one fails, the rest of the portal keeps working.
+// window.AzKzApp = { state, render, ... } is read by ui.js and by the Landing part.
+// =====================================================================================================================
+
+// ---------- Data layer (Supabase): the only part that knows where the data comes from ----------
 
 const SESSION_STORE = 'portal_sb';
 const PKCE_STORE = 'portal_pkce';
@@ -135,7 +184,7 @@ async function finishLogin(authCode) {
 }
 
 // ---------- Manual sign-in (testing only) ----------
-// Works only while the database switch is on (see 07_manual_login.sql). The password goes to Supabase Auth
+// Works only while the database switch is on (see azkz_install.sql). The password goes to Supabase Auth
 // and is never stored here. Returns the marker of the new session, like finishLogin.
 async function manualLogin(email, password) {
   const data = await call('/auth/v1/token?grant_type=password', { body: { email, password } });
@@ -888,7 +937,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Stock moved|Handle changed|Add to Vault delivery sent|Mission (taken|left)|aUEC marked|AKP transfers (on|off))/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Vault row deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Stock moved|Handle changed|Add to Vault delivery sent|Mission (taken|left)|aUEC marked|AKP transfers (on|off))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -932,7 +981,7 @@ function openDetail(x) {
     x.seller && !isOrg ? rsiLink(x.seller) : null,
   ];
   $('detail-body').replaceChildren(...parts.filter(Boolean), ...requestButtons(x));
-  $('detail').showModal();
+  showDetail();
 }
 // Card with a background image; opens from its button or by clicking it.
 function imageCard(x, ...body) {
@@ -981,7 +1030,7 @@ function requestButtons(x) {
         try {
           await api.createRequest({ code, post_type: x.type, post_id: x.id, currency, expected_amount: value });
           if (code !== state.code) return;
-          message.textContent = 'Request sent. Follow it in your account menu, under Requests.';
+          message.textContent = 'Request sent. Follow it in My movements.';
           refreshUser();
         } catch (err) {
           message.textContent = err.message;
@@ -1075,6 +1124,12 @@ function requestCard(r) {
     buttons.children.length ? buttons : null,
   ].filter(Boolean));
 }
+// The floating detail window (listings, missions, movements, results): its accessible name is its first heading.
+function showDetail() {
+  const heading = $('detail-body').querySelector('h2, h3');
+  $('detail').setAttribute('aria-label', heading ? heading.textContent.trim().slice(0, 120) : 'Details');
+  $('detail').showModal();
+}
 // A request opened from My movements shows its buttons inside the floating detail window.
 let detailRequest = false;
 // Admin > Open requests: the requests the Org has to answer (needs the right to answer them).
@@ -1086,10 +1141,23 @@ async function renderReceived(code) {
     const data = await api.getMyRequests(code);
     if (id !== renderId || code !== state.code) return;
     const list = data.received || [];
-    box.replaceChildren(...(list.length ? list.map(requestCard) : [el('p', 'Nothing waiting for an answer.', 'muted')]));
+    box.replaceChildren(list.length ? dtTable(RECEIVED_COLS, list.map(receivedRow)) : el('p', 'Nothing waiting for an answer.', 'muted'));
   } catch (err) {
     if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
+}
+// Admin > Open requests > Waiting for an answer: one row per request; "Open" shows the full card (price, buttons)
+// in the floating detail window, which closes by itself when the request changes.
+const RECEIVED_COLS = [{ label: 'Request' }, { label: 'Status' }, { label: 'Price' }, { label: 'Buyer' }, { label: 'Created' },
+  { sr: 'Actions', cls: 'dt-end' }];
+function receivedRow(r) {
+  const kinds = { item: 'Shop item', service: 'Shop service', custom: 'Custom service' };
+  const price = r.amount === null ? 'No price yet' : formatNumber(r.amount) + ' ' + currencyName(r.currency);
+  const open = el('button', r.actions && r.actions.length ? 'Open' : 'View', r.actions && r.actions.includes('quote') && r.status === 'quote' ? 'primary' : '');
+  open.onclick = () => openMovement(requestCard(r), true);
+  return dtRow([dtCell(dtTwo(r.title, kinds[r.post_type] || ''), 'dt-main', r.details || r.title),
+    dtCell(el('span', STATUS_NAMES[r.status] || r.status, 'status-' + r.status)), dtCell(price, 'dt-nowrap'),
+    dtCell(r.counterpart || '—'), dtCell(dtDate(r.created_at), 'dt-nowrap'), dtCell(dtButtons(open), 'dt-end')]);
 }
 function updatePreview() {
   const id = $('post-form').elements.catalog_id.value;
@@ -1176,8 +1244,8 @@ const LEGACY_TABS = { offers: 'wikelo', inventory: 'wikelo', sell: 'wikelo', wal
 // "Custom service" stays switched off until further notice (its code is kept).
 const CUSTOM_SERVICE_ENABLED = false;
 // The order of this list is the order of the AzKz Vault tabs (Ores / Gems last, admins only) and of the Item list selector.
-const GROUP_NAMES = { wikelo: 'Wikelo Items', crafted: 'Crafted Assets', operation: 'Operation Assets', ores_gems: 'Ores / Gems' };
-// ---------- Admin > Database (needs 17_database_maintenance.sql) ----------
+const GROUP_NAMES = { wikelo: 'Wikelo Items', crafted: 'Crafted Items', operation: 'Operation Assets', ores_gems: 'Ores / Gems' };
+// ---------- Admin > Database ----------
 let maintenanceHealth = null;
 let maintenanceTables = [];
 let maintenanceIssue = null;
@@ -1220,7 +1288,7 @@ function drawMaintenance(){
   const detail=el('div',undefined,'db-box'); detail.hidden=!maintenanceIssue; if(maintenanceIssue){detail.append(el('h4',maintenanceIssue.title)); const ul=el('ul'); maintenanceIssue.rows.forEach(x=>ul.append(el('li',issueText(x)))); detail.append(ul);}
   dbList.replaceChildren(head,grid,detail,tables,clean,vacuum);
 }
-async function runMaintenance(){ const code=state.code; dbList.replaceChildren(el('p','Running checks…','muted')); try{ const [h,t,p]=await Promise.all([rpc(code,'admin_database_health'),rpc(code,'admin_database_tables'),rpc(code,'admin_old_notifications_preview')]); if(code!==state.code)return; maintenanceHealth=h;maintenanceTables=Array.isArray(t)?t:[];notificationPreview=p;maintenanceIssue=null;drawMaintenance(); }catch(err){ if(code===state.code)dbList.replaceChildren(el('p',/could not find the function|not found/i.test(err.message)?'Run 17_database_maintenance.sql in Supabase first.':'Could not load: '+err.message)); } }
+async function runMaintenance(){ const code=state.code; dbList.replaceChildren(el('p','Running checks…','muted')); try{ const [h,t,p]=await Promise.all([rpc(code,'admin_database_health'),rpc(code,'admin_database_tables'),rpc(code,'admin_old_notifications_preview')]); if(code!==state.code)return; maintenanceHealth=h;maintenanceTables=Array.isArray(t)?t:[];notificationPreview=p;maintenanceIssue=null;drawMaintenance(); }catch(err){ if(code===state.code)dbList.replaceChildren(el('p',/could not find the function|not found/i.test(err.message)?'Run azkz_install.sql in Supabase first.':'Could not load: '+err.message)); } }
 async function loadMaintenanceIssue(key,title){ const code=state.code; try{const rows=await rpc(code,'admin_maintenance_issues',{p_check:key});if(code!==state.code)return;maintenanceIssue={title,rows:Array.isArray(rows)?rows:[]};drawMaintenance();document.querySelector('#admin-database-list .db-box:not([hidden])')?.scrollIntoView({block:'nearest'});}catch(err){$('status').textContent=err.message;} }
 async function previewOldNotifications(){ const code=state.code; try{notificationPreview=await rpc(code,'admin_old_notifications_preview');if(code===state.code)drawMaintenance();}catch(err){$('status').textContent=err.message;} }
 async function deleteOldNotifications(preview,reason,button){ reason=reason.trim(); if(reason.length<3){$('status').textContent='Write a reason before deleting notifications.';return;} if(!await askConfirm(`Delete ${formatNumber(preview.count)} read notifications older than one year? This cannot be undone.`))return; button.disabled=true; const code=state.code; const ref=notificationDeleteRef||crypto.randomUUID(); notificationDeleteRef=ref; try{const r=await rpc(code,'admin_delete_old_notifications',{p_client_id:ref,p_expected:preview.count,p_reason:reason});if(code!==state.code)return;notificationDeleteRef=null;$('status').textContent=`Cleanup done: ${formatNumber(r.deleted)} old notifications deleted.`;await runMaintenance();}catch(err){if(code===state.code)$('status').textContent='Not deleted: '+err.message;}finally{button.disabled=false;} }
@@ -1361,7 +1429,7 @@ function walletRow(entry) {
     el('span', (delta > 0 ? '+' : '') + formatNumber(delta) + ' AKP', delta > 0 ? 'status-approved' : 'status-rejected'));
   return row;
 }
-// ---------- Convert AKP to aUEC, in the wallet (needs 26_akp_conversion.sql) ----------
+// ---------- Convert AKP to aUEC, in the wallet ----------
 // The AKP leave the balance when the request is sent. An admin sends the aUEC in game and approves it; if it is
 // rejected or cancelled, the AKP come back. The server repeats every check.
 const CONVERSION = 'akp_to_auec';
@@ -1522,8 +1590,8 @@ let adminCatalog = []; // the item list, as last loaded
 let editingEntry = null; // same idea as "editing", for the item list
 let editing = null; // { id, version } of the item being edited, or the reference of a new one
 const stockText = item => 'Stock: ' + item.stock + (item.unit ? ' ' + item.unit : '');
-// ---------- Org vault: one total per item, with who holds it and where (needs 11_inventory_holders.sql) ----------
-// rpc() is the Supabase helper defined in api.js.
+// ---------- Org vault: one total per item, with who holds it and where ----------
+// rpc() is the Supabase helper defined in the Session section at the top of this file.
 const locationText = value => {
   const place = String(value || '').trim();
   if (!place) return 'Location not set';
@@ -1677,14 +1745,46 @@ vaultPlaceFilter.setAttribute('aria-label', 'Filter by location');
 const vaultAttention = el('input');
 vaultAttention.type = 'checkbox';
 const vaultExpand = el('button', 'Expand all');
-vaultExpand.type = 'button';
+const vaultCollapse = el('button', 'Collapse all');
+vaultExpand.type = vaultCollapse.type = 'button';
 const vaultSummary = el('p', '', 'vault-sum');
+// "1 column / 2 columns" for the grouped admin lists (Inventory and Item list), remembered in this browser.
+// Two columns put two groups side by side; a group that is alone on its row always takes the whole width.
+let listCols = 1;
+try { if (localStorage.getItem('portal_list_cols') === '2') listCols = 2; } catch (e) { /* ignore */ }
+const LIST_COL_BOXES = ['admin-inventory-list', 'admin-catalog-list'];
+const listColControls = [];
+function drawListCols() {
+  LIST_COL_BOXES.forEach(id => { const box = $(id); if (box) box.classList.toggle('cols-2', listCols === 2); });
+  listColControls.forEach(seg => seg.querySelectorAll('button').forEach(b =>
+    b.setAttribute('aria-pressed', String(Number(b.dataset.cols) === listCols))));
+}
+function listColControl() {
+  const seg = el('div', undefined, 'col-seg');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Columns');
+  [[1, '1 column'], [2, '2 columns']].forEach(([n, text]) => {
+    const b = el('button', text);
+    b.type = 'button';
+    b.dataset.cols = String(n);
+    b.onclick = () => {
+      listCols = n;
+      try { localStorage.setItem('portal_list_cols', String(n)); } catch (e) { /* ignore */ }
+      drawListCols();
+    };
+    seg.append(b);
+  });
+  listColControls.push(seg);
+  return seg;
+}
 (() => {
-  const check = el('label', undefined, 'check');
+  // A filter that looks like the other buttons; it is still a real checkbox (keyboard and screen readers).
+  const check = el('label', undefined, 'check vatt');
   check.append(vaultAttention, el('span', 'Needs attention'));
   const bar = el('div', undefined, 'vault-tools');
-  bar.append(vaultSearch, vaultHolderFilter, vaultPlaceFilter, check, vaultExpand);
+  bar.append(vaultSearch, vaultHolderFilter, vaultPlaceFilter, check, vaultExpand, vaultCollapse, listColControl());
   $('admin-inventory-list').before(vaultSummary, bar);
+  drawListCols();
 })();
 const vaultFiltering = () => !!(vaultSearch.value.trim() || vaultHolderFilter.value || vaultPlaceFilter.value || vaultAttention.checked);
 function fillVaultFilters() {
@@ -1702,7 +1802,7 @@ function fillVaultFilters() {
 function vaultRowNode(r) {
   const row = el('div', undefined, 'vrow' + (editing && editing.id === r.id ? ' editing' : ''));
   const holder = el('div', undefined, 'vcell');
-  holder.append(el('span', vaultHolderText(r), !r.holder_id || !r.holder_ok ? 'vwarn' : 'akp'));
+  holder.append(el('span', vaultHolderText(r), !r.holder_id || !r.holder_ok ? 'vwarn' : 'vhold'));
   const placeText = vaultPlace(r);
   const place = el('div', undefined, 'vcell' + (placeText.startsWith('Not set') ? ' vwarn' : ''));
   place.append(el('span', 'Location: ', 'vlab'), document.createTextNode(placeText));
@@ -1774,10 +1874,13 @@ function showVault() {
     : [el('p', vaultRows.length ? 'No rows match the search or filters.' : 'Nothing here yet', 'muted')]));
   const holderCount = new Set(vaultRows.map(r => r.holder_id || '')).size;
   vaultSummary.textContent = filtering
-    ? `Showing ${shown} of ${vaultRows.length} rows in ${groups.length} of ${items.size} items`
-    : `${items.size} items · ${vaultRows.length} rows · ${plural(holderCount, 'holder', 'holders')}`;
-  const allOpen = filtering ? vaultClosed.size === 0 : [...items.keys()].every(k => vaultOpen.has(k));
-  vaultExpand.textContent = allOpen && items.size ? 'Collapse all' : 'Expand all';
+    ? `${groups.length} of ${plural(items.size, 'item', 'items')}`
+    : `${plural(items.size, 'item', 'items')} · ${plural(holderCount, 'holder', 'holders')}`;
+  const keys = [...items.keys()];
+  const openCount = filtering ? keys.filter(k => !vaultClosed.has(k)).length : keys.filter(k => vaultOpen.has(k)).length;
+  vaultExpand.disabled = !keys.length || openCount === keys.length;
+  vaultCollapse.disabled = !keys.length || openCount === 0;
+  void shown;
 }
 async function renderVaultAdmin(code) {
   const id = ++renderId;
@@ -1799,12 +1902,13 @@ async function renderVaultAdmin(code) {
   input.addEventListener('input', () => { vaultClosed.clear(); showVault(); });
   input.addEventListener('change', () => { vaultClosed.clear(); showVault(); });
 });
+const vaultKeys = () => [...new Set(vaultRows.map(r => String(r.catalog_item_id || r.item_name)))];
 vaultExpand.onclick = () => {
-  const keys = [...new Set(vaultRows.map(r => String(r.catalog_item_id || r.item_name)))];
-  if (vaultFiltering()) {
-    if (vaultClosed.size === 0) keys.forEach(k => vaultClosed.add(k)); else vaultClosed.clear();
-  } else if (keys.every(k => vaultOpen.has(k))) vaultOpen.clear();
-  else keys.forEach(k => vaultOpen.add(k));
+  if (vaultFiltering()) vaultClosed.clear(); else vaultKeys().forEach(k => vaultOpen.add(k));
+  showVault();
+};
+vaultCollapse.onclick = () => {
+  if (vaultFiltering()) vaultKeys().forEach(k => vaultClosed.add(k)); else vaultOpen.clear();
   showVault();
 };
 // ---------- Move part of a vault row to another holder / location (needs patch 12) ----------
@@ -1901,7 +2005,7 @@ moveDialog.addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-// ---------- Vault cleanup (needs 16_inventory_cleanup.sql) ----------
+// ---------- Vault cleanup ----------
 // Delete one row from the edit form, or clean up several items after a game patch.
 // Small cleanups (1 item, up to 5 vault rows) run at once; bigger ones wait for a second admin.
 const CLEANUP_SMALL_ROWS = 5;
@@ -2093,7 +2197,7 @@ async function loadCleanups(code) {
     if (code !== state.code) return;
     cleanupList = null;
     cleanupError = /could not find the function|not found/i.test(err.message)
-      ? 'Run 16_inventory_cleanup.sql in Supabase to use the cleanup.' : 'Could not load: ' + err.message;
+      ? 'Run azkz_install.sql in Supabase to use the cleanup.' : 'Could not load: ' + err.message;
   }
   showCleanup();
 }
@@ -2164,19 +2268,19 @@ deleteRowButton.onclick = async () => {
     await rpc(code, 'delete_inventory_row', { p_row_id: editing.id, p_reason: deleteRowReason.value });
     if (code !== state.code) return;
     resetInventoryForm();
-    $('status').textContent = 'Item saved. The vault row was deleted.';
+    $('status').textContent = 'Vault row deleted.';
     render();
   } catch (err) {
     if (code === state.code) $('status').textContent = /could not find the function/i.test(err.message)
-      ? 'Run 16_inventory_cleanup.sql in Supabase to delete rows.' : 'Not deleted: ' + err.message;
+      ? 'Run azkz_install.sql in Supabase to delete rows.' : 'Not deleted: ' + err.message;
   } finally {
     deleteRowButton.disabled = false;
   }
 };
-// ---------- AKP Shop: Buy from Org cards, and the AzKz Vault page (needs 19_vault_groups.sql) ----------
+// ---------- AKP Shop: Buy from Org cards, and the AzKz Vault page ----------
 let vaultTotals = []; // totals of the vault with image and group, as members see them (no holder, no location)
 const groupsMissing = list => list.length > 0 && list.every(x => x.vault_group === undefined);
-const STEP19 = 'AzKz Vault needs 19_vault_groups.sql in Supabase.';
+const STEP19 = 'AzKz Vault needs azkz_install.sql in Supabase.';
 async function fetchVault(code) {
   const list = await rpc(code, 'vault_totals');
   if (code !== state.code) return [];
@@ -2556,7 +2660,7 @@ async function renderLog(code) {
   }
 }
 // ----- Item list -----
-// aUEC price of each item (needs 15_item_auec_price.sql). Kept apart from the item, which still saves as before.
+// aUEC price of each item. Kept apart from the item, which still saves as before.
 const catalogAuec = new Map(); // item id -> aUEC price
 let auecReady = false; // false while the prices could not be loaded (step 15 not installed)
 const auecInput = el('input');
@@ -2567,7 +2671,7 @@ Object.assign(auecInput, { name: 'auec_price', type: 'number', min: '1', step: '
   const akp = $('catalog-form').elements.akp_price;
   (akp.closest('label') || akp).after(label);
 })();
-// Vault group of each item (needs 19_vault_groups.sql): where it shows in AzKz Vault and the Add to Vault window.
+// Vault group of each item: where it shows in AzKz Vault and the Add to Vault window.
 const catalogGroups = new Map(); // item id -> group
 let groupsReady = false;
 const groupSelect = el('select');
@@ -2579,7 +2683,7 @@ Object.keys(GROUP_NAMES).forEach(g => groupSelect.add(new Option(
   label.append(groupSelect);
   auecInput.closest('label').after(label);
 })();
-// Minimum stock of each item (needs 21_restock_missions.sql). Below it a "Restock" mission exists by itself.
+// Minimum stock of each item. Below it a "Restock" mission exists by itself.
 const catalogMin = new Map(); // item id -> { min_stock, stock, state }
 let minReady = false;
 const minInput = el('input');
@@ -2589,13 +2693,13 @@ const minHint = el('small', '', 'muted');
   const label = el('label', 'Minimum stock in the vault ');
   label.append(minInput, minHint);
   groupSelect.closest('label').after(label,
-    el('p', 'The item shows in the AzKz Vault as a "Restock" mission: its counter keeps going up after the minimum. Its priority is the one you set for the item (P1 to P3) and it never changes by itself. Members can add the item to the vault even if it is not being bought. The item needs an Add to Vault price.', 'muted'));
+    el('p', 'Shows the item as a Restock mission in the AzKz Vault. Needs a price.', 'muted'));
 })();
 function showMinHint(id) {
   const m = id && catalogMin.get(String(id));
   minHint.textContent = m ? `In the vault now: ${amount(m.stock)}` + (m.state === 'ok' ? ' (the minimum is met)' : m.state === 'paused' ? ' (paused: disabled or no price)' : '') : '';
 }
-// Quality of each item (needs 24_item_quality.sql): the minimum; the maximum is always 1000.
+// Quality of each item: the minimum; the maximum is always 1000.
 const catalogQuality = new Map(); // item id -> minimum quality
 let qualityReady = false;
 const qualityInput = el('input');
@@ -2604,7 +2708,7 @@ Object.assign(qualityInput, { name: 'quality_min', type: 'number', min: '1', max
   const label = el('label', 'Quality (minimum) ');
   label.append(qualityInput);
   minInput.closest('label').after(label,
-    el('p', `For crafted items: members see it as 700-${QUALITY_MAX}Q (the maximum is always ${QUALITY_MAX}). Leave it empty when the item has no quality. To load many items at once, use "Import items from a spreadsheet" above.`, 'muted'));
+    el('p', `Members see it as 700-${QUALITY_MAX}Q. Leave empty if it has none.`, 'muted'));
 })();
 async function loadQualities(code) {
   try {
@@ -2665,7 +2769,7 @@ async function loadAuecPrices(code) {
     auecReady = false; // the AKP list keeps working without it
   }
 }
-// "Delete this item" in the Item list form, shown while an existing item is being edited (needs 20_delete_item.sql).
+// "Delete this item" in the Item list form, shown while an existing item is being edited.
 // It first asks the server what uses the item (also the things the website does not show: listings that were already
 // removed, finished missions, vault rows with no stock). Deleting removes the item together with its shop listings,
 // its mission lines and its vault rows; finished sales and party loot stay as history. Pending sales, pending party
@@ -2686,7 +2790,7 @@ const countText = (n, one, many) => `${formatNumber(n)} ${Number(n) === 1 ? one 
 function describeUses(u) {
   const removes = [];
   if (u.shop_listings) {
-    removes.push(countText(u.shop_listings, 'shop Service', 'shop Service') +
+    removes.push(countText(u.shop_listings, 'shop listing', 'shop listings') +
       (u.shop_removed ? ` (${u.shop_removed} already removed)` : ''));
   }
   const missions = u.missions || [];
@@ -2728,7 +2832,7 @@ async function refreshDeleteUses() {
   } catch (err) {
     if (id !== deleteUsesLoad || editingEntry !== target) return;
     const missing = /could not find the function/i.test(err.message);
-    deleteItemUses.textContent = missing ? 'Run 20_delete_item.sql in Supabase to delete items.' : 'Could not check what uses this item: ' + err.message;
+    deleteItemUses.textContent = missing ? 'Run azkz_install.sql in Supabase to delete items.' : 'Could not check what uses this item: ' + err.message;
     deleteItemUses.className = 'vwarn';
     deleteItemButton.disabled = missing;
   }
@@ -2772,7 +2876,7 @@ deleteItemButton.onclick = async () => {
   } catch (err) {
     if (code === state.code) {
       $('status').textContent = /could not find the function/i.test(err.message)
-        ? 'Run 20_delete_item.sql in Supabase to delete items.' : 'Not deleted: ' + err.message;
+        ? 'Run azkz_install.sql in Supabase to delete items.' : 'Not deleted: ' + err.message;
       refreshDeleteUses();
     }
   }
@@ -2962,7 +3066,17 @@ function showCatalog() {
   }));
   drawCatalogFold();
 }
-// ---------- Import items from a spreadsheet (needs 24_item_quality.sql) ----------
+// ---------- Import items from a spreadsheet ----------
+// The rules of the import, folded under "How it works".
+function importHelp() {
+  const more = el('details', undefined, 'import-help');
+  more.append(el('summary', 'How it works'),
+    el('p', 'Columns: Name, Category, Unit, AKP price, Quality, Group. Only Name is required; a new item also needs a Category. ' +
+      'Items are matched by name: new names are added, existing ones updated. Empty cells change nothing and nothing is deleted.', 'muted'),
+    el('p', `Quality: 700-${QUALITY_MAX}Q or 700. Group: Operation Assets, Wikelo Items, Crafted Items or Ores / Gems ` +
+      `(without one: Crafted Items if it has a quality, otherwise Wikelo Items). Up to ${IMPORT_MAX_ROWS} items at a time.`, 'muted'));
+  return more;
+}
 // The admin pastes the cells of Excel or Google Sheets (or chooses a .csv file). Nothing is saved until the check has
 // no problems and the admin confirms. An item is found by its name; empty cells never change an item.
 const IMPORT_MAX_ROWS = 500;
@@ -3063,7 +3177,7 @@ function parseSheet(text) {
       const key = normKey(group);
       const found = Object.entries(IMPORT_GROUPS).find(([, names]) => names.includes(key));
       if (found) row.vault_group = found[0];
-      else fail(`the group "${group}" is not one of Operation Assets, Wikelo Items, Crafted Assets or Ores / Gems.`);
+      else fail(`the group "${group}" is not one of Operation Assets, Wikelo Items, Crafted Items or Ores / Gems.`);
     }
     if (!row.name) fail('the name is empty.');
     rows.push(row);
@@ -3096,12 +3210,8 @@ importBox.append(el('summary', 'Import items from a spreadsheet'));
 (() => {
   const body = el('div', undefined, 'import-body');
   body.append(
-    el('p', 'Copy the cells from Excel or Google Sheets, header row included, and paste them here, or choose a .csv file. ' +
-      'Columns: Name, Category, Unit, AKP price, Quality, Group. Only the Name is always needed; a new item also needs a Category. ' +
-      'An item is found by its name: a new name is added and an existing one is updated with what the sheet has. ' +
-      'An empty cell never changes an item, and nothing is ever deleted.', 'muted'),
-    el('p', `Quality can be written 700-${QUALITY_MAX}Q or 700. Group can be Operation Assets, Wikelo Items, Crafted Assets or Ores / Gems; ` +
-      'without a group, an item with a quality goes to Crafted Assets and the rest to Wikelo Items. Up to ' + IMPORT_MAX_ROWS + ' items at a time.', 'muted'));
+    el('p', 'Paste the cells from Excel or Google Sheets (with the header row), or choose a .csv file.', 'muted'),
+    importHelp());
   const tools = el('div', undefined, 'toolbar');
   tools.append(importFile, importTemplate);
   const actions = el('div', undefined, 'toolbar');
@@ -3151,7 +3261,7 @@ async function importRun(apply) {
     if (code !== state.code) return;
     importChecked = null;
     importResult.replaceChildren(el('p', /could not find the function/i.test(err.message)
-      ? 'Run 24_item_quality.sql in Supabase to import items.' : (apply ? 'Not imported: ' : 'Could not check: ') + err.message, 'vwarn'));
+      ? 'Run azkz_install.sql in Supabase to import items.' : (apply ? 'Not imported: ' : 'Could not check: ') + err.message, 'vwarn'));
   } finally {
     importCheck.disabled = false;
     if (!importChecked) importGo.disabled = true;
@@ -3253,7 +3363,8 @@ const catalogKeys = () => [...new Set(adminCatalog.map(c => 'cat:' + (c.category
 const catalogExpand = el('button', 'Expand all');
 const catalogCollapse = el('button', 'Collapse all');
 catalogExpand.type = catalogCollapse.type = 'button';
-$('catalog-filter').after(catalogExpand, catalogCollapse);
+$('catalog-filter').after(catalogExpand, catalogCollapse, listColControl());
+drawListCols();
 // Opened / closed groups, so the two buttons show only what they can do.
 function drawCatalogFold() {
   const keys = catalogKeys();
@@ -3313,7 +3424,7 @@ $('catalog-form').addEventListener('submit', async e => {
     let note = '';
     if (auecText !== before) {
       if (!auecReady && !before) {
-        note = ' The aUEC price was not saved: run 15_item_auec_price.sql in Supabase.';
+        note = ' The aUEC price was not saved: run azkz_install.sql in Supabase.';
       } else {
         try {
           await rpc(code, 'set_item_auec_price', { p_item_id: target.id, p_price: auecText });
@@ -3326,7 +3437,7 @@ $('catalog-form').addEventListener('submit', async e => {
     const groupBefore = catalogGroups.get(String(target.id)) || 'wikelo';
     if (groupSelect.value !== groupBefore) {
       if (!groupsReady) {
-        note += ' The vault group was not saved: run 19_vault_groups.sql in Supabase.';
+        note += ' The vault group was not saved: run azkz_install.sql in Supabase.';
       } else {
         try {
           await rpc(code, 'set_item_vault_group', { p_item_id: target.id, p_group: groupSelect.value });
@@ -3340,7 +3451,7 @@ $('catalog-form').addEventListener('submit', async e => {
     const minNow = minText === '' ? '' : String(Number(minText));
     if (minNow !== minBefore) {
       if (!minReady && minText) {
-        note += ' The minimum stock was not saved: run 21_restock_missions.sql in Supabase.';
+        note += ' The minimum stock was not saved: run azkz_install.sql in Supabase.';
       } else if (minReady || minText) {
         try {
           await rpc(code, 'set_item_min_stock', { p_item_id: target.id, p_min: minText === '' ? null : Number(minText) });
@@ -3353,7 +3464,7 @@ $('catalog-form').addEventListener('submit', async e => {
     const qualityBefore = catalogQuality.has(String(target.id)) ? String(catalogQuality.get(String(target.id))) : '';
     if (qualityText_ !== qualityBefore) {
       if (!qualityReady && qualityText_) {
-        note += ' The quality was not saved: run 24_item_quality.sql in Supabase.';
+        note += ' The quality was not saved: run azkz_install.sql in Supabase.';
       } else if (qualityReady || qualityText_) {
         try {
           await rpc(code, 'set_item_quality', { p_item_id: target.id, p_min: qualityText_ === '' ? null : Number(qualityText_) });
@@ -3754,7 +3865,7 @@ function openMissionDetail(m) {
   const firstAction = node.querySelector('button:not([disabled])');
   if (firstAction) firstAction.autofocus = true;
   detailRequest = true;
-  $('detail').showModal();
+  showDetail();
 }
 // The title is a button, so the details can also be opened with the keyboard; the rest of the card opens them with a click.
 function missionTitle(m) {
@@ -3902,7 +4013,7 @@ const linesText = lines => (lines || []).map(l => `${l.item_name} ${amount(l.qua
 function openMovement(node, isRequest) {
   detailRequest = !!isRequest;
   $('detail-body').replaceChildren(node);
-  $('detail').showModal();
+  showDetail();
 }
 async function loadMovements(code) {
   const reviewer = !!(state.user && state.user.can_review);
@@ -3990,7 +4101,7 @@ function drawMovements() {
   const more = rows.length > movementLimit ? el('button', `Show ${Math.min(50, rows.length - movementLimit)} more`) : null;
   if (more) { more.type = 'button'; more.onclick = () => { movementLimit += 50; drawMovements(); }; }
   box.replaceChildren(...(rows.length ? [head, ...list, more].filter(Boolean)
-    : [el('p', movementFilter === 'all' ? 'Nothing yet. Sell items to the Org from the AzKz Vault, or buy from the AKP Shop.'
+    : [el('p', movementFilter === 'all' ? 'Nothing yet. Add items to the vault from the AzKz Vault, or buy from the AKP Shop.'
       : 'Nothing here.', 'muted')]));
 }
 document.querySelectorAll('#movement-filter button').forEach(b => {
@@ -4155,7 +4266,7 @@ restockHead.append(el('strong', 'Restock missions (automatic)'), restockSummary)
 restockBar.append(restockHead, restockToggle);
 const restockBody = el('div', undefined, 'restock-body');
 const restockList = el('div', undefined, 'restock-list');
-restockBody.append(el('p', 'They are not created by hand: an item with a minimum stock (Item list > Edit) shows in the AzKz Vault as a restock mission. Its priority is the one set for the item in Item list (P1 to P3) and it never changes by itself. When the minimum is reached it stays there and keeps counting.', 'muted'), restockList);
+restockBody.append(el('p', 'Created from the minimum stock of each item (Item list > Edit).', 'muted'), restockList);
 restockBox.append(restockBar, restockBody);
 const setRestockOpen = open => {
   restockBody.hidden = !open;
@@ -4194,9 +4305,9 @@ async function renderRestockBox(code) {
     }) : [el('p', 'No item has a minimum stock yet. Set one in Item list > Edit.', 'muted')]));
   } catch (err) {
     if (id !== restockLoad) return;
-    restockSummary.textContent = /could not find the function/i.test(err.message) ? ' · not set up (21_restock_missions.sql)' : ' · could not load';
+    restockSummary.textContent = /could not find the function/i.test(err.message) ? ' · not set up (azkz_install.sql)' : ' · could not load';
     restockList.replaceChildren(el('p', /could not find the function/i.test(err.message)
-      ? 'Run 21_restock_missions.sql in Supabase to use restock missions.' : 'Could not load: ' + err.message, 'muted'));
+      ? 'Run azkz_install.sql in Supabase to use restock missions.' : 'Could not load: ' + err.message, 'muted'));
   }
 }
 // ---------- Events and missions (admins) ----------
@@ -4361,7 +4472,7 @@ function editMissionEntry(m) {
   $('mission-form').scrollIntoView({ block: 'start' });
   f.title.focus();
 }
-// ---------- Admin > Missions: followers and contributors, and the Results window (needs 22_mission_results.sql) ----------
+// ---------- Admin > Missions: followers and contributors, and the Results window ----------
 // The numbers come from the server: who follows a mission (star or "working on it") and who delivered to it. Only admins
 // see them, and the followers are only counted, never named.
 let missionStatsReady = true;
@@ -4380,7 +4491,7 @@ async function loadAdminMissions(code) {
   if (stats.error) {
     missionStatsReady = false;
     missionStatsNote.textContent = /could not find the function/i.test(stats.error.message)
-      ? 'Followers and contributors need 22_mission_results.sql in Supabase.'
+      ? 'Followers and contributors need azkz_install.sql in Supabase.'
       : 'Could not load followers and contributors: ' + stats.error.message;
     missionStatsNote.hidden = false;
     return missions;
@@ -4539,7 +4650,7 @@ function showMissionReport(r) {
   parts.push(bar, message);
   detailRequest = false;
   $('detail-body').replaceChildren(...parts);
-  $('detail').showModal();
+  showDetail();
 }
 async function openMissionReport(m) {
   const code = state.code;
@@ -4549,7 +4660,7 @@ async function openMissionReport(m) {
     showMissionReport(report);
   } catch (err) {
     if (code === state.code) $('status').textContent = /could not find the function/i.test(err.message)
-      ? 'Run 22_mission_results.sql in Supabase to see the results.' : 'Could not load the results: ' + err.message;
+      ? 'Run azkz_install.sql in Supabase to see the results.' : 'Could not load the results: ' + err.message;
   }
 }
 document.querySelectorAll('[data-range]').forEach(button => {
@@ -4727,7 +4838,7 @@ async function renderGrant(code) {
     if (code === state.code) $('status').textContent = err.message;
   }
 }
-// ---------- Admin > AKP: AKP to aUEC conversions (needs 26_akp_conversion.sql) ----------
+// ---------- Admin > AKP: AKP to aUEC conversions ----------
 let conversionAdminLoad = 0;
 const conversionDate = value => new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 // ----- Waiting for payment: a compact table for the column next to the settings form -----
@@ -4787,11 +4898,11 @@ function conversionWaitRow(x) {
   cells.push(dtCell(stack, 'dt-end'));
   return dtRow(cells);
 }
-const CONV_WAIT_TEXT = 'Send the aUEC to the member in game, then approve. Reject to give the AKP back. ';
+const CONV_WAIT_TEXT = 'Send the aUEC in game, then approve. Reject returns the AKP. ';
 function drawConvWaitNote() {
   const note = $('conv-wait-note');
   if (note) note.textContent = CONV_WAIT_TEXT + (portalSettings.admin_self_conversion
-    ? 'You can review your own conversion (the SQL switch admin_self_conversion is on).'
+    ? 'You can review your own (SQL switch on).'
     : 'You cannot review your own conversion.');
 }
 // ----- Latest conversions: a compact table with search and a status filter -----
@@ -4891,7 +5002,7 @@ async function renderConversionsAdmin(code, keepForm) {
   } catch (err) {
     if (id !== conversionAdminLoad || code !== state.code) return;
     $('conv-admin-note').textContent = /could not find the function/i.test(err.message)
-      ? 'Run 26_akp_conversion.sql in Supabase to use conversions.' : 'Could not load the conversions: ' + err.message;
+      ? 'Run azkz_install.sql in Supabase to use conversions.' : 'Could not load the conversions: ' + err.message;
     $('conv-admin-note').hidden = false;
     controls.forEach(c => { c.disabled = true; });
     convSaved = null;
@@ -4983,7 +5094,7 @@ $('grant-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-// ---------- Party Logs: the logs of events and sessions sent from the desktop app (needs 18_org_trade_rework.sql) ----------
+// ---------- Party Logs: the logs of events and sessions sent from the desktop app ----------
 const timeText = value => new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 function logDuration(from, to) {
   const seconds = Math.max(0, Math.round((new Date(to) - new Date(from)) / 1000));
@@ -5024,7 +5135,7 @@ async function openLog(id) {
       ...((log.entries || []).length ? log.entries.map(logEntryNode) : [el('p', 'No extras or missions were logged.', 'muted')]),
       raw,
     ].filter(Boolean));
-    $('detail').showModal();
+    showDetail();
   } catch (err) {
     $('status').textContent = err.message;
   }
@@ -5158,7 +5269,7 @@ async function renderLogs() {
   } catch (err) {
     if (id !== renderId) return;
     box.replaceChildren(el('p', /could not find the function|not found/i.test(err.message)
-      ? 'Party Logs are not set up in this portal yet (18_org_trade_rework.sql).' : 'Could not load: ' + err.message, 'muted'));
+      ? 'Party Logs are not set up in this portal yet (azkz_install.sql).' : 'Could not load: ' + err.message, 'muted'));
   }
 }
 // ---------- Sales to the organization ----------
@@ -5691,7 +5802,7 @@ function reviewCard(sale) {
   noteLabel.append(note);
   // Where the items are now: required to approve a sale. They enter the Vault in your hands at that place.
   const place = el('input');
-  Object.assign(place, { maxLength: 100, placeholder: 'For example: Port Olisar, Hangar 3' });
+  Object.assign(place, { maxLength: 100, placeholder: 'For example: Port Tressler, Hangar 3' });
   place.setAttribute('aria-label', 'Location of the items');
   const placeLabel = el('label', 'Location (required): where the items are now', 'sale-loc');
   placeLabel.append(place);
@@ -5794,7 +5905,7 @@ function openEvent(x) {
     x.location ? el('p', x.location, 'muted') : null,
   ];
   $('detail-body').replaceChildren(...parts.filter(Boolean));
-  $('detail').showModal();
+  showDetail();
 }
 // Wide event banner for the home page: event image as background, title, date and time on the left,
 // description framed in the middle.
@@ -5823,7 +5934,7 @@ function homeEventCard(x, size) {
       x.location ? el('p', x.location, 'muted') : null,
       x.description ? el('p', x.description, 'description') : null,
     ].filter(Boolean));
-    $('detail').showModal();
+    showDetail();
   };
   info.append(more);
   const desc = el('div', undefined, 'hev-desc');
@@ -7009,7 +7120,7 @@ $('auec-pay-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-window.AzKzApp = { state, render, startDiscordLogin, upcomingEvents }; // used by landing.js
+window.AzKzApp = { state, render, startDiscordLogin, upcomingEvents }; // read by ui.js and the Landing part below
 resetMissionForm();
 render();
 finishDiscordLogin().then(returned => {
@@ -7113,10 +7224,9 @@ function backgroundKey() {
 })();
 ;
 
-// ===== loot.js =====
+// ===================================== Party loot and game links =====================================
 try {
-// Party loot in the website (needs 14_party_loot.sql and 18_org_trade_rework.sql; 23_game_links.sql for the links).
-// Load it AFTER app.js.
+// Party loot in the website (server: azkz_install.sql).
 //   * Admin > Review sales: Directors and Executives review the party loot sent from the desktop app.
 //       - The value is the sum of the Item list prices; items without a price are not paid.
 //       - They enter the LOCATION of the loot and the ORGANIZER of the night (both required).
@@ -7184,7 +7294,7 @@ try {
       handle: m.handle, percent: Number(m.percent), eligible: !!m.eligible, is_member: !!m.is_member,
       manual: false, tick: !!m.is_member && !!m.eligible, game_id: m.game_id || null, game_name: m.game_name || '',
     }));
-    // The links exist only once 23_game_links.sql is installed: its answers carry the game id of each player.
+    // The links exist only once azkz_install.sql is installed: its answers carry the game id of each player.
     const linkReady = (entry.members || []).some(m => 'game_id' in m);
     const party = make('ul', undefined, 'loot-party');
     const amounts = new Map();
@@ -7195,7 +7305,7 @@ try {
     const addSelect = make('select');
     addSelect.setAttribute('aria-label', 'Add a member to the party');
     const place = make('input');
-    Object.assign(place, { maxLength: 100, placeholder: 'For example: Port Olisar, Hangar 3' });
+    Object.assign(place, { maxLength: 100, placeholder: 'For example: Port Tressler, Hangar 3' });
     const note = make('input');
     note.maxLength = 500;
 
@@ -7435,11 +7545,11 @@ try {
     } catch (err) {
       if (id !== reviewLoad || code !== appState().code) return;
       review.list.replaceChildren(make('p', notInstalled(err)
-        ? 'Party loot is not set up in this portal yet (14_party_loot.sql and 18_org_trade_rework.sql).'
+        ? 'Party loot is not set up in this portal yet (azkz_install.sql).'
         : 'Could not load: ' + err.message, 'muted'));
     }
   }
-  // ---------- Admin > Members: the game links (needs 23_game_links.sql) ----------
+  // ---------- Admin > Members: the game links ----------
   // Which game id belongs to which portal member. A wrong link pays the wrong person, so an admin can remove it.
   const links = box('Game links', () => loadLinks());
   const linkSearch = make('input');
@@ -7504,7 +7614,7 @@ try {
     } catch (err) {
       if (id !== linkLoad || code !== appState().code) return;
       links.list.replaceChildren(make('p', notInstalled(err)
-        ? 'Game links are not set up in this portal yet (23_game_links.sql).' : 'Could not load: ' + err.message, 'muted'));
+        ? 'Game links are not set up in this portal yet (azkz_install.sql).' : 'Could not load: ' + err.message, 'muted'));
     }
   }
 
@@ -7548,12 +7658,12 @@ try {
   sync();
   syncLinks();
 })();
-} catch (err) { console.error('[loot.js]', err); }
+} catch (err) { console.error('[party loot]', err); }
 
-// ===== landing.js =====
+// ===================================== Landing and About us =====================================
 try {
 // Public pages: Landing (for visitors) and About us. Texts, links and media come from org.js (ORG).
-// It uses these globals from app.js, only when a page is drawn: state, render, startDiscordLogin, upcomingEvents.
+// It uses state, render, startDiscordLogin and upcomingEvents (defined above), only when a page is drawn.
 (function () {
   const byId = id => document.getElementById(id);
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -7896,7 +8006,7 @@ try {
       ctaRow(true))));
   }
 
-  // ----- public entry points, called from render() in app.js -----
+  // ----- public entry points, called from render() above -----
   window.renderLanding = function () {
     const root = byId('landing-root');
     if (!root) return;
@@ -7923,12 +8033,12 @@ try {
     brand.onclick = () => { state.view = 'home'; render(); };
   }
 })();
-} catch (err) { console.error('[landing.js]', err); }
+} catch (err) { console.error('[landing]', err); }
 
-// ===== images.js =====
+// ===================================== Image uploads =====================================
 try {
-// Image uploads for events and items (admins only).
-// Needs 09_images.sql in Supabase. It is loaded AFTER app.js and only adds an upload box to two admin forms:
+// Image uploads for events and items (admins only). Server: azkz_install.sql (storage bucket portal-images).
+// It adds an upload box to two admin forms and builds Admin > Images:
 //   * Admin > Events: the new image is added to the "Image" selector and selected.
 //   * Admin > Item list: a selector of uploaded images fills the "Image" field (the field keeps working as before).
 // Pictures are shrunk in the browser (max 1600 px, WebP) before they are sent, so files stay small.
@@ -8004,9 +8114,9 @@ try {
       let detail = '';
       try { const body = await res.json(); detail = body.message || body.error || ''; } catch (e) { /* not JSON */ }
       if (res.status === 401 || res.status === 403 || /row-level security|unauthorized/i.test(detail)) {
-        throw new Error('Only admins can upload images. If you are an admin, run 09_images.sql in Supabase first');
+        throw new Error('Only admins can upload images. If you are an admin, run azkz_install.sql in Supabase first');
       }
-      if (res.status === 404 || /bucket not found/i.test(detail)) throw new Error('The image storage is not set up yet. Run 09_images.sql in Supabase');
+      if (res.status === 404 || /bucket not found/i.test(detail)) throw new Error('The image storage is not set up yet. Run azkz_install.sql in Supabase');
       if (res.status === 413 || /too large|exceeded/i.test(detail)) throw new Error('The file is too big for the storage (limit 2 MB)');
       throw new Error(detail || 'Upload failed (' + res.status + ')');
     }
@@ -8094,7 +8204,7 @@ try {
       fillPick();
     } catch (err) {
       pick.replaceChildren(new Option('Could not load the uploaded images', ''));
-      itemUpload.say('Could not load the uploaded images: ' + err.message + '. Is 09_images.sql installed?', 'error');
+      itemUpload.say('Could not load the uploaded images: ' + err.message + '. Is azkz_install.sql installed?', 'error');
     }
   }
   const itemUpload = uploadBox('item', async url => {
@@ -8415,7 +8525,7 @@ try {
         queue.forEach(labelFor);
         drawGallery();
       } catch (err) {
-        if (id === galleryLoad) galMsg.textContent = 'Could not load the images: ' + err.message + '. Is 09_images.sql installed?';
+        if (id === galleryLoad) galMsg.textContent = 'Could not load the images: ' + err.message + '. Is azkz_install.sql installed?';
       }
     }
     search.oninput = drawGallery;
@@ -8438,4 +8548,4 @@ try {
     }
   }
 })();
-} catch (err) { console.error('[images.js]', err); }
+} catch (err) { console.error('[images]', err); }

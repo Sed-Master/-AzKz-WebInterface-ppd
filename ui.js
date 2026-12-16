@@ -1,11 +1,25 @@
-// AzKz portal - layout helpers that run after app.js: phone layout and Admin sidebar (was mobile.js),
-// icons (was icons.js), Admin tab headers / hideable forms (was admin-ui.js) and the Tools menu. Styles: styles.css.
+// =====================================================================================================================
+// AzKz portal - ui.js: layout helpers that run AFTER app.js (index.html loads it last). Styles: styles.css.
+// It does not change how the portal works: it reads what app.js draws and adds or rearranges controls.
+//
+// PARTS (each in its own try block, so one error does not stop the others):
+//   1. Sidebar and phone layout   Admin menu by screen width (sidebar > 900 px, rows 701-900 px, dropdown on phones),
+//                                 the market tabs as a dropdown on phones, the Add to Vault bottom bar on phones.
+//                                 ADMIN_GROUPS: which Admin tab goes in which area (edit there to move a tab).
+//                                 META: icon and tooltip of each Admin tab.
+//   2. Icons                      SVG sprite that replaces emojis and text symbols (also in content drawn later).
+//                                 window.AzKzIcons.el(name) / .svg(name). SIDEBAR: icon of each Admin tab.
+//   3. Admin tab headers          TABS: title, icon and an optional one-line hint of every Admin tab.
+//      and hideable forms         FORMS: the forms with "Hide / Show"; their state is remembered (localStorage
+//                                 "portal_admin_forms"). window.AzKzAdminUI.open(id) / .setAll(closed).
+//   4. Tools menu                 AzKz menu > Tools: folded list of external links (only for signed-in users).
+// It reads window.AzKzApp.state (set by app.js) to know the current page and tab.
+// =====================================================================================================================
 
-// ===== mobile.js =====
+// ===================================== 1. Sidebar and phone layout =====================================
 try {
-// AzKz portal - phone layout, spacing and the Admin menu (sidebar).
-// It changes no other file's logic: it reads the buttons app.js already draws and clicks them for you, so every page
-// keeps working. Its styles are in styles.css (section "Phone layout and Admin sidebar").
+// Phone layout and the Admin menu (sidebar). It reads the buttons app.js already draws and clicks them for you,
+// so every page keeps working. Styles: styles.css, section "Phone layout and Admin sidebar".
 //
 //   * Admin menu by screen width:
 //       wider than 900 px  sidebar: a vertical menu on the left, the areas as headings, counters of pending work.
@@ -234,8 +248,6 @@ try {
       side.replaceChildren(toggle, ...groups.flatMap(g => {
         const head = el('p', 'an2-side-head');
         head.append(el('span', 'an2-hl', g.label));
-        const n = badge(groupCount(g));
-        if (n) head.append(n);
         const list = g.items.map(real => {
           const b = el('button', 'an2-side-item');
           b.type = 'button';
@@ -301,14 +313,12 @@ try {
     bar.append(submit, message); // phones show the message above the button (CSS)
   })();
 })();
-} catch (err) { console.error('[mobile.js]', err); }
+} catch (err) { console.error('[sidebar]', err); }
 
-// ===== icons.js =====
+// ===================================== 2. Icons =====================================
 try {
-// AzKz portal - HUD icon set (32 icons, SVG). Replaces the standard emojis and text symbols of the page.
-// Load it after mobile.js in index.html:   <script src="icons.js?v=1"></script>
-// Nothing else changes: app.js / mobile.js keep drawing their emojis and symbols, and this script swaps them for
-// the SVG icons (also in content drawn later). To undo: delete that line.
+// HUD icon set (SVG). app.js and part 1 keep drawing emojis and text symbols; this part swaps them for the SVG
+// icons, also in content drawn later. Styles: styles.css, section "Icons".
 //
 //   * Style: 24x24 grid, 1.75 stroke, mitered corners, chamfered shapes. They use "currentColor": they follow the
 //     text color, the active state of a button, and the theme. Currency icons: AKP cyan, aUEC gold.
@@ -320,7 +330,7 @@ try {
   const NS = 'http://www.w3.org/2000/svg';
   const SPRITE = `<symbol id="i-review" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Review sales</title><path d="M12 2.5 20 5.5v6.5l-8 9.5-8-9.5V5.5z"/><path d="m8.5 11.7 2.4 2.4 4.6-5"/></symbol><symbol id="i-requests" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Open requests</title><path d="M5.5 3.5h13l2 2v10l-2 2H12l-4.5 3.5v-3.5h-2l-2-2v-10z"/><path d="M7.5 8.5h9"/><path d="M7.5 12h5.5" opacity=".55"/></symbol><symbol id="i-auec" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>aUEC to pay</title><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z"/><path d="M9.8 9.8h4.7V16H9.8v-3.5h4.7"/></symbol><symbol id="i-akp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>AKP</title><path d="M12 2.5 20 7v10l-8 4.5L4 17V7z"/><path d="m12 7.5 1.4 3.1 3.1 1.4-3.1 1.4-1.4 3.1-1.4-3.1L7.5 12l3.1-1.4z" fill="currentColor" fill-opacity=".3"/></symbol><symbol id="i-inventory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Inventory</title><path d="M3.5 5.5l2-2h13l2 2v13l-2 2h-13l-2-2z"/><path d="M9 6.5v11M15 6.5v11" opacity=".55"/><path d="M3.5 9.5h17"/></symbol><symbol id="i-items" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Item list</title><path d="M3.5 3.5H12l8.5 8.5-8.5 8.5-8.5-8.5z"/><path d="M7 7h2v2H7z" fill="currentColor" stroke="none"/><path d="m10.5 10.5 3.5 3.5" opacity=".55"/></symbol><symbol id="i-listings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Shop Services</title><path d="M3.5 9.5 5 4h14l1.5 5.5z"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5h4v5"/><path d="M9.5 4 9 9.5M14.5 4l.5 5.5" opacity=".55"/></symbol><symbol id="i-missions" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Missions</title><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/><path d="M10.5 10.5h3v3h-3z" fill="currentColor" stroke="none"/></symbol><symbol id="i-events" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Events</title><path d="M5.5 5h13L20 6.5V19l-1.5 1.5h-13L4 19V6.5z"/><path d="M4 10h16"/><path d="M8.5 2.5v4M15.5 2.5v4"/><path d="M7.5 13h2v2h-2zM11 13h2v2h-2zM14.5 13h2v2h-2z" fill="currentColor" stroke="none"/><path d="M7.5 16.5h2v2h-2z" fill="currentColor" stroke="none" fill-opacity=".55"/></symbol><symbol id="i-deliveries" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Deliveries</title><path d="M5.5 3.5h9l4 4v13h-13z"/><path d="M14.5 3.5v4h4"/><path d="m8.5 12.5 2 2 4-4.5"/><path d="M8.5 17.5h7" opacity=".55"/></symbol><symbol id="i-members" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Members</title><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-2l2.5-3.5h6L14.5 18v2z"/><path d="M15.5 5.3a3 3 0 0 1 0 5.4" opacity=".55"/><path d="M17 14.5 20.5 18v2" opacity=".55"/></symbol><symbol id="i-logs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Party Logs</title><path d="M3.5 5.5l2-2h13l2 2v13l-2 2h-13l-2-2z"/><path d="m7 9.5 3 2.5-3 2.5"/><path d="M12.5 15h5"/><path d="M12.5 10h4" opacity=".55"/></symbol><symbol id="i-changelog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Change log</title><path d="M4.2 8.5A8.5 8.5 0 1 1 3.6 12"/><path d="M3.8 4v4.5h4.5"/><path d="M12 7.5V12l3 2" /></symbol><symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Database</title><path d="M5.5 3.5h13l1 1v3l-1 1h-13l-1-1v-3z"/><path d="M5.5 9.5h13l1 1v3l-1 1h-13l-1-1v-3z"/><path d="M5.5 15.5h13l1 1v3l-1 1h-13l-1-1v-3z"/><path d="M7.5 5.2h1.5v1.5H7.5zM7.5 11.2h1.5v1.5H7.5zM7.5 17.2h1.5v1.5H7.5z" fill="currentColor" stroke="none"/></symbol><symbol id="i-images" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Images</title><path d="M3.5 5.5l2-2h13l2 2v13l-2 2h-13l-2-2z"/><path d="m4 17.5 5-5 3.5 3.5 2.5-2.5 5 4.5"/><path d="M14.5 7.5h2v2h-2z" fill="currentColor" stroke="none"/></symbol><symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Notifications</title><path d="M12 3 8 4.5 6.5 8.5V13L4 17v1.5h16V17l-2.5-4V8.5L16 4.5z"/><path d="M10 21h4"/><path d="M2.5 9v2.5M21.5 9v2.5" opacity=".55"/></symbol><symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Menu</title><path d="M4 6h16M4 12h11M4 18h16"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Dropdown</title><path d="m6 9.5 6 6 6-6"/></symbol><symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Close</title><path d="m6 6 12 12M18 6 6 18"/></symbol><symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>External link</title><path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 14v6H4V6h6"/></symbol><symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Next</title><path d="M3.5 12h15"/><path d="m14 7 5 5-5 5"/></symbol><symbol id="i-prio-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Priority (on)</title><path d="M12 2.5 21 11.5v6L12 8.5l-9 9v-6z" fill="currentColor" stroke="none"/><path d="M3 20h18v2H3z" fill="currentColor" stroke="none"/></symbol><symbol id="i-prio-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Priority (off)</title><path d="m4.5 14.5 7.5-7.5 7.5 7.5"/><path d="M4.5 20.5h15"/></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Done</title><path d="m4.5 12.5 5 5L19.5 7"/></symbol><symbol id="i-waypoint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Take mission</title><path d="M12 21.5l-6-8V7.5L12 3l6 4.5v6z"/><path d="M10.5 8.5h3v3h-3z" fill="currentColor" stroke="none"/></symbol><symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Cards</title><path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/></symbol><symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>List</title><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 5h2v2H4zM4 11h2v2H4zM4 17h2v2H4z" fill="currentColor" stroke="none"/></symbol><symbol id="i-cur-akp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>AKP currency</title><path d="M12 2.5 20 7v10l-8 4.5L4 17V7z"/><path d="m8.5 16 3.5-8 3.5 8M9.8 13.5h4.4"/></symbol><symbol id="i-cur-auec" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>aUEC currency</title><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z"/><path d="M9.8 9.8h4.7V16H9.8v-3.5h4.7"/><path d="M12 5.5v1.2M12 17.3v1.2" opacity=".55"/></symbol><symbol id="i-nav-account" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>My Account</title><circle cx="12" cy="8.5" r="3"/><path d="M5.5 20v-2l3-3.5h7l3 3.5v2z"/></symbol><symbol id="i-nav-vault" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>AzKz Vault</title><path d="M4.5 4.5h15v15h-15z"/><circle cx="12" cy="12" r="3.5"/><path d="M12 6v2.5M12 15.5V18M6 12h2.5M15.5 12H18"/><path d="M3 8.5h1.5M3 15.5h1.5" opacity=".55"/></symbol><symbol id="i-nav-shop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>AKP Shop</title><path d="M5 8h14l1 12.5H4z"/><path d="M9 11V7l1.5-2.5h3L15 7v4"/></symbol><symbol id="i-nav-admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"><title>Admin</title><path d="M4 7h16M4 12h16M4 17h16" opacity=".55"/><path d="M14 5h3v4h-3zM7 10h3v4H7zM13 15h3v4h-3z" fill="currentColor" stroke="none"/></symbol>`;
 
-  // Admin tab (data-tab / data-go of mobile.js) -> icon
+  // Admin tab (data-tab of index.html / data-go of the sidebar, part 1) -> icon
   const SIDEBAR = {
     review: 'review', admin_requests: 'requests', admin_auec: 'auec', admin_akp: 'akp',
     admin_inventory: 'inventory', admin_items: 'items', admin_images: 'images', admin_listings: 'listings',
@@ -468,11 +478,11 @@ try {
   window.AzKzIcons = { names: ["review", "requests", "auec", "akp", "inventory", "items", "images", "listings", "missions", "events", "deliveries", "members", "logs", "changelog", "database", "bell", "menu", "chevron-down", "close", "external", "arrow-right", "prio-on", "prio-off", "check", "waypoint", "grid", "list", "cur-akp", "cur-auec", "nav-account", "nav-vault", "nav-shop", "nav-admin"], el, svg: html, apply: walk };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
-} catch (err) { console.error('[icons.js]', err); }
+} catch (err) { console.error('[icons]', err); }
 
-// ===== admin-ui.js =====
+// ===================================== 3. Admin tab headers and hideable forms =====================================
 try {
-// AzKz portal - Admin tabs: one header per tab and forms that can be hidden.
+// Admin tabs: one header per tab and forms that can be hidden. Styles: styles.css, section "Admin tab headers".
 // Adds a header (icon, title, short description) to every Admin tab and a "Hide form / Show form" button
 // to the forms of the Admin.
 //
@@ -495,25 +505,24 @@ try {
   const icon = (name, cls) => (window.AzKzIcons && window.AzKzIcons.names.includes(name) ? window.AzKzIcons.el(name, cls) : null);
 
   // ---------- 1. A header for every Admin tab ----------
-  // absorb: the intro elements the tab already has at its top (their text becomes the description, so it is not twice).
-  // actions: a button of the tab that moves into the header.
+  // hint: one short line under the title (only where it says what to do). actions: a button of the tab that moves
+  // into the header. absorb (optional): intro elements at the top of the panel that the header replaces.
   const TABS = [
-    { tab: 'review', list: 'review-list', title: 'Review sales', icon: 'review',
-      hint: 'Add to Vault deliveries, purchase orders and party loot waiting for approval.' },
-    { tab: 'admin_akp', title: 'Edit AKP', icon: 'akp', hint: 'Give or remove AKP, wallet options for members and AKP to aUEC conversions.' },
-    { tab: 'admin_requests', title: 'Open requests', icon: 'requests', hint: 'Requests sent to the Org, and the pending or accepted ones you may need to cancel.' },
-    { tab: 'admin_auec', title: 'aUEC Bank', icon: 'auec', absorb: ['H2', 'P'] },
-    { tab: 'admin_inventory', title: 'Inventory', icon: 'inventory', hint: 'What the vault holds, who holds it and where.' },
-    { tab: 'admin_items', title: 'Item list', icon: 'items', hint: 'Items, prices, vault groups, quality, minimum stock and priority.' },
-    { tab: 'admin_images', title: 'Images', icon: 'images', hint: 'Upload pictures for items and events, several at a time, and review everything already uploaded.' },
-    { tab: 'admin_listings', title: 'Shop Services', icon: 'listings', absorb: ['P'], actions: '[data-tab="publish"]' },
-    { tab: 'admin_missions', title: 'Missions', icon: 'missions', hint: 'Create missions, set their priority and reward, and follow their results.' },
-    { tab: 'admin_events', title: 'Events', icon: 'events', hint: 'Events of the Org, for members or for everyone.' },
-    { tab: 'admin_deliveries', title: 'Deliveries', icon: 'deliveries', absorb: ['H2', 'P'] },
-    { tab: 'admin_members', title: 'Members', icon: 'members', absorb: ['P'] },
-    { tab: 'admin_logs', title: 'Party Logs', icon: 'logs', absorb: ['P'] },
-    { tab: 'admin_log', title: 'Change log', icon: 'changelog', absorb: ['P'] },
-    { tab: 'admin_database', title: 'Database', icon: 'database', hint: 'Health checks, table sizes and cleanup of old data.' },
+    { tab: 'review', list: 'review-list', title: 'Review sales', icon: 'review', hint: 'Deliveries, purchases and party loot to approve.' },
+    { tab: 'admin_akp', title: 'AKP', icon: 'akp' },
+    { tab: 'admin_requests', title: 'Open requests', icon: 'requests' },
+    { tab: 'admin_auec', title: 'aUEC to pay', icon: 'auec', hint: 'Pay in game, tick the rows and press "Mark as paid".' },
+    { tab: 'admin_inventory', title: 'Inventory', icon: 'inventory' },
+    { tab: 'admin_items', title: 'Item list', icon: 'items' },
+    { tab: 'admin_images', title: 'Images', icon: 'images' },
+    { tab: 'admin_listings', title: 'Shop listings', icon: 'listings', actions: '[data-tab="publish"]' },
+    { tab: 'admin_missions', title: 'Missions', icon: 'missions' },
+    { tab: 'admin_events', title: 'Events', icon: 'events' },
+    { tab: 'admin_deliveries', title: 'Deliveries', icon: 'deliveries' },
+    { tab: 'admin_members', title: 'Members', icon: 'members' },
+    { tab: 'admin_logs', title: 'Party Logs', icon: 'logs' },
+    { tab: 'admin_log', title: 'Change log', icon: 'changelog' },
+    { tab: 'admin_database', title: 'Database', icon: 'database' },
   ];
 
   // Removes the intro elements in order (only while they match) and returns the text of the paragraph.
@@ -761,8 +770,8 @@ try {
     },
   };
 })();
-} catch (err) { console.error('[admin-ui.js]', err); }
-  // ===== tools menu =====
+} catch (err) { console.error('[admin tabs]', err); }
+  // ===================================== 4. Tools menu =====================================
   try {
   // AzKz menu > Tools: a folded line that opens the list of external tools. The links are written in index.html
   // (#tools-list); the wrapper has "data-user", so only signed-in users see it. It folds again when the menu closes.

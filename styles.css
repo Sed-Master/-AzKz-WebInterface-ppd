@@ -1,6 +1,17 @@
-/* AzKz portal - every style of the site, in one file.
-   The ORDER of the sections matters (a later rule wins over an earlier one with the same weight):
-   keep it, and add new rules at the end of the section they belong to. */
+/* =====================================================================================================================
+   AzKz portal - styles.css: every style of the site, in one file (loaded by index.html in <head>).
+   The ORDER of the sections matters: a later rule wins over an earlier one with the same weight. Keep it, and add
+   new rules at the end of the section they belong to.
+
+   SECTIONS (search their titles):
+     Fonts · Base (colors in :root, layout, cards, forms, buttons, dialogs) · Landing and About us · Signed-in header
+     · Admin > Database · Vault, inventory and item lists · Vault totals · My Account and shared pages
+     · Database cleanup · Change log table · Latest AKP movements · Quality chips and prices · Party Logs tools
+     · Party loot and game links · Image uploads · Phone layout and Admin sidebar (used by ui.js, part 1) · Icons
+     (ui.js, part 2) · Admin tab headers and hideable forms (ui.js, part 3) · later additions, each with its title:
+     Admin tables, Wallet options bar, Add to Vault window, conversions, mission rewards panel, notifications,
+     Inventory / Item list columns.
+   ===================================================================================================================== */
 /* ======================================================================
    FONTS
    1. Put the font files in the fonts/ folder, next to this file (fonts/MyFont-Regular.woff2 ...).
@@ -1728,7 +1739,7 @@ footer a {
 }
 
 /* ======================================================================
-   Landing and About us pages (was landing.css)
+   Landing and About us pages
    ====================================================================== */
 /* AzKz portal - Landing and About us pages. Every class starts with "lp-" so nothing else in the portal changes. */
 .brand { display: inline-flex; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; border: 0; background: none; font-size: 1.25rem; color: var(--text); }
@@ -1906,69 +1917,69 @@ footer a {
 @media (prefers-reduced-motion: reduce) { .lp-slot-ph::after { animation: none; } .lp * { transition: none !important; } }
 
 /* ======================================================================
-   Signed-in header (was in api.js)
+   Signed-in header
    ====================================================================== */
 #code-toggle,#login{display:none!important}
 
 /* ======================================================================
-   Admin > Database (was in app.js)
+   Admin > Database
    ====================================================================== */
 .db-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.db-head h3{margin:0 auto 0 0}.db-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}.db-metric{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px;display:grid;gap:3px;text-align:left}button.db-metric{cursor:pointer;color:var(--text)}button.db-metric:hover{border-color:var(--accent)}.db-metric strong{font-size:1.25rem}.db-ok strong{color:#4cd78a}.db-warn strong{color:#f0b323}.db-bad strong{color:#ff5573}.db-box{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px;margin-bottom:12px;overflow:auto}.db-box h4{margin:0 0 8px}.db-table{width:100%;border-collapse:collapse;font-size:.86rem}.db-table th,.db-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}.db-table th{color:var(--muted)}.db-clean{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.db-clean label{margin:0}.db-clean input{width:100%}@media(max-width:640px){.db-clean{grid-template-columns:1fr}.db-table{min-width:620px}}
 
 /* ======================================================================
-   Vault, inventory and item lists (was in app.js)
+   Vault, inventory and item lists
    ====================================================================== */
 #admin-inventory-list,#admin-catalog-list,#shop-list.vault-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:10px 12px;align-items:start}#admin-inventory-list>p,#admin-catalog-list>p,#shop-list.vault-list>p{grid-column:1/-1}.vault-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 10px}.vault-tools input[type=search]{flex:1 1 220px;min-width:0}.vault-tools select{flex:0 1 170px;min-width:0}.vault-tools .check{display:inline-flex;gap:6px;align-items:center;margin:0}.vault-sum{margin:0;color:var(--muted);font-size:.9rem}.vault-item{min-width:0}.vgrp{border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden;min-width:0}.vgrp-head{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;border:0;border-radius:0;background:transparent;padding:12px 14px;color:var(--text)}.vgrp-head:hover{background:rgba(255,255,255,.04)}.vgrp-chev{color:var(--muted);transition:transform .15s}.vgrp.open .vgrp-chev{transform:rotate(90deg)}.vgrp-name{font-weight:700}.vgrp-sub{font-size:.82rem;color:var(--muted)}.vgrp-total{text-align:right;white-space:nowrap}.vbadge{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid #f0b323;color:#f0b323}.vrows{border-top:1px solid var(--line)}.vrow-head,.vrow{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 5.2rem 4.8rem minmax(0,.8fr) 4rem;column-gap:10px;align-items:center;padding:0 14px}.vrows.member .vrow-head,.vrows.member .vrow{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 6rem 5.5rem}.vrows.catalog .vrow-head,.vrows.catalog .vrow{grid-template-columns:minmax(0,1fr) 6.6rem 5.4rem 14.8rem}.vrows.catalog .vrow>.vcell:first-child{white-space:normal}.vcell small{display:block;font-size:.76rem;font-weight:400;color:var(--muted)}.vcell small.auec{font-size:.82rem;font-weight:600;color:#f0b323}.vrow-head{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding-top:8px;padding-bottom:6px;background:rgba(0,0,0,.18)}.vrow{min-height:48px;padding-top:8px;padding-bottom:8px;border-top:1px solid var(--line);font-size:.92rem}.vrow.editing{background:rgba(77,227,240,.1)}.vcell{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}.vnum{text-align:right;font-variant-numeric:tabular-nums}.vend{text-align:right;justify-self:end}.vwarn{color:#f0b323}.vlab{display:none}.vrow>button{justify-self:end;padding:6px 12px}.vacts{display:grid;grid-template-columns:7.4rem 3rem 3.6rem;gap:6px;justify-self:end}.vacts button{padding:6px 4px;white-space:nowrap;width:100%;text-align:center;font-size:.85rem}@media (max-width:640px){.vrow-head{display:none}.vrow,.vrows.member .vrow,.vrows.catalog .vrow{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.vrow .vcell{grid-column:1;white-space:normal}.vnum{text-align:left}.vlab{display:inline;color:var(--muted)}.vrow>button,.vrow>.vend{grid-column:2;grid-row:1/span 5}.vrow>.vacts{grid-column:1/-1;justify-self:start;margin-top:4px}.vrows.catalog .vrow>.vcell:first-child{grid-column:1/-1}}
 
 /* ======================================================================
-   Vault totals (was in app.js)
+   Vault totals
    ====================================================================== */
 .vault-list .vtotal{min-width:0}.vtotal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.vtotal-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vtotal-info{display:grid;gap:2px;min-width:0}.vtotal-stock{text-align:right;display:grid;gap:2px}.vtotal-tag{color:#4cd78a;font-size:.76rem}.vtotal-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.vtotal-actions:empty{display:none}.vtotal-actions button{padding:6px 14px}.trade-tags{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;background:rgba(0,0,0,.18);margin-bottom:10px}.trade-tags button{border:0;background:transparent;border-radius:999px;padding:6px 16px;color:var(--muted);font-weight:600}.trade-tags button.on{background:var(--accent);color:#06101d}.log-entry{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:2px 10px;padding:6px 0;border-top:1px solid var(--line);font-size:.9rem}.log-entry small{grid-column:2}.log-entry .mono{font-variant-numeric:tabular-nums;color:var(--muted)}.log-pre{max-height:40vh;overflow:auto;white-space:pre-wrap;font-size:.8rem;background:rgba(0,0,0,.25);padding:10px;border-radius:10px}.sale-loc{display:grid;gap:4px;margin:8px 0}.sale-loc input{width:100%}
 
 /* ======================================================================
-   My Account and shared pages (was in app.js)
+   My Account and shared pages
    ====================================================================== */
 .home-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start}@media (max-width:900px){.home-duo{grid-template-columns:minmax(0,1fr)}}.stack.compact,.home-duo .stack{gap:8px}.home-duo{gap:0 24px}.card.cozy{padding:14px 18px}.card.cozy h3{margin:0 0 2px;font-size:1.05rem}.card.cozy p{margin:3px 0}.card.cozy .description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;white-space:normal}.card.cozy .goal{margin-top:8px}.mission-mark{display:inline-block;margin:0 0 2px;padding:1px 10px;border-radius:999px;border:1px solid var(--akp);color:var(--akp);font-size:.74rem;font-weight:700;letter-spacing:.02em}.mission-more{justify-self:start;margin-top:2px;font-size:.88rem}.mission-bar{justify-content:space-between}.mission-bar #mission-filter{margin-top:0}#missions-list.missions-grid{grid-auto-rows:1fr;align-items:stretch}#missions-list.missions-grid.mission-rows{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;gap:10px}.mission-tiles{display:grid;gap:12px;grid-auto-rows:1fr}.mission-tile,.mission-row{cursor:pointer;min-width:0}.mission-tile:hover,.mission-row:hover{border-color:rgba(77,227,240,.5)}.mission-tile{display:flex;flex-direction:column;gap:6px;padding:16px}.mission-tile.compact{gap:4px;padding:12px 16px}.mission-tile.compact .m-titlebar .m-sell{margin-left:auto;flex:none;padding:4px 14px;font-size:.85rem}@media (max-width:640px){.mission-tile.compact .m-titlebar{flex-wrap:wrap}.mission-tile.compact .m-titlebar .m-title{flex:1 1 100%}}.m-title{margin:0!important;font-size:1.05rem;min-width:0}.m-open{display:block;width:100%;max-width:100%;padding:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;font-weight:700;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.m-open:hover{color:var(--akp)}.mission-tile .mission-mark{align-self:flex-start;margin:0}.m-when{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.m-desc{margin:0;height:2.6em;line-height:1.3;color:var(--muted);overflow:hidden;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}.m-items{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}.mission-tile .goal,.mission-row .goal{margin-top:0}.mission-tile .goal-label,.mission-row .goal-label{flex-wrap:nowrap}.mission-tile .goal-label span:first-child,.mission-row .goal-label span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mission-tile .goal-label span:last-child,.mission-row .goal-label span:last-child{white-space:nowrap}.mission-tile .goal small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.m-more{margin:0;color:var(--muted);font-size:.9rem}.m-actions{margin-top:auto;padding-top:10px;min-width:0}.m-actions>button{width:100%}.m-actions .marks{margin:0;flex-wrap:nowrap}.m-actions .marks button{flex:1 1 0;min-width:0;padding:7px 8px;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mission-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) auto;gap:18px;align-items:center;min-height:96px;padding:12px 18px;border-left:4px solid var(--line)}.mission-row.tracked{border-left-color:var(--akp)}.mission-row.restock-priority{border-left-color:#f0b323}.mission-row .m-info{min-width:0;display:grid;gap:2px}.mission-row .m-mid{min-width:0}.m-titlebar{display:flex;align-items:center;gap:8px;min-width:0}.m-titlebar .m-title{flex:0 1 auto}.m-titlebar .mission-mark{flex:none;margin:0}.mission-row .m-actions{margin:0;padding:0}.mission-row .m-actions>button{width:auto}.mission-row .m-actions .marks{justify-content:flex-end}.mission-row .m-actions .marks button{flex:0 0 auto;font-size:.88rem;padding:7px 14px}@media (max-width:760px){.mission-row{grid-template-columns:minmax(0,1fr)}.mission-row .m-actions .marks{justify-content:flex-start;flex-wrap:wrap}}.mission-detail{border:0!important;background:none!important;padding:0!important}#admin-missions-list{grid-template-columns:repeat(auto-fill,minmax(max(230px,calc((100% - 28px) / 3)),1fr));align-items:stretch}#missions-list.missions-grid:not(.mission-rows){grid-template-columns:repeat(auto-fill,minmax(max(280px,calc((100% - 28px) / 3)),1fr))}#admin-missions-list>.card{display:flex;flex-direction:column;min-width:0}#admin-missions-list>.card>.toolbar{margin-top:10px}.mstats{display:grid;gap:6px;margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:.86rem}#admin-missions-list>.card>.goal:last-of-type{margin-bottom:12px}.mstat-row{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:8px;align-items:center}.mstat-label{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em}.mstat-vals{display:flex;flex-wrap:wrap;gap:4px}.mstat-chip{padding:2px 9px;border:1px solid var(--line);border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}.mstat-chip.on{border-color:rgba(77,227,240,.55);color:var(--akp);font-weight:600}.mr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}.mr-box{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}.mr-box strong{font-size:1.4rem}.mr-row{display:grid;grid-template-columns:minmax(0,1.2fr) 3.5rem minmax(0,2fr) 6rem;gap:10px;align-items:start;padding:8px 4px;border-top:1px solid var(--line);font-size:.9rem}.mr-row small{display:block}.mr-head{border-top:0;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding-bottom:2px}.mr-end{text-align:right;font-variant-numeric:tabular-nums}.mr-items{overflow-wrap:anywhere}@media (max-width:640px){.mr-row{grid-template-columns:minmax(0,1fr) auto}.mr-head{display:none}.mr-items{grid-column:1/-1}.mr-row>span:nth-child(2)::after{content:" sales";color:var(--muted)}}.hev.cozy{min-height:150px;padding:18px 22px;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,.9fr)}.hev.cozy .hev-title{font-size:1.15rem;margin:0 0 8px}.hev.cozy .hev-date,.hev.cozy .hev-time{padding-left:0;font-size:1.05rem}.hev.cozy .hev-where{margin-left:0}.hev.cozy .hev-desc{padding:14px 18px;font-size:.95rem}.hev.cozy .hev-desc p{-webkit-line-clamp:3;line-clamp:3}@media (max-width:760px){.hev.cozy{grid-template-columns:1fr}.hev.cozy .hev-desc{padding:0}}.mv{display:grid;grid-template-columns:7rem 6.5rem minmax(0,1fr) 8.5rem 7.5rem;gap:10px;align-items:center;padding:9px 6px;border-top:1px solid var(--line);font-size:.9rem}.mv-head{border-top:0;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}.mv-type{font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--akp)}.mv-detail{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mv-amount{text-align:right;font-variant-numeric:tabular-nums}.mv.clickable:hover{background:rgba(255,255,255,.05)}@media (max-width:700px){.mv{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.mv-head{display:none}.mv-detail{grid-column:1/-1;white-space:normal}.mv-amount{text-align:right}}#movement-filter{display:inline-flex}#wallet-dialog,#trade-dialog{width:min(760px,calc(100% - 24px))}#movements-dialog{width:min(920px,calc(100% - 24px))}.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.dlg-head h3{margin:0}.wl{display:grid;grid-template-columns:7rem minmax(0,1fr) auto;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:.9rem}.wl-reason{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#wallet-list{display:block}#wallet-dialog form{max-width:none;margin-top:12px}.thumb{position:relative;display:grid;place-content:center;overflow:hidden;color:#fff;font-weight:800;border-radius:10px;width:46px;height:46px;font-size:.85rem}#trade-empty{margin:4px 0;min-height:1.2em}#trade-form{max-width:none}.trade-line>span:first-child{min-width:0;overflow-wrap:anywhere}.thumb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.trade-line{display:grid;grid-template-columns:minmax(0,1fr) 136px minmax(5rem,auto) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}.trade-line input{width:100%}@media (max-width:520px){.trade-line{grid-template-columns:minmax(0,1fr) auto}.trade-line input{grid-column:1}}.vault-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media (max-width:820px){.vault-grid{grid-template-columns:minmax(0,1fr)}}.vitem{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.vitem-info{display:grid;min-width:0}.vitem-info strong{white-space:normal;overflow-wrap:anywhere;line-height:1.25}.vitem-restock{color:#f0b323!important;font-weight:600}.card.restock{border-color:rgba(240,179,35,.45)}.card.restock-priority{border-color:#f0b323;box-shadow:0 0 0 1px rgba(240,179,35,.35) inset}.restock-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:.92rem}.restock-row strong{overflow-wrap:anywhere}@media (max-width:640px){.restock-row{grid-template-columns:minmax(0,1fr) auto}.restock-row span:last-child{grid-column:1/-1}}.vitem-side{display:grid;justify-items:end;gap:4px;text-align:right}.vitem-tag{color:#4cd78a;font-size:.76rem}.vitem-side button{padding:4px 12px;font-size:.82rem}#vault-q{flex:1 1 220px;min-width:0}#vault-type{flex:0 1 190px;min-width:0}#vault-sort{flex:0 1 150px;min-width:0}.vault-tools{align-items:center}.vault-tools label.check{margin:0}
 
 /* ======================================================================
-   Database cleanup (was in app.js)
+   Database cleanup
    ====================================================================== */
 .cleanup{margin:0 0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.cleanup>summary{cursor:pointer;padding:12px 14px;font-weight:700;list-style:none;display:flex;gap:8px;align-items:center}.cleanup>summary::-webkit-details-marker{display:none}.cleanup>summary::before{content:"›";color:var(--muted);transition:transform .15s}.cleanup[open]>summary::before{transform:rotate(90deg)}.cleanup-body{padding:0 14px 14px;display:grid;gap:12px}.cleanup h4{margin:6px 0 4px;font-size:.95rem}.cleanup-req{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}.cleanup-req .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cleanup-req input{flex:1 1 180px;min-width:0}.cleanup-items{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px}.cleanup-items label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 10px;border-top:1px solid var(--line);margin:0;cursor:pointer}.cleanup-items label:first-child{border-top:0}.cleanup-items label:hover{background:rgba(255,255,255,.04)}.cleanup-items .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cleanup-items small{color:var(--muted);white-space:nowrap}.cleanup-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cleanup-tools input[type=search]{flex:1 1 200px;min-width:0}.cleanup-tools .check{display:inline-flex;gap:6px;align-items:center;margin:0}.cleanup-actions{display:flex;flex-wrap:wrap;gap:14px}.cleanup-actions label{display:inline-flex;gap:6px;align-items:center;margin:0}.cleanup-preview{margin:0;font-size:.9rem}.cleanup-preview.big{color:#f0b323}.cleanup-body>label input{width:100%;margin-top:4px}.cleanup-body>button{justify-self:start}.delete-row{display:grid;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.delete-row button{justify-self:start}button.danger{border-color:#ff5573;color:#ff5573}
 
 /* ======================================================================
-   Change log table (was in app.js)
+   Change log table
    ====================================================================== */
 .log-box{grid-column:1/-1;max-height:65vh;overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.log-table{width:100%;border-collapse:collapse;font-size:.88rem}.log-table th{position:sticky;top:0;z-index:1;text-align:left;padding:8px 10px;background:#111c2e;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}.log-table td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}.log-table tr:last-child td{border-bottom:0}.log-table tbody tr{cursor:pointer}.log-table tbody tr:hover{background:rgba(255,255,255,.04)}.log-table .log-when,.log-table .log-who{white-space:nowrap;color:var(--muted)}.log-table .log-what{white-space:nowrap;font-weight:600}.log-table .log-details{color:var(--muted);max-width:0;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.log-table tr.open .log-details{white-space:normal;overflow-wrap:anywhere;color:var(--text)}@media (max-width:640px){.log-table thead{display:none}.log-table tr{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:6px 10px;border-bottom:1px solid var(--line)}.log-table td{border:0;padding:0}.log-table .log-what{grid-column:1/-1}.log-table .log-details{grid-column:1/-1;max-width:none}}
 
 /* ======================================================================
-   Latest AKP movements (was in app.js)
+   Latest AKP movements
    ====================================================================== */
 .log-table .log-amt{white-space:nowrap;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:var(--akp)}.log-table .log-amt.neg{color:#ff8e8e}.log-table th.log-amt{color:var(--muted);font-weight:600}@media (max-width:640px){.log-table.ledger-table tr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who amt" "why why" "when by"}.log-table.ledger-table .log-what{grid-area:who;grid-column:auto;min-width:0;overflow-wrap:anywhere}.log-table.ledger-table .log-amt{grid-area:amt}.log-table.ledger-table .log-details{grid-area:why;grid-column:auto}.log-table.ledger-table .log-when{grid-area:when;font-size:.82rem}.log-table.ledger-table .log-who{grid-area:by;justify-self:end;font-size:.82rem}}
 
 /* ======================================================================
-   Quality chips and prices (was in app.js)
+   Quality chips and prices
    ====================================================================== */
 .qchip{justify-self:start;display:inline-block;margin:2px 0;padding:0 9px;border:1px solid var(--akp);border-radius:999px;color:var(--akp);font-size:.76rem;font-weight:700;font-variant-numeric:tabular-nums}.listing .qline{color:var(--akp);font-weight:700}.import-box{margin:0 0 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.import-box>summary{cursor:pointer;padding:12px 14px;font-weight:700;list-style:none;display:flex;gap:8px;align-items:center}.import-box>summary::-webkit-details-marker{display:none}.import-box>summary::before{content:"›";color:var(--muted);transition:transform .15s}.import-box[open]>summary::before{transform:rotate(90deg)}.import-body{padding:0 14px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}.import-body p{margin:0}.import-body textarea{width:100%;min-height:9rem;font:.85rem/1.4 Consolas,ui-monospace,monospace;white-space:pre;overflow:auto}.import-body .toolbar{margin:0}.import-body input[type=file]{flex:1 1 220px;min-width:0}.import-list{margin:6px 0 0;padding:0;list-style:none;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px}.import-list li{padding:6px 10px;border-top:1px solid var(--line);font-size:.88rem;overflow-wrap:anywhere}.import-list li:first-child{border-top:0}.import-list li.import-note{color:#f0b323}.import-result ul:not(.import-list){margin:6px 0 0;padding-left:18px;font-size:.88rem}
 
 /* ======================================================================
-   Party Logs tools (was in app.js)
+   Party Logs tools
    ====================================================================== */
 .log-tools{grid-column:1/-1;display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.log-tools p{margin:0}.log-tools .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.log-tools input[type=number]{width:7rem}.card label.check{display:inline-flex;gap:6px;align-items:center;margin:6px 0 0}
 
 /* ======================================================================
-   Party loot and game links (was in loot.js)
+   Party loot and game links
    ====================================================================== */
 .loot-box{margin-top:18px}.loot-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}.loot-head h2{margin:0;font-size:1.2rem}.loot-list{display:grid;gap:12px}.loot-chip{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid var(--line);color:var(--muted);vertical-align:middle}.loot-party{display:grid;gap:4px;margin:8px 0;padding:0;list-style:none}.loot-party li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px}.loot-party input{width:18px;height:18px;margin:0}.loot-name{min-width:0;overflow-wrap:anywhere}.loot-tag{font-size:.78rem;color:var(--muted);text-align:right}.loot-tag.warn{color:#f0b323}.loot-x{padding:2px 8px;line-height:1}.loot-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}.loot-row label{flex:1 1 180px;margin:0}.loot-row input,.loot-row select{width:100%}.loot-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.loot-add select{flex:1 1 200px;min-width:0}.loot-value{margin:6px 0 0;font-weight:600}.loot-preview{margin:6px 0 0;font-size:.9rem}.loot-preview.bad{color:#ff8a8a}.loot-link{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px}.loot-link select{flex:1 1 200px;min-width:0}.loot-link small{flex:1 1 100%;color:var(--muted)}.gl-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.gl-tools input{flex:1 1 200px;min-width:0}.gl-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px}.gl-row small{display:block;color:var(--muted)}.gl-id{font-variant-numeric:tabular-nums}@media (max-width:700px){.gl-row{grid-template-columns:minmax(0,1fr) auto}.gl-row>div:nth-child(2),.gl-row>div:nth-child(3){grid-column:1}}
 
 /* ======================================================================
-   Image uploads (was in images.js)
+   Image uploads
    ====================================================================== */
 .img-upload{display:grid;gap:8px;margin:12px 0;padding:12px;border:1px dashed var(--line);border-radius:12px}.img-upload>strong{font-size:.95rem}.img-upload .img-msg{margin:0;font-size:.9rem}.img-upload .img-msg.error{color:#ff8a8a}.img-upload .img-msg.ok{color:var(--akp)}
 
 /* ======================================================================
-   Phone layout and Admin sidebar (was mobile.css)
+   Phone layout and Admin sidebar (used by ui.js, part 1)
    ====================================================================== */
-/* AzKz portal - spacing, Admin menu layouts and phone layout. Loaded by mobile.js, after every other style. */
+/* Spacing, Admin menu layouts and phone layout. */
 
 /* =====================================================================
    1. SPACING SCALE: the same few distances everywhere
@@ -2112,7 +2123,7 @@ footer a {
 }
 
 /* =====================================================================
-   2. ADMIN MENU: sidebar > 900 px, area rows 701-900 px, dropdown on phones (see mobile.js)
+   2. ADMIN MENU: sidebar > 900 px, area rows 701-900 px, dropdown on phones (see ui.js, part 1)
    ===================================================================== */
 .an2 {
   flex: 1 1 100%;
@@ -2650,7 +2661,7 @@ footer a {
 }
 
 /* ======================================================================
-   Icons (was in icons.js)
+   Icons (ui.js, part 2)
    ====================================================================== */
 .ico{width:1.25em;height:1.25em;vertical-align:-.26em;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:miter;stroke-linecap:square}
 .ico.lead{margin-right:.45em}.ico.trail{margin-left:.4em}.ico.mid{margin:0 .4em}
@@ -2665,10 +2676,9 @@ footer a {
 @media (prefers-reduced-motion:no-preference){.ico{transition:color .15s}}
 
 /* ======================================================================
-   Admin tab headers and hideable forms (was admin-ui.css)
+   Admin tab headers and hideable forms (ui.js, part 3)
    ====================================================================== */
-/* AzKz portal - Admin tabs: one header per tab, forms that can be hidden and one shared look.
-   Loaded by admin-ui.js, after every other style. Only the Admin tabs change. */
+/* Admin tabs: one header per tab, forms that can be hidden and one shared look. Only the Admin tabs change. */
 [data-page="shop"] {
   --ap-radius: 16px;
 }
@@ -4729,4 +4739,114 @@ textarea,
     grid-row: 1 / span 2;
     text-align: right;
   }
+}
+
+/* ======================================================================
+   Inventory and Item list: one wide column, or two (the switch in their toolbar)
+   ====================================================================== */
+#admin-inventory-list,
+#admin-catalog-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The two columns are used only when the list has room for them (container query on the list's column). With the
+   form open on a narrow screen the list stays in one column even if "2 columns" is chosen. */
+#admin_inventory-panel .split-side,
+#admin_items-panel .split-side {
+  container: adminlist / inline-size;
+}
+@container adminlist (min-width: 760px) {
+  #admin-inventory-list.cols-2,
+  #admin-catalog-list.cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* A group alone (one search result, or the last odd one) takes the whole width */
+  .cols-2 > .vgrp:only-child,
+  .cols-2 > .vgrp:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  /* Two columns: inventory rows stack (holder and stock first) so nothing is cut */
+  #admin-inventory-list.cols-2 > .vgrp:not(:only-child):not(:last-child:nth-child(odd)) .vrow-head {
+    display: none;
+  }
+  #admin-inventory-list.cols-2 > .vgrp:not(:only-child):not(:last-child:nth-child(odd)) .vrow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+  }
+  #admin-inventory-list.cols-2 > .vgrp:not(:only-child):not(:last-child:nth-child(odd)) .vrow .vcell {
+    grid-column: 1;
+    white-space: normal;
+    text-align: left;
+  }
+  #admin-inventory-list.cols-2 > .vgrp:not(:only-child):not(:last-child:nth-child(odd)) .vlab {
+    display: inline;
+    color: var(--muted);
+  }
+  #admin-inventory-list.cols-2 > .vgrp:not(:only-child):not(:last-child:nth-child(odd)) .vrow > .vrow-acts {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    flex-direction: column;
+  }
+}
+/* Inventory: more room between columns; the holder is plain text (it is not a link) */
+#admin-inventory-list .vrow-head,
+#admin-inventory-list .vrow {
+  column-gap: 16px;
+}
+.vhold {
+  font-weight: 600;
+}
+/* The columns switch */
+.col-seg {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #111c2e;
+}
+.col-seg button {
+  min-height: 0;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  font-size: .88rem;
+}
+.col-seg button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #06101d;
+  font-weight: 700;
+}
+/* "Needs attention": a real checkbox that looks like the other buttons */
+.vault-tools .vatt {
+  position: relative;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #111c2e;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vault-tools .vatt input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.vault-tools .vatt:has(input:checked) {
+  border-color: #f0b323;
+  color: #f0b323;
+  font-weight: 700;
+}
+.vault-tools .vatt:has(input:focus-visible) {
+  outline: 2px solid var(--akp);
+  outline-offset: 2px;
+}
+/* Item list import: the rules are folded */
+.import-help {
+  margin: 0 0 8px;
+}
+.import-help > summary {
+  cursor: pointer;
+  color: var(--muted);
 }
