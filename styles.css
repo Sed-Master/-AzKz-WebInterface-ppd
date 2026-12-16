@@ -83,7 +83,7 @@
              --font-ui follow --font-body until you give them their own family. */
 :root {
   --font-body: system-ui, sans-serif;
-  --font-heading: "AzKz Title",var(--font-body);
+  --font-heading: "AzKz Title-B",var(--font-body);
   --font-ui: var(--font-body);
 }
 
