@@ -1,6 +1,69 @@
 /* AzKz portal - every style of the site, in one file.
    The ORDER of the sections matters (a later rule wins over an earlier one with the same weight):
    keep it, and add new rules at the end of the section they belong to. */
+/* ======================================================================
+   FONTS
+   1. Put the font files in the fonts/ folder, next to this file (fonts/MyFont-Regular.woff2 ...).
+   2. Declare each file with @font-face (copy an example below, remove its comment marks, change the names).
+      - One @font-face per file: the same font-family name, a different font-weight / font-style.
+      - Best format: .woff2 (smallest). Add .woff or .ttf as a second source only if you have them.
+      - A variable font is ONE file for every weight: give it a range ("100 900"), see the last example.
+      - File names are case sensitive on the web server (MyFont.woff2 is not myfont.woff2). Avoid spaces.
+   3. Choose where each family is used in the three variables of :root below.
+   If a file is missing or fails to load, the browser shows the next font of the list: the page never breaks.
+   ====================================================================== */
+
+/* ---- Examples (remove the comment marks and change the names to use them) ----
+@font-face {
+  font-family: "AzKz Text";
+  src: url("fonts/AzKzText-Regular.woff2") format("woff2"),
+       url("fonts/AzKzText-Regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "AzKz Text";
+  src: url("fonts/AzKzText-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "AzKz Text";
+  src: url("fonts/AzKzText-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "AzKz Title";
+  src: url("fonts/AzKzTitle-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "AzKz Variable";
+  src: url("fonts/AzKzVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+---- end of the examples ---- */
+
+/* Where each family is used. Put the font-family name of the @font-face first, then a safe font as a backup:
+     --font-body:    all the text of the site
+     --font-heading: titles (h1 to h4) and the AzKz name at the top left
+     --font-ui:      buttons, menu tabs and form fields
+   Example:  --font-body: "AzKz Text", system-ui, sans-serif;     --font-heading: "AzKz Title", system-ui, sans-serif;
+   Headings and --font-ui follow --font-body until you give them their own family. */
+:root {
+  --font-body: system-ui, sans-serif;
+  --font-heading: var(--font-body);
+  --font-ui: var(--font-body);
+}
+
 /* AzKz Org Portal - styles.css (converted and tidied from styles.txt). */
 :root {
   --akp: #4de3f0;
@@ -22,7 +85,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-body);
   color: var(--text);
 }
 
@@ -3834,4 +3897,23 @@ body.vq-inline .vcard.met .vcount {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
+}
+
+/* ======================================================================
+   Fonts: where each family is used (the families are chosen in :root, at the top of this file)
+   ====================================================================== */
+h1,
+h2,
+h3,
+h4,
+.brand b {
+  font-family: var(--font-heading);
+}
+button,
+.btn,
+input,
+select,
+textarea,
+.pills {
+  font-family: var(--font-ui);
 }
