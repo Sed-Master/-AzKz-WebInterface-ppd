@@ -142,7 +142,7 @@ const ORG = {
         items: [
           { tag: 'The beginning', title: 'A small casual group', text: 'We started as a small casual gaming group, realizing Star Citizen needed a support system to get the most out of its gameplay. Not being an official Org seemed to attract players looking to take advantage of our hospitality for their own personal gain.' },
           { tag: 'Citizen-Con 2024', title: 'Crafting is announced', text: 'We decided to officially organize around a group working together to craft in-game ships for players that did not want a pledged fleet, and to make sure everyone in our group had an equal opportunity to their fair share of the rewards.' },
-          { tag: 'The name', title: 'Arms & Crafts, then Armz & Kraftz', text: 'We formed a Profit-Sharing Corporation around the mantra "a rising tide lifts all boats", or ships in this case. We named it Arms & Crafts, then changed it to Armz & Kraftz to be cheesy; but we are commonly known simply as AzKz.' },
+          { tag: 'The name', title: 'Arms & Crafts, then Armz & Kraftz', text: 'We formed a Profit-Sharing Corporation around the mantra "a rising tide lifts all boats", or ships in this case. We named it Arms & Crafts to be funny, then changed it to Armz & Kraftz to be cheesy; but commonly known simply as AzKz.' },
         ],
       },
       where: {
@@ -167,8 +167,8 @@ const ORG = {
         membership: {
           title: 'AKP Membership Ranks', text: 'Ranked by the AKP you hold.', arrow: 'Gain AKP & benefits',
           items: [
-            { name: 'Elite', color: '#a24bff', text: 'Over 10,000 AKP, with the highest claim priority and access to all Org services.' },
-            { name: 'Specialist', color: '#ff9f1c', text: '1,000 to 10,000 AKP, gaining the majority of Org services and a higher claim priority.' },
+            { name: 'Elite', color: '#a24bff', text: 'Over 50,000 AKP, with the highest claim priority and access to all Org services.' },
+            { name: 'Specialist', color: '#ff9f1c', text: 'Over 1,000 AKP, gaining the majority of Org services and a higher claim priority.' },
             { name: 'Member', color: '#ffe94d', text: 'Holds at least 1 AKP and is granted access to basic Org services.' },
             { name: 'Contractor', color: '#8a8f98', text: 'Players that hold no AKP and are paid in aUEC only.' },
           ],
