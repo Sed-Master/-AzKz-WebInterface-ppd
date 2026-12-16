@@ -58,6 +58,21 @@
   font-style: normal;
   font-display: swap;
 }
+@font-face {
+  font-family: "AzKz Title-A";
+  src: url("fonts/azkzfont-a.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "AzKz Title-B";
+  src: url("fonts/azkzfont-b.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Where each family is used. Put the font-family name of the @font-face first, then a safe font as a backup:
      --font-body:    all the text of the site
      --font-heading: titles (h1 to h4) and the AzKz name at the top left
