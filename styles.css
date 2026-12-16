@@ -347,9 +347,28 @@ dialog {
 dialog::backdrop {
   background: rgba(0,0,0,.7);
 }
+/* The X sits inside the window, on the top right, and stays visible while the window scrolls. */
 #detail-close {
-  display: block;
-  margin: 0 0 12px auto;
+  position: sticky;
+  top: 6px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin: 0 0 -38px auto;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(8, 14, 25, .86);
+  font-size: 1.05rem;
+  line-height: 1;
+}
+#detail-body > h2,
+#detail-body > h3,
+#detail-body > .card > h2:first-child,
+#detail-body > .card > h3:first-child,
+#detail .mission-detail .m-head {
+  padding-right: 46px;
 }
 .description {
   white-space: pre-wrap;
@@ -2576,18 +2595,10 @@ footer a {
     padding: 0 10px;
   }
   #detail-close {
-    position: sticky;
-    top: 0;
-    z-index: 6;
-    display: block;
-    width: calc(100% + 28px);
-    margin: 0 -14px 12px;
-    padding: 12px 14px;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    border-radius: 0;
-    background: #111c2e;
-    text-align: left;
+    top: 4px;
+    width: 44px;
+    height: 44px;
+    margin-bottom: -44px;
   }
 
   /* Add to Vault / Buy from Org */
@@ -4546,4 +4557,176 @@ textarea,
 #notification-msg:not([hidden]) {
   margin: 6px 0 0;
   font-size: .85rem;
+}
+
+/* ======================================================================
+   Mission details: the rewards panel (one big number, what you earned, how it is calculated)
+   ====================================================================== */
+.rw-e {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.rw-hero {
+  padding: 14px 16px;
+  border: 1px solid rgba(77, 227, 240, .45);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(77, 227, 240, .1), rgba(240, 179, 35, .07));
+  text-align: center;
+}
+.rw-hero small {
+  display: block;
+  color: var(--muted);
+}
+.rw-num {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0 12px;
+  margin: 2px 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.rw-num .gold {
+  color: #f0b323;
+}
+.rw-plus {
+  color: var(--muted);
+  font-size: 1.1rem;
+  font-weight: 400;
+}
+.rw-bar {
+  display: grid;
+  gap: 4px;
+}
+.rw-bar-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+}
+.rw-bar progress {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #0b1424;
+  appearance: none;
+}
+.rw-bar progress::-webkit-progress-bar {
+  background: #0b1424;
+}
+.rw-bar progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--akp), #67dc9a);
+}
+.rw-bar progress::-moz-progress-bar {
+  background: linear-gradient(90deg, var(--akp), #67dc9a);
+}
+.rw-bar small {
+  font-size: .82rem;
+}
+.rw-how {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .025);
+}
+.rw-how > summary {
+  padding: 8px 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rw-how > summary:focus-visible {
+  outline: 2px solid var(--akp);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+.rw-how-body {
+  display: grid;
+  padding: 0 12px 10px;
+}
+.rw-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.rw-line:first-child {
+  border-top: 0;
+}
+.rw-val {
+  text-align: right;
+}
+.rw-val.gold {
+  color: #f0b323;
+}
+.rw-sumrow {
+  border-top: 1px solid rgba(150, 180, 220, .35);
+  font-weight: 700;
+}
+.rw-note {
+  margin: 4px 0 0;
+  font-size: .82rem;
+}
+.rw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rw-chip {
+  padding: 1px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+@media (max-width: 560px) {
+  .rw-num {
+    font-size: 1.35rem;
+  }
+}
+.rw-line > .rw-calc {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: .85rem;
+}
+.rw-line > .rw-val {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.rw-line.rw-sumrow > span:nth-child(2) {
+  display: none;
+}
+.rw-line.rw-sumrow > .rw-val {
+  grid-row: 1;
+}
+.rw-bar progress {
+  border: 1px solid var(--line);
+  box-sizing: border-box;
+}
+/* A long value (the bonus in AKP + aUEC) goes under its label instead of squeezing it. */
+.rw-line > .rw-val {
+  min-width: 0;
+  max-width: 100%;
+}
+.rw-line > .rw-val.gold {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  text-align: left;
+}
+@media (min-width: 561px) {
+  .rw-line > .rw-val.gold {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    text-align: right;
+  }
 }

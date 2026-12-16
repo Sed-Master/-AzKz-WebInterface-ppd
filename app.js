@@ -3729,8 +3729,8 @@ function missionCard(m, forMember) {
   const node = card(...[
     head,
     el('p', missionNote(m), missionNoteClass(m)),
-    missionRewardLine(m),
     m.description && !restock ? el('p', m.description, 'description') : null,
+    forMember === true ? missionRewardPanel(m) : missionRewardLine(m),
     ...m.items.map(i => goalRow(m, i, forMember)),
     missionAction(m, forMember),
   ].filter(Boolean));
@@ -3750,6 +3750,9 @@ function openMissionDetail(m) {
   const node = missionCard(m, true);
   node.classList.add('mission-detail');
   $('detail-body').replaceChildren(node);
+  // The first thing focused is the main button of the mission (Deliver / Take mission), not the X.
+  const firstAction = node.querySelector('button:not([disabled])');
+  if (firstAction) firstAction.autofocus = true;
   detailRequest = true;
   $('detail').showModal();
 }
@@ -6304,6 +6307,126 @@ function missionRewardLine(m) {
   box.title = lines.map(([label, value]) => label + ': ' + value).join('\n');
   return box;
 }
+// ---------- Missions: the rewards panel of the details window ----------
+// One big number: what completing the mission pays. Under it, what the member has earned so far (a bar), and the
+// "How is this calculated?" list with every item (quantity × price), the bonus and the total.
+//  - Individual mission: the total is the AKP of the items plus the bonus, for ONE completion.
+//  - General mission: the total of the items is the most that can be earned from deliveries; the bonus is apart,
+//    because what a member gets from a pool depends on what the others deliver.
+function missionRewardPanel(m) {
+  if (!m || isRestock(m)) return null;
+  const individual = isIndividual(m);
+  const items = m.items || [];
+  const take = individual ? m.take : null;
+  const akpBonus = Number(m.reward_akp || 0);
+  const auecBonus = Number(m.reward_auec || 0);
+  const hasBonus = !!(akpBonus || auecBonus);
+  const priced = items.filter(i => hasPrice(i.price) && Number(i.target) > 0);
+  if (!priced.length && !hasBonus) return null;
+
+  // What every priced item pays, what the member has earned and what is waiting for an admin.
+  const lines = priced.map(i => {
+    const progress = take && (take.progress || []).find(p => p.item_id === i.item_id);
+    const mine = take ? Number(progress ? progress.delivered : i.mine || 0) : Number(i.mine || 0);
+    const pending = take && progress ? Number(progress.pending || 0) : 0;
+    return { item: i, value: lineValue(i.target, i.price),
+      earned: lineValue(Math.min(mine, Number(i.target)), i.price), waiting: pending ? lineValue(pending, i.price) : 0 };
+  });
+  const itemsAkp = lines.reduce((sum, l) => sum + l.value, 0);
+  const earned = lines.reduce((sum, l) => sum + l.earned, 0);
+  const waiting = lines.reduce((sum, l) => sum + l.waiting, 0);
+  const moneyText = (akp, auec) => [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) : ''].filter(Boolean).join(' + ');
+
+  const box = el('section', undefined, 'rw rw-e' + (individual ? ' individual' : ''));
+  box.setAttribute('aria-label', 'Rewards');
+
+  // ----- The big number -----
+  const hero = el('div', undefined, 'rw-hero');
+  const num = el('div', undefined, 'rw-num');
+  const sub = el('small');
+  if (individual) {
+    hero.append(el('small', m.repeatable ? 'Completing it pays, each time' : 'Completing it pays'));
+    const totalAkp = itemsAkp + akpBonus;
+    if (totalAkp) num.append(el('span', formatNumber(totalAkp) + ' AKP', 'akp'));
+    if (totalAkp && auecBonus) num.append(el('span', '+', 'rw-plus'));
+    if (auecBonus) num.append(el('span', auecText(auecBonus), 'gold'));
+    sub.textContent = [itemsAkp ? `${formatNumber(itemsAkp)} AKP from the items` : '', akpBonus ? `${formatNumber(akpBonus)} AKP bonus` : '',
+      auecBonus ? 'aUEC paid in game' : ''].filter(Boolean).join(' + ').replace(' + aUEC', ' · aUEC');
+  } else {
+    hero.append(el('small', itemsAkp ? 'Every approved delivery pays, up to' : (m.completed_at ? 'Completion bonus' : 'Completing the mission pays')));
+    if (itemsAkp) num.append(el('span', formatNumber(itemsAkp) + ' AKP', 'akp'));
+    else num.append(el('span', moneyText(akpBonus, auecBonus), 'akp'));
+    if (itemsAkp && hasBonus) {
+      const who = m.reward_mode === 'proportional' ? 'a pool, split by the AKP each contributor delivered' : 'for each contributor';
+      sub.textContent = `${m.completed_at ? '✓ Bonus paid' : 'Plus the completion bonus'}: ${moneyText(akpBonus, auecBonus)} · ${who}` + (auecBonus ? ' · aUEC paid in game' : '');
+    } else if (!itemsAkp) {
+      sub.textContent = (m.reward_mode === 'proportional' ? 'a pool, split by the AKP each contributor delivered' : 'for each contributor') +
+        (m.completed_at ? ' · paid' : ', when every target is reached');
+    }
+  }
+  hero.append(num);
+  if (sub.textContent) hero.append(sub);
+  box.append(hero);
+
+  // ----- Earned so far -----
+  if (priced.length && (m.in_progress || earned)) {
+    const bar = el('div', undefined, 'rw-bar');
+    const head = el('div', undefined, 'rw-bar-head');
+    head.append(el('span', 'Earned so far'), el('strong', `${formatNumber(earned)} / ${formatNumber(itemsAkp)} AKP`, 'akp'));
+    const meter = el('progress');
+    meter.max = Math.max(1, itemsAkp);
+    meter.value = Math.min(earned, itemsAkp);
+    meter.setAttribute('aria-label', `AKP earned from the items: ${formatNumber(earned)} of ${formatNumber(itemsAkp)}`);
+    bar.append(head, meter);
+    if (waiting) bar.append(el('small', `${formatNumber(waiting)} AKP waiting for an admin`, 'muted'));
+    box.append(bar);
+  }
+
+  // ----- How is this calculated? -----
+  const how = el('details', undefined, 'rw-how');
+  how.append(el('summary', 'How is this calculated?'));
+  const body = el('div', undefined, 'rw-how-body');
+  lines.forEach(l => {
+    const row = el('div', undefined, 'rw-line');
+    row.append(el('span', l.item.name),
+      el('span', `${amount(l.item.target)} ${l.item.unit} × ${amount(l.item.price)} AKP`, 'rw-calc muted'),
+      el('strong', formatNumber(l.value) + ' AKP', 'akp rw-val'));
+    body.append(row);
+  });
+  if (lines.length > 1) {
+    const row = el('div', undefined, 'rw-line rw-sumrow');
+    row.append(el('span', individual ? 'Items total' : 'All the items together'), el('span'), el('strong', formatNumber(itemsAkp) + ' AKP', 'akp rw-val'));
+    body.append(row);
+  }
+  if (hasBonus) {
+    const row = el('div', undefined, 'rw-line');
+    const when = individual ? (m.repeatable ? 'each time you deliver everything' : 'once, when you deliver everything')
+      : (m.completed_at ? 'paid' : 'when every target is reached');
+    row.append(el('span', m.completed_at && !individual ? '✓ Bonus paid' : 'Completion bonus'), el('span', when, 'rw-calc muted'),
+      el('strong', moneyText(akpBonus, auecBonus) + (auecBonus ? ' (paid in game)' : ''), 'gold rw-val'));
+    body.append(row);
+  }
+  if (individual) {
+    const row = el('div', undefined, 'rw-line rw-sumrow');
+    row.append(el('span', m.repeatable ? 'Total, each time' : 'Total'), el('span'),
+      el('strong', moneyText(itemsAkp + akpBonus, auecBonus), 'rw-val'));
+    body.append(row);
+  }
+  if (priced.length < items.length) body.append(el('p', 'Items without a price are not counted.', 'muted rw-note'));
+  how.append(body);
+  box.append(how);
+
+  // ----- Rules of an individual mission -----
+  if (individual) {
+    const opts = [m.repeatable ? 'Repeatable' : 'Once per member', m.partial ? 'Partial deliveries OK' : 'Deliver everything at once'];
+    if (m.counts_for_general === false) opts.push('Does not count for general missions');
+    if (Number(m.completed_times) > 0) opts.push(`You completed it ${formatNumber(m.completed_times)}×`);
+    const chips = el('div', undefined, 'rw-chips');
+    opts.forEach(t => chips.append(el('span', t, 'rw-chip')));
+    box.append(chips);
+  }
+  return box;
+}
 // Individual mission: each member has their own progress (in m.take). Without a take it shows what is asked.
 function individualGoalRow(m, i, forMember) {
   const row = el('div', undefined, 'goal');
@@ -6327,7 +6450,7 @@ function individualGoalRow(m, i, forMember) {
   bar.setAttribute('aria-label', i.name + ' your progress');
   row.append(label, bar);
   if (forMember === true) {
-    row.append(el('small', 'Your progress' + (pending ? ` · ${amount(pending)} ${i.unit} waiting for an admin` : '') +
+    row.append(el('small', 'Your progress' + (pending ? ` · ${qtyText(pending, i.unit)} waiting for an admin` : '') +
       (hasPrice(i.price) ? ` · ${amount(i.price)} AKP per ${perUnit(i.unit)}` : ''), 'muted'));
   }
   return row;
