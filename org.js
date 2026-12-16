@@ -12,13 +12,13 @@ const ORG = {
   activities: [
     { title: 'Mining, Salvaging and Scavenging', image: 'img/event-mining.webp', text: 'We gather resources as a team through industrial gameplay.' },
     { title: 'Crafting', image: 'img/event-cargo.webp', text: 'We turn them into crafted items for sale to all players.' },
-    { title: 'A place for every player', image: 'img/event-combat.webp', text: 'From solo PvE crafters to PvP squad leaders, we have a place and need for them all.' },
+    { title: 'Sharing with all', image: 'img/event-combat.webp', text: 'From solo PvE crafters to PvP squad leaders, we have a place and need for them all.' },
   ],
   // Use an empty list [] to hide "How to join" on the home page.
   joinSteps: [
-    'Join our Discord and team up with one of our Crew Captains.',
+    'Join our Org and Discord then team up with one of our Crew Captains.',
     'Help them farm rare Wikelo recipe parts for the Org Vault and get paid in AKP.',
-    'Once you get your member role, sign in here with Discord.',
+    'Once you get your member role, sign in here with your Discord account.',
   ],
 
   // Title and description of each rank, shown to members on their home page as "<name> <title>".
@@ -28,15 +28,15 @@ const ORG = {
     { match: 'chief executive|ceo', title: 'Chief Executive',
       text: 'Management rank that supports and develops the rest of Management, so every crew and Org Event has what it needs.' },
     { match: 'director', title: 'Director',
-      text: 'Works with Captains to turn every Member into a Specialist, and reviews Add to Vault deliveries.' },
+      text: 'Works with Captains to turn every Member into a Specialist, and manages Vault deliveries.' },
     { match: 'executive', title: 'Executive',
-      text: 'Makes sure Management has what it needs to run daily crews and Org Events, and reviews Add to Vault deliveries.' },
+      text: 'Makes sure Management has what it needs to run daily crews and Org Events; plus manage the Org Bank, Vault Item, and Shop Sales.' },
     { match: 'captain', title: 'Captain',
-      text: 'Works with Directors to turn Members into Specialists and pays Members in AKP for every item they secure for the Org Vault.' },
+      text: 'Works with Members to complete AzKz Missions for the Org Vault.' },
     { match: 'elite', title: 'Elite',
-      text: 'Over 10,000 AKP: the highest claim priority and access to all Org services.' },
+      text: 'Members with over 50,000 AKP: the highest claim priority and access to all Org services.' },
     { match: 'specialist', title: 'Specialist',
-      text: '1,000 to 10,000 AKP: the majority of Org services, a higher claim priority and VIP Org Services.' },
+      text: 'Members with over 1,000 AKP: the majority of Org services, a higher claim priority and VIP Org Services.' },
     { match: 'contractor|contratist', title: 'Contractor',
       text: 'Holds no AKP and is paid in aUEC only.' },
     { match: 'member', title: 'Member',
@@ -86,8 +86,8 @@ const ORG = {
     landing: {
       hero: {
         eyebrow: 'Star Citizen crafting organization',
-        chips: ['Mining', 'Salvaging', 'Scavenging', 'Crafting'],
-        fine: 'Members sign in with the Discord account that holds their AzKz role. New here? Join the server first.',
+        chips: ['We Mine', 'We Salvage', 'We Scav', 'We Craft'],
+        fine: 'Members sign in with Discord and their AzKz rank. New here? Join the server first.',
       },
       what: {
         eyebrow: 'What we do', title: 'Gather, craft and share',
@@ -95,7 +95,7 @@ const ORG = {
         cards: [
           { title: 'Mining, Salvaging and Scavenging', text: 'We gather resources as a team through industrial gameplay.' },
           { title: 'Crafting', text: 'We turn them into crafted items for sale to all players, including in-game ships for players who did not want a pledged fleet.' },
-          { title: 'A place for every player', text: 'From solo PvE crafters to PvP squad leaders, we have a place and need for them all.' },
+          { title: 'Sharing with all', text: 'From solo PvE crafters to PvP squad leaders, we have a place and need for them all.' },
         ],
       },
       akp: {
@@ -113,7 +113,7 @@ const ORG = {
       join: {
         eyebrow: 'How to join', title: 'Three steps to your first AKP',
         steps: [
-          { title: 'Join our Discord', text: 'Our Discord bot and our crews live there.' },
+          { title: 'Join our Org & Discord', text: 'Our Discord bot and our crews live there.' },
           { title: 'Team up with a Crew Captain', text: 'Help them farm rare Wikelo recipe parts for the Org Vault and get paid in AKP for every item you secure.' },
           { title: 'Sign in here', text: 'Once you have your member role, sign in with Discord.' },
         ],
@@ -157,7 +157,7 @@ const ORG = {
         eyebrow: 'The rules', title: 'Three rules, no exceptions',
         items: [
           { title: 'We do not Pirate, Bounty Hunt, or purposely Kill another AzKz Member without consent.', text: 'A loss of trust is a loss of Membership.' },
-          { title: 'When in a team we work as a team, we move as a team, and we share as a team.', text: 'Split loot as evenly as possible and use the AKP System whenever applicable.' },
+          { title: 'When in a team we work as a team, we move as a team, and we share as a team.', text: 'Split loot evenly with the AKP System whenever applicable.' },
           { title: 'Real life comes first, we are all adults with personal private lives, respect that.', text: 'No derogatory or personal attacks will be tolerated.' },
         ],
       },
@@ -218,10 +218,10 @@ const ORG = {
       faq: {
         eyebrow: 'Questions', title: 'Frequently asked',
         items: [
-          { q: 'How do I join?', a: 'Join our Discord and team up with one of our Crew Captains. Once you receive your member role, sign in here with Discord.' },
+          { q: 'How do I join?', a: 'Join our Org & Discord and team up with one of our Crew Captains. Once you receive your member role, sign in here with Discord.' },
           { q: 'Can AKP be bought?', a: 'No. AKP cannot be awarded for favoritism or bought with aUEC. New points are only created for equally valued contributions to our Org Vault.' },
           { q: 'Do I need a big ship?', a: 'No. You do not need the biggest ship or the best flight or fight skills. If you have no ships, we help our members earn in-game ships.' },
-          { q: 'Can I stay solo?', a: 'Yes. Solo players earn AKP by contributing self-crafted items or solo-obtained Wikelo Items to the Org Vault, and keep access to multiplayer rewards.' },
+          { q: 'Can I stay solo?', a: 'Yes. Solo players earn AKP by contributing self-crafted items or solo-obtained Wikelo Items to the Org Vault, and get access to multiplayer rewards.' },
           { q: 'Why can I not see the member pages?', a: 'The portal is for members. After you receive your member role on Discord, sign in again to see it.' },
         ],
       },
