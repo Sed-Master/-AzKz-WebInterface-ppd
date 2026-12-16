@@ -2,7 +2,7 @@
 // Edit them here; upload only this file to apply changes.
 // Inside any text, **double asterisks** make a word bold.
 const ORG = {
-  name: 'AzKz',
+  name: 'AzKz Corp',
   fullName: 'Armz & Kraftz Corporation',
   motto: 'A rising tide lifts all ships',
   tagline: 'A crafting organization built on a profit-sharing model that focuses on team-based industrial and combat gameplay.',
