@@ -44,9 +44,9 @@ const ORG = {
   ],
 
   // Full https:// links. A button stays hidden while its link is empty.
-  discordInvite: '',   // invitation to the Discord server
-  spectrumUrl: '',     // the org page on Spectrum
-  rsiOrgUrl: '',       // the org page on the RSI site (used for Spectrum too if spectrumUrl is empty)
+  discordInvite: 'https://discord.gg/aDtBMY8wfj',   // invitation to the Discord server
+  spectrumUrl: 'https://robertsspaceindustries.com/spectrum/community/AZKZ',     // the org page on Spectrum
+  rsiOrgUrl: 'https://robertsspaceindustries.com/en/orgs/AZKZ',       // the org page on the RSI site (used for Spectrum too if spectrumUrl is empty)
 
   // Logo: a PNG or WebP, square, transparent background, 512 x 512 px or larger, for example 'img/logo.png'.
   // It appears in the header and next to the big name on the landing page.
