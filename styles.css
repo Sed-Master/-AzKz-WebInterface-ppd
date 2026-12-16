@@ -4883,3 +4883,123 @@ textarea,
 .dt-seg-btn[aria-pressed="true"] .dt-n {
   background: rgba(6, 16, 29, .18);
 }
+
+/* ======================================================================
+   Review sales: orders and party loot as tables; the detail of a row opens under it
+   ====================================================================== */
+#review-list {
+  display: block;
+}
+#review-list > .dt-head h2 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+.rv-table .dt tbody tr.rv-row {
+  cursor: pointer;
+}
+.rv-table .dt tbody tr.rv-row > td:first-child {
+  box-shadow: inset 3px 0 0 transparent;
+}
+.rv-table .dt tbody tr.rv-buy > td:first-child { box-shadow: inset 3px 0 0 #f0b323; }
+.rv-table .dt tbody tr.rv-sell > td:first-child { box-shadow: inset 3px 0 0 var(--akp); }
+.rv-table .dt tbody tr.rv-loot > td:first-child { box-shadow: inset 3px 0 0 #b48cff; }
+.dt-chip.loot {
+  color: #c9adff;
+  border-color: rgba(180, 140, 255, .55);
+}
+.dt tr.rv-sub > td {
+  padding: 12px 14px 14px;
+  background: rgba(255, 255, 255, .025);
+}
+.dt tr.rv-sub:hover > td {
+  background: rgba(255, 255, 255, .025);
+}
+/* The old review card, inside the row: no box of its own, and no title (the row already says it) */
+.rv-detail.card {
+  margin: 0;
+  padding: 0;
+  border: 0 !important;
+  background: none;
+  box-shadow: none;
+}
+.rv-detail > h3:first-child {
+  display: none;
+}
+.rv-detail > :first-child + * {
+  margin-top: 0;
+}
+.rv-detail .toolbar {
+  justify-content: flex-end;
+}
+.rv-detail label {
+  max-width: 640px;
+}
+.rv-close {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.rv-close button {
+  padding: 4px 12px;
+  font-size: .82rem;
+}
+#review-list + .loot-box .loot-head h2 {
+  font-size: 1.08rem;
+}
+@media (max-width: 700px) {
+  .rv-table .dt th:nth-child(5),
+  .rv-table .dt td:nth-child(5) {
+    display: none;
+  }
+}
+.rv-table .dt th:nth-child(1),
+.rv-table .dt td:nth-child(1),
+.rv-table .dt th:nth-child(5),
+.rv-table .dt td:nth-child(5) {
+  width: 1%;
+  white-space: nowrap;
+}
+.rv-detail > .toolbar {
+  margin-top: 10px;
+}
+
+/* ======================================================================
+   Smooth folding (app.js, "Smooth folding"): windows, menus and rows appear and disappear in .2 s
+   ====================================================================== */
+@keyframes fold-in {
+  from { opacity: 0; transform: translateY(6px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fold-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes fold-drop {
+  from { opacity: 0; transform: translateY(-6px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: fold-in .2s ease-out;
+  }
+  dialog[open]::backdrop {
+    animation: fold-fade .2s ease-out;
+  }
+  /* Menus created when they open */
+  .prio-menu {
+    animation: fold-drop .15s ease-out;
+  }
+  /* Change log / Latest AKP movements: the full text of a row fades in when it opens */
+  .log-table tr.open > td {
+    animation: fold-fade .2s ease;
+  }
+  /* Chevrons and carets turn with the same timing */
+  .vgrp-chev,
+  .tools-caret,
+  .af-chev {
+    transition: transform .2s ease;
+  }
+}
+.fold-box {
+  min-width: 0;
+}

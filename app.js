@@ -1326,11 +1326,7 @@ function renderShop() {
   if (reviewing) {
     refreshUser();
     // The vault totals carry the quality each item asks for, so a reviewer can check it on every line.
-    fill('review-list', async () => {
-      try { await fetchVault(state.code); } catch (err) { /* without them the sale is shown without its quality */ }
-      await loadPortalSettings(state.code);
-      return api.getPendingSales(state.code);
-    }, reviewCard);
+    renderReviewTable();
     return;
   }
   if (publishing) { ++renderId; loadCatalog(); return; }
@@ -1859,16 +1855,20 @@ function showVault() {
     const list = el('div', undefined, 'vrows');
     list.append(listHeader(['Held by', 'Location', 'Stock', 'Unit cost', 'Notes', ''], [2, 3]),
       ...rows.slice().sort((a, b) => Number(b.stock) - Number(a.stock)).map(vaultRowNode));
-    groups.push(vaultGroup(first.item_name,
+    const group = vaultGroup(first.item_name,
       `${first.category || ''} · ${plural(new Set(all.map(r => r.holder_id || '')).size, 'holder', 'holders')} · ` +
       plural(new Set(all.map(vaultPlace)).size, 'location', 'locations'),
       amount(total) + (first.unit ? ' ' + first.unit : ''),
       filtering && rows.length !== all.length ? `${rows.length} of ${all.length} rows` : '',
       warn ? warn + ' to check' : '', isOpen, () => {
-        const set = vaultFiltering() ? vaultClosed : vaultOpen;
+        // Only this group opens or closes (it animates); the rest of the list is not drawn again.
+        const filteringNow = vaultFiltering();
+        const set = filteringNow ? vaultClosed : vaultOpen;
         if (set.has(key)) set.delete(key); else set.add(key);
-        showVault();
-      }, list));
+        toggleGroup(group, filteringNow ? !vaultClosed.has(key) : vaultOpen.has(key));
+        drawVaultFold();
+      }, list);
+    groups.push(group);
   });
   box.replaceChildren(...(groups.length ? groups
     : [el('p', vaultRows.length ? 'No rows match the search or filters.' : 'Nothing here yet', 'muted')]));
@@ -1902,6 +1902,13 @@ async function renderVaultAdmin(code) {
   input.addEventListener('input', () => { vaultClosed.clear(); showVault(); });
   input.addEventListener('change', () => { vaultClosed.clear(); showVault(); });
 });
+// Expand all / Collapse all: each is off when it has nothing to do (counted on the groups on screen).
+function drawVaultFold() {
+  const all = $('admin-inventory-list').querySelectorAll(':scope > .vgrp').length;
+  const open = $('admin-inventory-list').querySelectorAll(':scope > .vgrp.open').length;
+  vaultExpand.disabled = !all || open === all;
+  vaultCollapse.disabled = !all || open === 0;
+}
 const vaultKeys = () => [...new Set(vaultRows.map(r => String(r.catalog_item_id || r.item_name)))];
 vaultExpand.onclick = () => {
   if (vaultFiltering()) vaultClosed.clear(); else vaultKeys().forEach(k => vaultOpen.add(k));
@@ -5790,6 +5797,119 @@ async function loadSaleSource(sale, box, fallback, pick) {
   fallback.hidden = true;
   pick(current, true);
 }
+// ---------- Review sales: one row per order; its detail (lines, stock source, location, note, buttons) opens under it ----------
+// The detail is built the first time it opens (a purchase asks the server where its stock is), and one opens at a time.
+const REVIEW_COLS = [{ label: 'Type' }, { label: 'From' }, { label: 'Items' }, { label: 'Total', cls: 'dt-num' },
+  { label: 'Sent' }, { sr: 'Actions', cls: 'dt-end' }];
+// One sub-row open at a time, in any review table (orders and party loot). Returns the function that closes it.
+let reviewOpenClose = null;
+// Builds the row and its hidden detail row. kind: chip of the first column; detail(): the node shown when it opens.
+function reviewTableRow({ chip, stripe, from, items, total, totalCls, sent, label, detail }) {
+  const open = el('button', label || 'Review', 'primary');
+  open.setAttribute('aria-expanded', 'false');
+  const row = dtRow([dtCell(chip), dtCell(from), dtCell(items, 'dt-main'), dtCell(total, 'dt-num dt-nowrap ' + (totalCls || 'akp')),
+    dtCell(sent, 'dt-nowrap muted'), dtCell(dtButtons(open), 'dt-end')], 'rv-row ' + stripe);
+  const sub = el('tr', undefined, 'dt-sub rv-sub');
+  sub.hidden = true;
+  const td = el('td');
+  td.colSpan = REVIEW_COLS.length;
+  sub.append(td);
+  let built = false;
+  const close = () => {
+    sub.hidden = true;
+    row.classList.remove('dt-editing');
+    open.setAttribute('aria-expanded', 'false');
+    open.textContent = label || 'Review';
+    open.className = 'primary';
+    if (reviewOpenClose === close) reviewOpenClose = null;
+  };
+  const show = () => {
+    if (reviewOpenClose && reviewOpenClose !== close) reviewOpenClose();
+    if (!built) {
+      const hide = el('button', 'Close');
+      hide.type = 'button';
+      hide.onclick = () => { close(); open.focus(); };
+      const node = detail();
+      node.classList.add('rv-detail');
+      // Close sits with Approve / Reject; a detail without buttons gets its own line for it.
+      const tools = [...node.querySelectorAll(':scope > .toolbar')].pop();
+      if (tools) tools.append(hide);
+      else {
+        const bar = el('div', undefined, 'rv-close');
+        bar.append(hide);
+        node.append(bar);
+      }
+      td.append(node);
+      built = true;
+    }
+    sub.hidden = false;
+    row.classList.add('dt-editing');
+    open.setAttribute('aria-expanded', 'true');
+    open.textContent = 'Hide';
+    open.className = '';
+    reviewOpenClose = close;
+    const first = td.querySelector('input:not([type=radio]):not([disabled]), select:not([disabled])');
+    if (first) first.focus({ preventScroll: true });
+  };
+  open.onclick = () => (sub.hidden ? show() : close());
+  // A click anywhere on the row (not on a button or link) opens or closes it too.
+  row.addEventListener('click', e => { if (!e.target.closest('button, a, input, select, textarea')) open.click(); });
+  return [row, sub];
+}
+// "Laranite ×40 +1 more"
+const reviewItemsText = lines => {
+  const list = lines || [];
+  if (!list.length) return '—';
+  const first = `${list[0].item_name} ×${formatNumber(list[0].quantity)}`;
+  return list.length > 1 ? `${first} +${list.length - 1} more` : first;
+};
+function reviewSaleRow(sale) {
+  const buying = sale.kind === 'buy';
+  const people = (sale.participants || []).length;
+  const fromSub = sale.is_own ? 'Yours' : !buying && people > 1 ? `shared · ${people} members` : '';
+  const itemsSub = sale.mission ? 'Mission: ' + sale.mission.title : '';
+  return reviewTableRow({
+    chip: dtChip(buying ? 'Purchase' : sale.mission ? 'Mission delivery' : 'Add to Vault', buying ? 'gold' : 'info'),
+    stripe: buying ? 'rv-buy' : 'rv-sell',
+    from: dtTwo(sale.seller, fromSub),
+    items: dtTwo(el('span', reviewItemsText(sale.lines), 'dt-clamp'), itemsSub),
+    total: sale.total === null ? 'No fixed price' : saleTotalText(sale),
+    totalCls: sale.total === null ? 'dt-warn' : 'akp',
+    sent: dtDate(sale.created_at),
+    label: sale.can_review === false ? 'View' : 'Review',
+    detail: () => {
+      // The row already says the type and the date: they are not repeated in the detail.
+      const node = reviewCard(sale);
+      const sent = new Date(sale.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+      node.querySelectorAll(':scope > p').forEach(p => {
+        if (p.textContent === 'Purchase from the Org' || p.textContent === sent) p.remove();
+      });
+      return node;
+    },
+  });
+}
+async function renderReviewTable() {
+  const id = ++renderId;
+  const code = state.code;
+  const box = $('review-list');
+  reviewOpenClose = null;
+  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  try {
+    // The vault totals carry the quality each item asks for, so a reviewer can check it on every line.
+    try { await fetchVault(code); } catch (err) { /* without them the sale is shown without its quality */ }
+    await loadPortalSettings(code);
+    const list = await api.getPendingSales(code);
+    if (id !== renderId || code !== state.code) return;
+    const head = el('div', undefined, 'dt-head');
+    const title = el('h2', 'Add to Vault and purchases');
+    title.append(el('span', list.length ? ' · ' + countText(list.length, 'waiting', 'waiting') : '', 'dt-count'));
+    head.append(title);
+    box.replaceChildren(head, list.length ? dtTable(REVIEW_COLS, list.map(reviewSaleRow), 'rv-table')
+      : el('p', 'Nothing waiting for review.', 'muted'));
+  } catch (err) {
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+  }
+}
 function reviewCard(sale) {
   const buying = sale.kind === 'buy';
   // source: null until the server answers; then { choice } (choice null = nothing can cover the order)
@@ -7224,6 +7344,165 @@ function backgroundKey() {
 })();
 ;
 
+// ---------- Smooth folding: every panel, menu and row that opens or closes moves for .2 s (like the Admin sidebar) ----------
+// The code keeps showing and hiding things with the "hidden" attribute (and <details>), exactly as before; this part
+// watches those changes and animates them. "hidden" stays truthful the whole time: while something closes, it is kept
+// on screen with an inline display until its animation ends. Turned off when the system asks for reduced motion.
+(() => {
+  const MS = 200;
+  const EASE = 'ease';
+  const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // What folds, and how: block = height + fade, pop = a menu that drops down, row = a detail row of a table.
+  const KINDS = [
+    ['pop', '#notification-panel, #brand-menu, #grant-members'],
+    ['row', 'tr.dt-sub'],
+    ['block', '.vgrp > .vrows, .restock-body, #tools-list, #trade-help-more, #share-panel, #login, #manual-login, ' +
+      '#mset-general-reward, #auec-pay-form'],
+  ];
+  const kindOf = node => {
+    if (!(node instanceof HTMLElement)) return null;
+    const k = KINDS.find(([, sel]) => node.matches(sel));
+    return k ? k[0] : null;
+  };
+  const stop = node => {
+    if (node.__fold) { node.__fold.cancel(); node.__fold = null; }
+    node.style.removeProperty('display');
+    node.style.removeProperty('overflow');
+    node.style.removeProperty('pointer-events');
+  };
+  // A detail row of a table cannot change height by itself: its cell content goes into one box that can.
+  const rowBox = tr => {
+    const td = tr.firstElementChild;
+    if (!td) return null;
+    let box = td.firstElementChild;
+    if (!(box && box.classList.contains('fold-box') && td.children.length === 1)) {
+      box = el('div', undefined, 'fold-box');
+      const pad = getComputedStyle(td);
+      box.style.padding = `${pad.paddingTop} ${pad.paddingRight} ${pad.paddingBottom} ${pad.paddingLeft}`;
+      const focused = td.contains(document.activeElement) ? document.activeElement : null;
+      box.append(...td.childNodes);
+      td.style.padding = '0';
+      td.append(box);
+      if (focused) focused.focus({ preventScroll: true }); // moving an element drops its focus
+
+    }
+    return box;
+  };
+  const blockFrames = (node, height) => {
+    const cs = getComputedStyle(node);
+    const full = { height: height + 'px', opacity: 1, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom,
+      marginTop: cs.marginTop, marginBottom: cs.marginBottom };
+    const zero = { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px' };
+    return [zero, full];
+  };
+  const POP = [{ opacity: 0, transform: 'translateY(-6px) scale(.98)' }, { opacity: 1, transform: 'none' }];
+
+  function open(node, kind) {
+    stop(node);
+    node.__foldDisplay = getComputedStyle(node).display;
+    if (kind === 'pop') { node.__fold = node.animate(POP, { duration: 150, easing: 'ease-out' }); return; }
+    const target = kind === 'row' ? rowBox(node) : node;
+    if (!target) return;
+    const h = target.getBoundingClientRect().height;
+    target.style.overflow = 'hidden';
+    const anim = target.animate(blockFrames(target, h), { duration: MS, easing: EASE });
+    node.__fold = anim;
+    anim.onfinish = anim.oncancel = () => { target.style.removeProperty('overflow'); if (node.__fold === anim) node.__fold = null; };
+  }
+  // Called right after "hidden" was set: the element is put back on screen (inline display) only while it folds.
+  function close(node, kind) {
+    stop(node);
+    node.removeAttribute('hidden');
+    const display = getComputedStyle(node).display;
+    const target = kind === 'row' ? rowBox(node) : node;
+    const h = target ? target.getBoundingClientRect().height : 0;
+    node.setAttribute('hidden', '');
+    if (!target || !h) return;
+    node.style.setProperty('display', display === 'none' ? (node.__foldDisplay || 'block') : display, 'important');
+    node.style.setProperty('pointer-events', 'none');
+    if (kind !== 'pop') target.style.overflow = 'hidden';
+    const anim = kind === 'pop'
+      ? node.animate([...POP].reverse(), { duration: 120, easing: 'ease-in' })
+      : target.animate(blockFrames(target, h).reverse(), { duration: MS, easing: EASE });
+    node.__fold = anim;
+    anim.onfinish = () => {
+      if (node.__fold !== anim) return;
+      node.__fold = null;
+      node.style.removeProperty('display');
+      node.style.removeProperty('pointer-events');
+      target.style.removeProperty('overflow');
+    };
+  }
+  // <details>: opens from the height of its summary; closing is animated first and then really closes.
+  const closedHeight = d => {
+    const s = d.querySelector(':scope > summary');
+    if (!s) return 0;
+    const cs = getComputedStyle(d);
+    return s.getBoundingClientRect().height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) +
+      parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+  };
+  function openDetails(d) {
+    if (d.__fold) d.__fold.cancel();
+    const from = closedHeight(d);
+    const to = d.getBoundingClientRect().height;
+    if (to <= from) return;
+    d.style.overflow = 'hidden';
+    const anim = d.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: MS, easing: EASE });
+    d.__fold = anim;
+    anim.onfinish = anim.oncancel = () => { d.style.removeProperty('overflow'); if (d.__fold === anim) d.__fold = null; };
+  }
+  document.addEventListener('click', e => {
+    const s = e.target.closest('summary');
+    const d = s && s.parentElement;
+    if (!d || d.tagName !== 'DETAILS' || !d.open || reduced() || e.defaultPrevented) return;
+    e.preventDefault();
+    if (d.__fold) d.__fold.cancel();
+    const from = d.getBoundingClientRect().height;
+    d.style.overflow = 'hidden';
+    const anim = d.animate([{ height: from + 'px' }, { height: closedHeight(d) + 'px' }], { duration: MS, easing: EASE });
+    d.__fold = anim;
+    anim.onfinish = () => { d.__fold = null; d.style.removeProperty('overflow'); d.__foldSelf = true; d.open = false; };
+  }, true);
+
+  // The phone menu opens with a class, not with "hidden".
+  const nav = $('nav');
+  const navMenu = () => window.matchMedia('(max-width: 700px)').matches;
+
+  const obs = new MutationObserver(records => {
+    if (reduced()) return;
+    records.forEach(r => {
+      const node = r.target;
+      if (r.attributeName === 'open' && node.tagName === 'DETAILS') {
+        if (node.open) openDetails(node);
+        return;
+      }
+      if (r.attributeName === 'class' && node === nav) {
+        if (!navMenu()) return;
+        const isOpen = nav.classList.contains('open');
+        const was = /(^|\s)open(\s|$)/.test(r.oldValue || '');
+        if (isOpen && !was) open(nav, 'pop');
+        else if (!isOpen && was) {
+          stop(nav);
+          nav.style.setProperty('display', 'flex', 'important');
+          const anim = nav.animate([...POP].reverse(), { duration: 120, easing: 'ease-in' });
+          nav.__fold = anim;
+          anim.onfinish = () => { if (nav.__fold === anim) { nav.__fold = null; nav.style.removeProperty('display'); } };
+        }
+        return;
+      }
+      if (r.attributeName !== 'hidden') return;
+      const kind = kindOf(node);
+      if (!kind || !node.isConnected) return;
+      const nowHidden = node.hasAttribute('hidden');
+      const wasHidden = r.oldValue !== null;
+      if (nowHidden === wasHidden) return;
+      if (nowHidden) close(node, kind); else open(node, kind);
+    });
+    obs.takeRecords(); // the changes made here to measure are not animations
+  });
+  obs.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'open', 'class'] });
+})();
+
 // ===================================== Party loot and game links =====================================
 try {
 // Party loot in the website (server: azkz_install.sql).
@@ -7539,9 +7818,19 @@ try {
       const all = Array.isArray(data) ? data : [];
       const items = !hideOres || typeof hiddenForMe !== 'function' ? all
         : all.filter(x => !(x.lines || []).length || !(x.lines || []).every(l => hiddenForMe(l.item_id)));
-      review.title.textContent = 'Party loot' + (items.length ? ` (${items.length})` : '');
-      review.list.replaceChildren(...(items.length ? items.map(x => reviewCard(x, Array.isArray(portalMembers) ? portalMembers : []))
-        : [make('p', 'No party loot waiting for review.', 'muted')]));
+        review.title.textContent = 'Party loot' + (items.length ? ` (${items.length})` : '');
+      const members = Array.isArray(portalMembers) ? portalMembers : [];
+      // The same table as the orders above; the review form of each loot opens under its row.
+      review.list.replaceChildren(items.length ? dtTable(REVIEW_COLS, items.map(x => reviewTableRow({
+        chip: dtChip('Party loot', 'loot'),
+        stripe: 'rv-loot',
+        from: dtTwo(x.submitter || x.organizer || '—', [x.source === 'app' ? 'Desktop app' : 'Website',
+          countText((x.members || []).length, 'member', 'members')].join(' · ')),
+        items: dtTwo(el('span', reviewItemsText(x.lines), 'dt-clamp'), x.all_priced ? '' : 'some items have no price'),
+        total: formatNumber(x.suggested_akp || 0) + ' AKP',
+        sent: dtDate(x.created_at),
+        detail: () => reviewCard(x, members),
+      })), 'rv-table') : make('p', 'No party loot waiting for review.', 'muted'));
     } catch (err) {
       if (id !== reviewLoad || code !== appState().code) return;
       review.list.replaceChildren(make('p', notInstalled(err)
