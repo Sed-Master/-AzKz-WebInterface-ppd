@@ -4684,15 +4684,20 @@ async function renderGrant(code) {
 // ---------- Admin > AKP: AKP to aUEC conversions (needs 26_akp_conversion.sql) ----------
 let conversionAdminLoad = 0;
 const conversionDate = value => new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-// ----- Waiting for payment: one row per conversion, with its note and its two buttons -----
-const CONV_WAIT_COLS = [{ label: 'When' }, { label: 'Member' }, { label: 'AKP', cls: 'dt-num' }, { label: 'aUEC to send', cls: 'dt-num' },
-  { label: 'Rate' }, { label: 'Note' }, { sr: 'Actions', cls: 'dt-end' }];
+// ----- Waiting for payment: a compact table for the column next to the settings form -----
+// Member (with the date under it) | AKP | aUEC to send (with the rate under it) | note and buttons
+const CONV_WAIT_COLS = [{ label: 'Member' }, { label: 'AKP', cls: 'dt-num' }, { label: 'aUEC to send', cls: 'dt-num' },
+  { sr: 'Note and actions', cls: 'dt-end' }];
+const convPair = (x, value) => {
+  const box = dtTwo(el('strong', formatNumber(value), 'akp'), `1 : ${rateText(x.rate)}`);
+  box.title = `1 AKP = ${rateText(x.rate)} aUEC`;
+  return box;
+};
 function conversionWaitRow(x) {
-  const cells = [dtCell(dtDate(x.created_at), 'dt-nowrap', conversionDate(x.created_at)), dtCell(el('strong', x.member)),
-    dtCell(formatNumber(x.amount), 'dt-num'), dtCell(formatNumber(x.result), 'akp dt-num dt-nowrap'),
-    dtCell(`1 AKP = ${rateText(x.rate)} aUEC`, 'dt-nowrap muted')];
+  const who = dtCell(dtTwo(el('strong', x.member), dtDate(x.created_at)), '', conversionDate(x.created_at));
+  const cells = [who, dtCell(formatNumber(x.amount), 'dt-num'), dtCell(convPair(x, x.result), 'dt-num dt-nowrap')];
   if (x.is_own) {
-    cells.push(dtCell(null), dtCell(dtChip('Yours: another admin reviews it', 'warn'), 'dt-end'));
+    cells.push(dtCell(el('small', 'Yours: another admin reviews it', 'muted'), 'dt-end'));
     return dtRow(cells);
   }
   const note = el('input', undefined, 'dt-note');
@@ -4727,12 +4732,14 @@ function conversionWaitRow(x) {
   };
   approve.onclick = () => send('approve');
   reject.onclick = () => send('reject');
-  cells.push(dtCell(note), dtCell(dtButtons(approve, reject), 'dt-end'));
+  const stack = el('div', undefined, 'dt-stack');
+  stack.append(note, dtButtons(approve, reject));
+  cells.push(dtCell(stack, 'dt-end'));
   return dtRow(cells);
 }
-// ----- Latest conversions: a table with search and a status filter -----
-const CONV_DONE_COLS = [{ label: 'When' }, { label: 'Member' }, { label: 'AKP', cls: 'dt-num' }, { label: 'aUEC', cls: 'dt-num' },
-  { label: 'Rate' }, { label: 'Status' }, { label: 'Reviewed by' }, { label: 'Note' }];
+// ----- Latest conversions: a compact table with search and a status filter -----
+// Member (with the date) | AKP | aUEC (with the rate) | Status (with who reviewed it and the note)
+const CONV_DONE_COLS = [{ label: 'Member' }, { label: 'AKP', cls: 'dt-num' }, { label: 'aUEC', cls: 'dt-num' }, { label: 'Status' }];
 const CONV_DONE_STATUS = { approved: ['Paid', 'ok'], rejected: ['Rejected', 'bad'], cancelled: ['Cancelled', ''] };
 let conversionDone = []; // the history as last loaded (cleared when the session ends)
 let conversionFilter = ''; // '' | approved | rejected | cancelled
@@ -4741,12 +4748,12 @@ function conversionDoneRow(x) {
   const [text, tone] = CONV_DONE_STATUS[x.status] || [x.status, ''];
   const status = dtChip(text, tone);
   status.title = CONVERSION_STATUS[x.status] || x.status;
+  const who = dtCell(dtTwo(el('strong', x.member), dtDate(x.created_at)), '', conversionDate(x.created_at));
   const noteText = x.review_note || '';
-  const note = dtCell(noteText ? el('span', noteText, 'dt-clamp') : '—', 'muted', noteText);
-  return dtRow([dtCell(dtDate(x.created_at), 'dt-nowrap', conversionDate(x.created_at)), dtCell(el('strong', x.member)),
-    dtCell(formatNumber(x.amount), 'dt-num'), dtCell(formatNumber(x.result), 'akp dt-num dt-nowrap'),
-    dtCell(`1 : ${rateText(x.rate)}`, 'dt-nowrap muted', `1 AKP = ${rateText(x.rate)} aUEC`), dtCell(status),
-    dtCell(x.reviewer || '—'), note], x.status === 'approved' ? '' : 'dt-dim');
+  const byText = [x.reviewer ? 'by ' + x.reviewer : '', noteText].filter(Boolean).join(' · ');
+  const state = dtCell(dtTwo(status, byText), '', byText);
+  return dtRow([who, dtCell(formatNumber(x.amount), 'dt-num'), dtCell(convPair(x, x.result), 'dt-num dt-nowrap'), state],
+    x.status === 'approved' ? '' : 'dt-dim');
 }
 function buildConversionTools() {
   const box = $('conv-history-tools');

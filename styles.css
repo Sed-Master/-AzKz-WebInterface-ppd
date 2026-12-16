@@ -4212,14 +4212,43 @@ textarea,
   margin-left: auto;
 }
 
-/* Admin > AKP > conversions: the settings form on top and the two tables at full width below it */
-#conv-admin .split {
-  display: block !important;
+/* Admin > AKP > conversions: the lists stay next to the settings form, so their tables are compact */
+.dt .dt-num .dt-two {
+  justify-items: end;
 }
-#conv-admin .split > form.card {
-  max-width: 640px !important;
+.dt-stack {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+.dt-stack .dt-note {
   width: 100%;
+  min-width: 140px;
 }
-#conv-admin .split > .split-side {
-  margin-top: var(--sp-4, 24px) !important;
+#conv-admin .dt td {
+  padding: 5px 8px;
+}
+#conv-admin .dt th {
+  padding: 8px;
+}
+#conv-admin .dt-two > small {
+  -webkit-line-clamp: 2;
+  max-width: 16em;
+}
+
+#conv-admin .dt .dt-two > small {
+  max-width: 14em;
+}
+#conv-admin .dt td.dt-num {
+  padding-right: 12px;
+}
+#conv-admin .dt td.dt-end > small {
+  display: block;
+  max-width: 11em;
+  margin-left: auto;
+  white-space: normal;
+  text-align: right;
+}
+.dt-stack .dt-note {
+  min-width: 130px;
 }
