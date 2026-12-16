@@ -5414,8 +5414,53 @@ function saleCard(sale) {
     sale.reviewer ? el('p', 'Reviewed by: ' + sale.reviewer, 'muted') : null,
     sale.review_note ? el('p', 'Reviewer note: ' + sale.review_note) : null);
 }
+// ---------- Purchase orders: where the items leave from (needs patch_13_purchase_stock_source.sql) ----------
+// The server says what the Org vault (AzKz) and the admin hold for every line. Only the sources that can cover the whole
+// order can be chosen. Without patch 13 the box stays hidden and the order is approved as before.
+async function loadSaleSource(sale, box, fallback, pick) {
+  const code = state.code;
+  let data;
+  try { data = await rpc(code, 'sale_source_options', { p_sale_id: sale.id }); } catch (err) { return; }
+  if (code !== state.code || !data || !Array.isArray(data.lines) || !data.lines.length) return;
+  const org = data.org_handle || 'AzKz';
+  const lines = data.lines.map(l => ({ ...l, quantity: Number(l.quantity), org_stock: Number(l.org_stock), own_stock: Number(l.own_stock) }));
+  const covers = key => lines.every(l => (key === 'org' ? l.org_stock : key === 'own' ? l.own_stock : l.org_stock + l.own_stock) >= l.quantity);
+  const ok = { org: covers('org'), own: covers('own'), both: covers('both') };
+  const choices = [['org', `${org} vault`], ['own', 'My inventory']];
+  // Mixing both is only offered when neither one alone is enough.
+  if (!ok.org && !ok.own && ok.both) choices.push(['both', `${org} vault first, then my inventory`]);
+  const current = ok.org ? 'org' : ok.own ? 'own' : ok.both ? 'both' : null;
+  const legend = el('legend', 'Take the items from');
+  const group = el('div', undefined, 'sale-source-options');
+  choices.forEach(([key, text]) => {
+    const input = el('input');
+    Object.assign(input, { type: 'radio', name: 'src-' + sale.id, value: key, checked: key === current, disabled: !ok[key] });
+    input.onchange = () => { if (input.checked) pick(key); };
+    const label = el('label', undefined, 'check');
+    label.append(input, el('span', text), ...(ok[key] ? [] : [el('small', 'not enough for this order', 'muted')]));
+    group.append(label);
+  });
+  const list = el('ul', undefined, 'sale-source-lines');
+  lines.forEach(l => {
+    const enough = l.org_stock + l.own_stock >= l.quantity;
+    list.append(el('li', `${l.item_name}: needs ${formatNumber(l.quantity)} ${l.unit} · ${org} ${formatNumber(l.org_stock)} · Mine ${formatNumber(l.own_stock)}` +
+      (enough ? '' : ' · not enough in total'), enough ? '' : 'vwarn'));
+  });
+  box.replaceChildren(legend, group, list);
+  if (!current) {
+    box.append(el('p', `Not enough stock to hand these items over, not even between ${org} and your own inventory. ` +
+      `Move stock to ${org} first (Admin > Inventory > Move…).`, 'vwarn'));
+  }
+  box.hidden = false;
+  fallback.hidden = true;
+  pick(current, true);
+}
 function reviewCard(sale) {
   const buying = sale.kind === 'buy';
+  // source: null until the server answers; then { choice } (choice null = nothing can cover the order)
+  let source = null;
+  const sourceBox = el('fieldset', undefined, 'sale-source');
+  sourceBox.hidden = true;
   const note = el('input');
   note.maxLength = 500;
   const noteLabel = el('label', 'Note (required to reject)');
@@ -5450,9 +5495,16 @@ function reviewCard(sale) {
       $('status').textContent = 'Another admin must hand over and approve your purchase.';
       return;
     }
+    if (decision === 'approve' && buying && source && !source.choice) {
+      $('status').textContent = `Not enough stock to hand these items over. Move stock to ${orgName()} first.`;
+      return;
+    }
+    const from = !source ? `the ${orgName()} vault stock first (then yours, if ${orgName()} has not enough)`
+      : source.choice === 'org' ? `the ${orgName()} vault stock`
+        : source.choice === 'own' ? 'YOUR OWN inventory' : `the ${orgName()} vault stock first, then your own inventory`;
     const question = decision === 'reject' ? `Reject the ${buying ? 'purchase' : 'sale'} from ${sale.seller}?`
       : buying
-        ? `Hand over these items to ${sale.seller}? They leave the ${orgName()} vault stock first (then yours, if ${orgName()} has not enough). ` +
+        ? `Hand over these items to ${sale.seller}? They leave ${from}. ` +
           `${sale.seller} pays ${formatNumber(sale.total)} AKP, recorded to ${orgName()}.`
         : `Confirm you received everything? ${splitText(sale)} The items go to your vault stock at "${location}".` +
           (sale.mission ? ` This delivery is for the mission "${sale.mission.title}": it may complete it and pay its reward.` : '') +
@@ -5461,9 +5513,15 @@ function reviewCard(sale) {
     approve.disabled = reject.disabled = true;
     const code = state.code;
     try {
-      await rpc(code, 'review_sale', {
-        p_sale_id: sale.id, p_decision: decision, p_note: note.value, p_location: buying ? null : location,
-      });
+      if (decision === 'approve' && buying && source) {
+        await rpc(code, 'review_sale_from', {
+          p_sale_id: sale.id, p_decision: decision, p_note: note.value, p_location: null, p_source: source.choice,
+        });
+      } else {
+        await rpc(code, 'review_sale', {
+          p_sale_id: sale.id, p_decision: decision, p_note: note.value, p_location: buying ? null : location,
+        });
+      }
       if (code !== state.code) return;
       $('status').textContent = decision === 'approve' ? 'Order approved.' : 'Order rejected.';
       render();
@@ -5482,8 +5540,14 @@ function reviewCard(sale) {
       : 'This is your own purchase: another admin has to approve it.')
     : 'This is your own sale: you can review it yourself. It is recorded in the Change log.', 'muted'));
   if (blocked) return card(...parts);
-  if (buying) parts.push(el('p', `The items leave the ${orgName()} vault stock first; if it is not enough, the rest leaves your own stock.`, 'muted'));
-  else parts.push(placeLabel);
+  if (buying) {
+    const fallback = el('p', `The items leave the ${orgName()} vault stock first; if it is not enough, the rest leaves your own stock.`, 'muted');
+    parts.push(fallback, sourceBox);
+    loadSaleSource(sale, sourceBox, fallback, (choice, first) => {
+      source = { choice };
+      if (first) approve.disabled = !choice;
+    });
+  } else parts.push(placeLabel);
   return card(...parts, noteLabel, actions);
 }
 const dateText = value => new Date(value).toLocaleString('en-GB',

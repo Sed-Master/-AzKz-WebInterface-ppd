@@ -506,7 +506,7 @@ try {
     { tab: 'admin_inventory', title: 'Inventory', icon: 'inventory', hint: 'What the vault holds, who holds it and where.' },
     { tab: 'admin_items', title: 'Item list', icon: 'items', hint: 'Items, prices, vault groups, quality, minimum stock and priority.' },
     { tab: 'admin_images', title: 'Images', icon: 'images', hint: 'Upload pictures for items and events, several at a time, and review everything already uploaded.' },
-    { tab: 'admin_listings', title: 'Shop Sevices', icon: 'listings', absorb: ['P'], actions: '[data-tab="publish"]' },
+    { tab: 'admin_listings', title: 'Shop Services', icon: 'listings', absorb: ['P'], actions: '[data-tab="publish"]' },
     { tab: 'admin_missions', title: 'Missions', icon: 'missions', hint: 'Create missions, set their priority and reward, and follow their results.' },
     { tab: 'admin_events', title: 'Events', icon: 'events', hint: 'Events of the Org, for members or for everyone.' },
     { tab: 'admin_deliveries', title: 'Deliveries', icon: 'deliveries', absorb: ['H2', 'P'] },

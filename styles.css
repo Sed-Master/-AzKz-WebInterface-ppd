@@ -4151,3 +4151,44 @@ textarea,
   gap: 8px;
   width: 100%;
 }
+
+/* Review sales: where the items of a purchase come from (patch 13) */
+.sale-source {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .02);
+}
+.sale-source legend {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.sale-source-options {
+  display: grid;
+  gap: 2px;
+}
+.sale-source-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.sale-source-options label:has(input:disabled) {
+  opacity: .55;
+}
+.sale-source-lines {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--muted);
+  font-size: .85rem;
+}
+.sale-source-lines li.vwarn {
+  color: #f0b323;
+}
