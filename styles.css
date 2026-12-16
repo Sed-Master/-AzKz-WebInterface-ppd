@@ -4850,3 +4850,20 @@ textarea,
   cursor: pointer;
   color: var(--muted);
 }
+/* Results window: status of each take (Left / Completed) and date of each reward */
+@media (min-width: 641px) {
+  .mr-row.mr-take,
+  .mr-row.mr-paid {
+    grid-template-columns: minmax(0, 1.2fr) 7.5rem minmax(0, 2fr) 6rem; /* change 7.5rem to adjust */
+  }
+}
+.mr-row.mr-take > span:nth-child(2),
+.mr-row.mr-paid > span:nth-child(2) {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .mr-row.mr-take > span:nth-child(2)::after,
+  .mr-row.mr-paid > span:nth-child(2)::after {
+    content: none;
+  }
+}
