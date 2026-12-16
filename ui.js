@@ -500,9 +500,9 @@ try {
   const TABS = [
     { tab: 'review', list: 'review-list', title: 'Review sales', icon: 'review',
       hint: 'Add to Vault deliveries, purchase orders and party loot waiting for approval.' },
-    { tab: 'admin_akp', title: 'AKP', icon: 'akp', hint: 'Give or remove AKP, wallet options for members and AKP to aUEC conversions.' },
+    { tab: 'admin_akp', title: 'Edit AKP', icon: 'akp', hint: 'Give or remove AKP, wallet options for members and AKP to aUEC conversions.' },
     { tab: 'admin_requests', title: 'Open requests', icon: 'requests', hint: 'Requests sent to the Org, and the pending or accepted ones you may need to cancel.' },
-    { tab: 'admin_auec', title: 'aUEC to pay', icon: 'auec', absorb: ['H2', 'P'] },
+    { tab: 'admin_auec', title: 'aUEC Bank', icon: 'auec', absorb: ['H2', 'P'] },
     { tab: 'admin_inventory', title: 'Inventory', icon: 'inventory', hint: 'What the vault holds, who holds it and where.' },
     { tab: 'admin_items', title: 'Item list', icon: 'items', hint: 'Items, prices, vault groups, quality, minimum stock and priority.' },
     { tab: 'admin_images', title: 'Images', icon: 'images', hint: 'Upload pictures for items and events, several at a time, and review everything already uploaded.' },
