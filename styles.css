@@ -51,7 +51,13 @@
   font-display: swap;
 }
 ---- end of the examples ---- */
-
+@font-face {
+  font-family: "AzKz Title";
+  src: url("fonts/azkzfont.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 /* Where each family is used. Put the font-family name of the @font-face first, then a safe font as a backup:
      --font-body:    all the text of the site
      --font-heading: titles (h1 to h4) and the AzKz name at the top left
@@ -62,7 +68,7 @@
              --font-ui follow --font-body until you give them their own family. */
 :root {
   --font-body: system-ui, sans-serif;
-  --font-heading: var(--font-body);
+  --font-heading: "AzKz Title",var(--font-body);
   --font-ui: var(--font-body);
 }
 
