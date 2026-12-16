@@ -619,7 +619,7 @@ button.user-box {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: 460px;
+  aspect-ratio: 1 / 1;
   padding: 0;
   text-shadow: 0 1px 3px #000;
 }
@@ -2535,7 +2535,7 @@ footer a {
   }
 
   /* ---------- Windows: the whole screen, title and close button always in view ---------- */
-  dialog:not(#confirm-dialog)[open] {
+  dialog:not(#confirm-dialog):not(#handle-dialog):not(#move-dialog)[open] {
     width: 100% !important;
     max-width: 100% !important;
     height: 100%;
@@ -2549,7 +2549,7 @@ footer a {
     padding: 0 14px;
   }
   /* Space under the last line (the Submit bar of Add to Vault sits flush with the screen edge). */
-  dialog:not(#confirm-dialog)[open]::after {
+  dialog:not(#confirm-dialog):not(#handle-dialog):not(#move-dialog)[open]::after {
     content: "";
     display: block;
     height: calc(16px + env(safe-area-inset-bottom));
@@ -3945,4 +3945,209 @@ select,
 textarea,
 .pills {
   font-family: var(--font-ui);
+}
+
+/* ======================================================================
+   Patch 12 changes (16 Dec 2026)
+   ====================================================================== */
+/* First sign-in: the handle window */
+#handle-dialog {
+  width: min(440px, calc(100% - 24px));
+  padding: 22px;
+  border-color: rgba(77, 227, 240, .35);
+}
+#handle-dialog h3 {
+  margin: 0 0 6px;
+  color: var(--akp);
+}
+#handle-dialog form {
+  max-width: none;
+}
+#handle-msg:empty {
+  display: none;
+}
+/* AKP Shop: square cards (the item images are 1:1). Lists and event banners keep their own height. */
+#shop-list.grid:not(.list),
+#home-listings.grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+.list .listing,
+.card.listing.event-wide {
+  aspect-ratio: auto;
+}
+/* Missions: the "Leave mission" button and the reward lines (items AKP + bonus) */
+.marks button.leave {
+  border-color: rgba(255, 110, 110, .55);
+  color: #ffb0b0;
+}
+.m-reward {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0;
+  color: var(--text);
+}
+.m-reward-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: .86rem;
+  min-width: 0;
+}
+.m-reward-line > strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.m-reward-line > strong.gold {
+  color: #f0b323;
+}
+.mission-tile .m-reward {
+  display: grid;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.mission-tile .m-reward-line > strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-reward-line:nth-child(3) > strong {
+  font-weight: 400;
+  color: var(--muted);
+}
+/* Admin > Inventory: Move and Edit in each row */
+#admin-inventory-list .vrow-head,
+#admin-inventory-list .vrow {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 5.2rem 4.8rem minmax(0, .8fr) 8.8rem;
+}
+.vrow > .vrow-acts {
+  display: flex;
+  gap: 6px;
+  justify-self: end;
+}
+.vrow-acts button {
+  padding: 6px 12px;
+}
+#move-dialog {
+  width: min(560px, calc(100% - 24px));
+}
+#move-dialog form {
+  max-width: none;
+}
+.move-qty {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.move-qty label {
+  margin: 0;
+}
+.move-qty button {
+  margin-bottom: 1px;
+}
+#move-msg:empty {
+  display: none;
+}
+@media (max-width: 640px) {
+  #admin-inventory-list .vrow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #admin-inventory-list .vrow > .vrow-acts {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    flex-direction: column;
+  }
+}
+/* Give or remove AKP: searchable multi-select */
+.ms {
+  position: relative;
+  margin: 10px 0;
+}
+.ms-label {
+  margin: 0 0 4px;
+}
+.ms-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #111c2e;
+  cursor: text;
+}
+.ms-box:focus-within {
+  border-color: var(--accent);
+}
+.ms-chips {
+  display: contents;
+}
+.ms-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #17283f;
+  font-size: .88rem;
+}
+.ms-x {
+  min-height: 0;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.ms-x:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, .08);
+}
+.ms-box input {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+}
+.ms-box input:focus-visible {
+  outline: none;
+}
+.ms-list {
+  margin: 6px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0f1a2b;
+  padding: 2px 8px;
+}
+.ms-list label.ms-me > span:first-of-type {
+  color: #f0b323;
+}
+.ms-list label:has(input:disabled) {
+  opacity: .5;
+}
+.ms-tools {
+  margin-top: 8px;
+}
+#handle-dialog #handle-form { margin: 0; }
+.m-reward-line > span {
+  flex: none;
+  white-space: nowrap;
+}
+.m-reward-line > strong {
+  min-width: 0;
+}
+.ms-list {
+  display: grid;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.ms-list > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
 }

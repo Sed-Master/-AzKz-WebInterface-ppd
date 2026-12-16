@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=111">
+  <link rel="stylesheet" href="styles.css?v=112">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -73,13 +73,20 @@
       </div>
     </div>
   </div>
-  <form id="handle-form" class="card" hidden>
-    <h3>One last step</h3>
-    <label>Your exact Star Citizen handle
-      <input name="handle" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_\-]+" autocomplete="off"></label>
-    <p class="muted">Check it carefully. Only an admin can change it later.</p>
-    <button type="submit" class="primary">Save handle</button>
-  </form>
+  <dialog id="handle-dialog" aria-labelledby="handle-title" aria-describedby="handle-help">
+    <form id="handle-form">
+      <h3 id="handle-title">One last step</h3>
+      <p id="handle-help" class="muted">Welcome to the AzKz portal. Enter your Star Citizen handle to finish signing in.</p>
+      <label>Your exact Star Citizen handle
+        <input name="handle" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_\-]+" autocomplete="off" spellcheck="false"></label>
+      <p class="muted">Check it carefully. Only an admin can change it later.</p>
+      <p id="handle-msg" class="muted" role="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="primary">Save handle</button>
+        <button type="button" id="handle-logout">Sign out</button>
+      </div>
+    </form>
+  </dialog>
   <main>
     <section data-page="landing" hidden><div id="landing-root"></div></section>
     <section data-page="about" hidden><div id="about-root"></div></section>
@@ -241,14 +248,20 @@
             <label>AKP per member (negative to remove) <input name="amount" type="number" step="1" required></label>
             <label>Reason <input name="reason" maxlength="200" required placeholder="Example: event reward"></label>
           </div>
-          <div class="toolbar">
-            <input id="grant-search" type="search" placeholder="Search members" aria-label="Search members">
-            <button type="button" id="grant-all">Select shown</button>
-            <button type="button" id="grant-none">Clear selection</button>
+          <div class="ms" id="grant-ms">
+            <label for="grant-search" class="ms-label">Members</label>
+            <div class="ms-box" id="grant-box">
+              <span id="grant-chips" class="ms-chips"></span>
+              <input id="grant-search" type="search" placeholder="Search members…" role="combobox" aria-expanded="false" aria-controls="grant-members" aria-autocomplete="list" autocomplete="off">
+            </div>
+            <div id="grant-members" class="member-picker ms-list" role="group" aria-label="Members" hidden></div>
+            <div class="toolbar ms-tools">
+              <button type="button" id="grant-all">Select shown</button>
+              <button type="button" id="grant-none">Clear selection</button>
+            </div>
           </div>
-          <div id="grant-members" class="member-picker"></div>
           <p id="grant-summary" class="muted" aria-live="polite"></p>
-          <p class="muted">You cannot change your own AKP. Another admin has to do it.</p>
+          <p id="grant-self-note" class="muted">You cannot change your own AKP. Another admin has to do it.</p>
           <button type="submit" class="primary">Apply</button>
         </form>
         <section id="ledger-admin" class="split-side">
@@ -340,7 +353,7 @@
             <p class="muted">1 is the most urgent (gold star), 2 is important (silver) and 3 is normal (cyan). Members see the most urgent missions first, and the P1 ones are always shown in My Account.</p>
           </fieldset>
           <fieldset class="mset" id="mission-settings">
-            <legend>Type and reward</legend>
+            <legend>Type and bonus rewards</legend>
             <div class="mset-row" role="radiogroup" aria-label="Mission type">
               <label class="check"><input type="radio" name="m_kind" value="general" checked> General (the whole Org)</label>
               <label class="check"><input type="radio" name="m_kind" value="individual"> Individual (each member)</label>
@@ -360,15 +373,15 @@
               </div>
             </div>
             <div id="mset-individual" hidden>
-              <div class="mset-pay-group" role="group" aria-label="Reward per completion">
-                <p class="mset-pay-title">Reward per completion (tick one or both)</p>
+              <div class="mset-pay-group" role="group" aria-label="Bonus reward per completion">
+                <p class="mset-pay-title">Bonus reward per completion (tick one or both)</p>
                 <div class="mset-pay">
                   <label class="check"><input type="checkbox" name="i_akp_on" checked> AKP</label>
-                  <input name="i_akp" type="number" min="1" step="1" inputmode="numeric" placeholder="AKP amount" aria-label="AKP reward per completion">
+                  <input name="i_akp" type="number" min="1" step="1" inputmode="numeric" placeholder="AKP amount" aria-label="AKP bonus reward per completion">
                 </div>
                 <div class="mset-pay">
                   <label class="check"><input type="checkbox" name="i_auec_on"> aUEC (paid in game)</label>
-                  <input name="i_auec" type="number" min="1" step="1" inputmode="numeric" placeholder="aUEC amount" aria-label="aUEC reward per completion">
+                  <input name="i_auec" type="number" min="1" step="1" inputmode="numeric" placeholder="aUEC amount" aria-label="aUEC bonus reward per completion">
                 </div>
               </div>
               <label class="check"><input type="checkbox" name="i_repeatable"> Repeatable (a member can complete it again)</label>
@@ -436,7 +449,7 @@
         <div id="admin-log-list" class="grid list"></div>
       </div>
               <div id="admin_members-panel" hidden>
-        <p class="muted">Open the RSI profile to check the handle and add the player as a friend.</p>
+        <p class="muted">Open the RSI profile to check the handle and add the player as a friend. "Change handle" fixes a handle; it is recorded in the Change log.</p>
         <div id="members-list" class="dt-host"></div>
       </div>
       <div id="admin_logs-panel" hidden>
@@ -511,7 +524,7 @@
       <div class="toolbar mission-bar">
         <div class="pills" id="mission-filter">
           <button data-filter="all" aria-pressed="true">All</button>
-          <button data-filter="in_progress">In progress</button>
+          <button data-filter="in_progress">Following</button>
           <button data-filter="favorite">Favorites</button>
         </div>
         <div class="pills" id="mission-view" role="group" aria-label="View">
@@ -573,7 +586,7 @@
 </dialog>
 <script src="config.js?v=88"></script>
 <script src="org.js?v=90"></script>
-<script src="app.js?v=130"></script>
-<script src="ui.js?v=6"></script>
+<script src="app.js?v=131"></script>
+<script src="ui.js?v=7"></script>
 </body>
 </html>

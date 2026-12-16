@@ -36,7 +36,7 @@ try {
   // The icon is shown in the sidebar; the hint is its tooltip.
   const ADMIN_GROUPS = [
     { id: 'process', label: 'Review & pay', tabs: ['review', 'admin_requests', 'admin_auec', 'admin_akp'] },
-    { id: 'stock', label: 'Edit Items', tabs: ['admin_inventory', 'admin_items', 'admin_images', 'admin_listings'] },
+    { id: 'stock', label: 'Edit Items & Stock', tabs: ['admin_inventory', 'admin_items', 'admin_images', 'admin_listings'] },
     { id: 'missions', label: 'Missions & events', tabs: ['admin_missions', 'admin_events'] },
     { id: 'records', label: 'Members & records', tabs: ['admin_deliveries', 'admin_members', 'admin_logs', 'admin_log', 'admin_database'] },
   ];

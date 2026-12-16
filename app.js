@@ -426,13 +426,64 @@ function adminEventRow(x) {
 }
 
 // ----- Members -----
-const MEMBER_COLS = [{ label: 'Member' }, { label: 'Rank' }, { label: 'Division' }, { sr: 'RSI profile', cls: 'dt-end' }];
+const MEMBER_COLS = [{ label: 'Member' }, { label: 'Rank' }, { label: 'Division' }, { sr: 'RSI profile', cls: 'dt-end' },
+  { sr: 'Actions', cls: 'dt-end' }];
+// Admin > Members: one row per member. "Change handle" opens a line under the row (needs patch 12).
 function memberRow(m) {
   const link = rsiLink(m.handle);
   if (link) { link.textContent = 'RSI profile ↗'; link.className = 'dt-link'; }
-  return dtRow([dtCell(el('strong', m.handle), 'dt-main'), dtCell(m.rank || '—'), dtCell(m.division || '—'), dtCell(link, 'dt-end')]);
+  const name = el('div', undefined, 'dt-title');
+  name.append(el('strong', m.handle));
+  if (m.is_me) name.append(dtChip('You', 'info'));
+  const open = el('button', 'Change handle');
+  open.setAttribute('aria-expanded', 'false');
+  const row = dtRow([dtCell(name, 'dt-main'), dtCell(m.rank || '—'), dtCell(m.division || '—'), dtCell(link, 'dt-end'),
+    dtCell(m.id ? dtButtons(open) : null, 'dt-end')]);
+  if (!m.id) return row;
+  const sub = el('tr', undefined, 'dt-sub');
+  sub.hidden = true;
+  const td = el('td');
+  td.colSpan = MEMBER_COLS.length;
+  const handle = el('input');
+  Object.assign(handle, { maxLength: 30, value: m.handle, autocomplete: 'off', spellcheck: false });
+  handle.setAttribute('aria-label', 'New handle for ' + m.handle);
+  const reason = el('input');
+  Object.assign(reason, { maxLength: 300, placeholder: 'Reason (optional)' });
+  reason.setAttribute('aria-label', 'Reason for the change');
+  const save = el('button', 'Save handle', 'primary');
+  const close = el('button', 'Cancel');
+  const line = el('div', undefined, 'dt-subline');
+  line.append(handle, reason, dtButtons(save, close));
+  td.append(line, el('small', '3 to 30 letters, numbers, - or _. It must not be used by another member. Saved in the Change log.', 'muted'));
+  sub.append(td);
+  open.onclick = () => {
+    sub.hidden = !sub.hidden;
+    open.setAttribute('aria-expanded', String(!sub.hidden));
+    if (!sub.hidden) { handle.focus(); handle.select(); }
+  };
+  close.onclick = () => { sub.hidden = true; open.setAttribute('aria-expanded', 'false'); open.focus(); };
+  save.onclick = async () => {
+    const value = handle.value.trim();
+    if (!/^[A-Za-z0-9_][A-Za-z0-9_-]{2,29}$/.test(value)) {
+      $('status').textContent = 'The handle must have 3 to 30 letters, numbers, - or _.'; handle.focus(); return;
+    }
+    if (value === m.handle) { $('status').textContent = 'That is already the handle.'; return; }
+    if (!await askConfirm(`Change the handle of ${m.handle} to ${value}? Check it on the RSI site first. It is recorded in the Change log.`)) return;
+    save.disabled = true;
+    const code = state.code;
+    try {
+      await rpc(code, 'admin_set_handle', { p_profile_id: m.id, p_handle: value, p_reason: reason.value });
+      if (code !== state.code) return;
+      $('status').textContent = `Handle changed: ${m.handle} is now ${value}.`;
+      if (m.is_me) refreshUser();
+      render();
+    } catch (err) {
+      $('status').textContent = missingFn(err) ? PATCH12 : 'Not changed: ' + err.message;
+      save.disabled = false;
+    }
+  };
+  return [row, sub];
 }
-
 // ----- Open requests (admin cancel): "Cancel…" opens a line under the row for the reason -----
 const REQUEST_COLS = [{ label: 'Request' }, { label: 'Status' }, { label: 'Amount' }, { label: 'Buyer' }, { label: 'Seller' },
   { label: 'Confirmed' }, { label: 'Created' }, { sr: 'Actions', cls: 'dt-end' }];
@@ -697,6 +748,19 @@ function drawAdminMissions() {
 // Missions and items go from 1 (the most urgent) to 3 (normal). Needs patch_08_priority_levels.sql. Without it every mission
 // and item counts as P3, except what was already a priority before (an item with the old star, a restock with nothing
 // in the vault): that one is P1.
+// Patch 12: switches that are changed only in the SQL Editor (the page only reads them) and the org account.
+let portalSettings = { admin_self_review: false, admin_self_grant: false, org_id: null, org_handle: '' };
+let portalSettingsReady = false;
+async function loadPortalSettings(code) {
+  if (!code || !(state.user && state.user.is_admin)) return portalSettings;
+  try {
+    const s = await rpc(code, 'admin_portal_settings');
+    if (code === state.code && s) { portalSettings = { ...portalSettings, ...s }; portalSettingsReady = true; }
+  } catch (err) { /* before patch 12: everything stays as before */ }
+  return portalSettings;
+}
+const orgName = () => portalSettings.org_handle || 'AzKz';
+const PATCH12 = 'Run patch_12_org_account_and_admin_tools.sql in Supabase first.';
 const PRIO_NAMES = { 1: 'Urgent', 2: 'Important', 3: 'Normal' };
 const PRIO_STAR_SHAPE = 'five'; // 'five' = classic 5-point star, 'compass' = the 4-point star of the AzKz logo
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -824,7 +888,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Add to Vault delivery sent|Mission (taken|left)|aUEC marked|AKP transfers (on|off))/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Stock moved|Handle changed|Add to Vault delivery sent|Mission (taken|left)|aUEC marked|AKP transfers (on|off))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -1196,6 +1260,7 @@ function renderShop() {
     // The vault totals carry the quality each item asks for, so a reviewer can check it on every line.
     fill('review-list', async () => {
       try { await fetchVault(state.code); } catch (err) { /* without them the sale is shown without its quality */ }
+      await loadPortalSettings(state.code);
       return api.getPendingSales(state.code);
     }, reviewCard);
     return;
@@ -1477,7 +1542,7 @@ holderSelect.required = true;
   $('inventory-form').elements.location.closest('label').before(label);
 })();
 function fillHolderSelect(selected) {
-  const options = holderOptions.map(o => new Option(o.handle + (o.is_me ? ' (you)' : ''), o.id));
+  const options = holderOptions.map(o => new Option(o.handle + (o.id === portalSettings.org_id ? ' (Org account)' : o.is_me ? ' (you)' : ''), o.id));
   if (selected && !holderOptions.some(o => o.id === selected)) {
     const name = keptHolder && keptHolder.id === selected ? keptHolder.name : 'Current holder';
     options.push(new Option(name + ' (no longer an admin)', selected));
@@ -1545,7 +1610,8 @@ function editItem(item) {
 let vaultRows = []; // admin vault rows joined with their holder, as last loaded
 const vaultOpen = new Set(); // items opened by hand while no filter is active
 const vaultClosed = new Set(); // items closed by hand while a filter is active
-const catalogClosed = new Set(); // categories closed in Admin > Item list
+const catalogOpen = new Set(); // categories opened in Admin > Item list (they start closed)
+const catalogShut = new Set(); // categories closed by hand while a search or a filter is active (they start open)
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const vaultNeedsCheck = r => !r.holder_id || !r.holder_ok ||
   !String(r.location || '').trim() || String(r.location).trim() === 'Sell to Org';
@@ -1653,7 +1719,14 @@ function vaultRowNode(r) {
   edit.type = 'button';
   edit.setAttribute('aria-label', `Edit ${r.item_name}, ${vaultHolderText(r)}, ${placeText}`);
   edit.onclick = () => { editItem(r); showVault(); };
-  row.append(holder, place, stock, cost, notes, edit);
+  const move = el('button', 'Move…');
+  move.type = 'button';
+  move.setAttribute('aria-label', `Move ${r.item_name} from ${vaultHolderText(r)}, ${placeText}`);
+  move.disabled = !(Number(r.stock) > 0);
+  move.onclick = () => openMove(r);
+  const acts = el('div', undefined, 'vrow-acts');
+  acts.append(move, edit);
+  row.append(holder, place, stock, cost, notes, acts);
   return row;
 }
 function showVault() {
@@ -1734,6 +1807,100 @@ vaultExpand.onclick = () => {
   else keys.forEach(k => vaultOpen.add(k));
   showVault();
 };
+// ---------- Move part of a vault row to another holder / location (needs patch 12) ----------
+const moveDialog = el('dialog');
+moveDialog.id = 'move-dialog';
+moveDialog.setAttribute('aria-labelledby', 'move-title');
+moveDialog.innerHTML = '<div class="dlg-head"><h3 id="move-title">Move stock</h3><button type="button" id="move-close" aria-label="Close">✕</button></div>' +
+  '<p id="move-from" class="muted"></p>' +
+  '<form id="move-form"><div class="field-row">' +
+  '<label>To <select name="to" required></select></label>' +
+  '<label>Location <input name="location" maxlength="100" placeholder="Same location"></label></div>' +
+  '<div class="move-qty"><label>Quantity <input name="quantity" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>' +
+  '<button type="button" id="move-all">All</button></div>' +
+  '<p id="move-left" class="muted" aria-live="polite"></p>' +
+  '<label>Note (optional) <input name="note" maxlength="300" placeholder="For example: for the Idris build"></label>' +
+  '<p id="move-msg" class="muted" role="status" aria-live="polite"></p>' +
+  '<div class="dialog-actions"><button type="button" id="move-cancel">Cancel</button><button type="submit" class="primary">Move</button></div></form>';
+document.body.append(moveDialog);
+let moveRow = null;
+let moveRef = null; // reused while the same move is retried, so it is never applied twice
+const moveForm = () => $('move-form');
+const moveQty = text => (/^[0-9]{1,9}(\.[0-9]{1,2})?$/.test(String(text).trim()) ? Number(text) : null);
+function drawMoveLeft() {
+  if (!moveRow) return;
+  const q = moveQty(moveForm().elements.quantity.value);
+  const have = Number(moveRow.stock);
+  $('move-left').textContent = q === null || q <= 0 ? 'Enter a quantity greater than 0, with up to 2 decimals.'
+    : q > have ? `This row holds only ${amount(have)} ${moveRow.unit || ''}.`
+      : `Leaves ${amount(have - q)} ${moveRow.unit || ''} in this row` + (q === have ? ' (the row is removed).' : '.');
+  $('move-left').className = q === null || q <= 0 || q > have ? 'vwarn' : 'muted';
+}
+async function openMove(r) {
+  moveRow = r;
+  moveRef = null;
+  const f = moveForm();
+  f.reset();
+  $('move-msg').textContent = '';
+  $('move-title').textContent = 'Move ' + r.item_name;
+  $('move-from').textContent = `From ${vaultHolderText(r)} · ${vaultPlace(r)} · ${amount(r.stock)} ${r.unit || ''} in this row`;
+  $('move-all').textContent = `All (${amount(r.stock)})`;
+  const code = state.code;
+  if (!holderOptions.length) await loadHolderOptions(code);
+  await loadPortalSettings(code);
+  if (code !== state.code) return;
+  const to = f.elements.to;
+  to.replaceChildren(...holderOptions.map(o => new Option(o.handle +
+    (o.id === portalSettings.org_id ? ' (Org account)' : o.is_me ? ' (you)' : ''), o.id)));
+  // AzKz first, unless the stock is already there.
+  to.value = portalSettings.org_id && portalSettings.org_id !== r.holder_id && holderOptions.some(o => o.id === portalSettings.org_id)
+    ? portalSettings.org_id : (holderOptions.find(o => o.id !== r.holder_id) || holderOptions[0] || {}).id || '';
+  f.elements.location.placeholder = 'Same location: ' + vaultPlace(r);
+  drawMoveLeft();
+  moveDialog.showModal();
+  f.elements.quantity.focus();
+}
+moveDialog.addEventListener('click', e => {
+  if (e.target.id === 'move-close' || e.target.closest('#move-close') || e.target.id === 'move-cancel') moveDialog.close();
+  if (e.target.id === 'move-all' && moveRow) { moveForm().elements.quantity.value = String(Number(moveRow.stock)); drawMoveLeft(); }
+});
+moveDialog.addEventListener('input', drawMoveLeft);
+moveDialog.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!moveRow) return;
+  const f = moveForm().elements;
+  const q = moveQty(f.quantity.value);
+  const say = text => { $('move-msg').textContent = text; };
+  if (q === null || q <= 0) { say('Enter a quantity greater than 0, with up to 2 decimals.'); f.quantity.focus(); return; }
+  if (q > Number(moveRow.stock)) { say(`This row holds only ${amount(moveRow.stock)}.`); return; }
+  if (!f.to.value) { say('Choose who receives it.'); return; }
+  const place = f.location.value.trim();
+  if (f.to.value === moveRow.holder_id && (!place || place.toLowerCase() === String(moveRow.location || '').trim().toLowerCase())) {
+    say('Choose another holder or another location.'); return;
+  }
+  const toName = (holderOptions.find(o => o.id === f.to.value) || {}).handle || 'the new holder';
+  const key = JSON.stringify([moveRow.id, f.to.value, place, f.quantity.value.trim(), f.note.value.trim()]);
+  if (!moveRef || moveRef.key !== key) moveRef = { key, id: crypto.randomUUID() };
+  const button = moveDialog.querySelector('[type=submit]');
+  button.disabled = true;
+  say('Moving…');
+  const code = state.code;
+  try {
+    const result = await rpc(code, 'move_inventory', { p_client_id: moveRef.id, p_row_id: moveRow.id, p_to_holder: f.to.value,
+      p_location: place, p_quantity: f.quantity.value.trim(), p_note: f.note.value });
+    if (code !== state.code) return;
+    moveRef = null;
+    moveDialog.close();
+    vaultOpen.add(String(moveRow.catalog_item_id || moveRow.item_name));
+    $('status').textContent = result && result.repeated ? 'Stock moved already: it was not moved twice.'
+      : `Stock moved: ${amount(q)} ${moveRow.unit || ''} of ${moveRow.item_name} to ${toName}.`;
+    render();
+  } catch (err) {
+    if (code === state.code) say(missingFn(err) ? PATCH12 : 'Not moved: ' + err.message);
+  } finally {
+    button.disabled = false;
+  }
+});
 // ---------- Vault cleanup (needs 16_inventory_cleanup.sql) ----------
 // Delete one row from the edit form, or clean up several items after a game patch.
 // Small cleanups (1 item, up to 5 vault rows) run at once; bigger ones wait for a second admin.
@@ -2277,7 +2444,7 @@ function adminRequestCard(r) {
 const LOG_NAMES = {
   inventory_add: 'Vault item added', inventory_edit: 'Vault item edited',
   inventory_holder: 'Vault item moved to another holder', inventory_merge: 'Vault rows merged',
-  inventory_delete: 'Vault row deleted', inventory_cleanup: 'Vault cleanup done',
+  inventory_delete: 'Vault row deleted', inventory_move: 'Vault: stock moved', member_handle: 'Member handle changed', inventory_cleanup: 'Vault cleanup done',
   inventory_cleanup_request: 'Vault cleanup requested', inventory_cleanup_reject: 'Vault cleanup rejected',
   inventory_cleanup_cancel: 'Vault cleanup cancelled', maintenance_notifications: 'Old notifications cleaned',
   catalog_group: 'Item list: vault group changed', catalog_min_stock: 'Item list: minimum stock changed',
@@ -2785,12 +2952,15 @@ function showCatalog() {
     const key = 'cat:' + category;
     const group = vaultGroup(category, `${plural(all.length, 'item', 'items')} · ${buying} buying`, '',
       filtering && items.length !== all.length ? `${items.length} of ${all.length} shown` : '',
-      noPrice ? noPrice + ' without price' : '', !catalogClosed.has(key), () => {
-        if (catalogClosed.has(key)) catalogClosed.delete(key); else catalogClosed.add(key);
-        toggleGroup(group, !catalogClosed.has(key));
+      noPrice ? noPrice + ' without price' : '', filtering ? !catalogShut.has(key) : catalogOpen.has(key), () => {
+        const set = filtering ? catalogShut : catalogOpen;
+        if (set.has(key)) set.delete(key); else set.add(key);
+        toggleGroup(group, filtering ? !catalogShut.has(key) : catalogOpen.has(key));
+        drawCatalogFold();
       }, list);
     return group;
   }));
+  drawCatalogFold();
 }
 // ---------- Import items from a spreadsheet (needs 24_item_quality.sql) ----------
 // The admin pastes the cells of Excel or Google Sheets (or chooses a .csv file). Nothing is saved until the check has
@@ -3078,8 +3248,29 @@ async function renderCatalog(code) {
     if (code === state.code) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
-$('catalog-search').oninput = showCatalog;
-$('catalog-filter').onchange = showCatalog;
+const catalogFiltering = () => !!$('catalog-search').value.trim() || $('catalog-filter').value !== 'all';
+const catalogKeys = () => [...new Set(adminCatalog.map(c => 'cat:' + (c.category || 'Other')))];
+const catalogExpand = el('button', 'Expand all');
+const catalogCollapse = el('button', 'Collapse all');
+catalogExpand.type = catalogCollapse.type = 'button';
+$('catalog-filter').after(catalogExpand, catalogCollapse);
+// Opened / closed groups, so the two buttons show only what they can do.
+function drawCatalogFold() {
+  const keys = catalogKeys();
+  const open = catalogFiltering() ? keys.filter(k => !catalogShut.has(k)).length : keys.filter(k => catalogOpen.has(k)).length;
+  catalogExpand.disabled = open === keys.length;
+  catalogCollapse.disabled = open === 0;
+}
+catalogExpand.onclick = () => {
+  if (catalogFiltering()) catalogShut.clear(); else catalogKeys().forEach(k => catalogOpen.add(k));
+  showCatalog();
+};
+catalogCollapse.onclick = () => {
+  if (catalogFiltering()) catalogKeys().forEach(k => catalogShut.add(k)); else catalogOpen.clear();
+  showCatalog();
+};
+$('catalog-search').oninput = () => { catalogShut.clear(); showCatalog(); };
+$('catalog-filter').onchange = () => { catalogShut.clear(); showCatalog(); };
 $('catalog-new').onclick = resetCatalogForm;
 $('catalog-form').elements.active.onchange = e => {
   const buying = e.target.form.elements.buying;
@@ -3184,6 +3375,7 @@ $('catalog-form').addEventListener('submit', async e => {
 function renderAdmin() {
   const code = state.code;
   if (state.tab === 'admin_inventory') {
+    loadPortalSettings(code).then(() => { if (code === state.code && holderOptions.length) fillHolderSelect(holderSelect.value); });
     renderVaultAdmin(code);
     loadHolderOptions(code);
     loadCleanups(code);
@@ -3208,7 +3400,7 @@ function renderAdmin() {
     renderReceived(code);
   }
   if (state.tab === 'admin_members') {
-    fillTable('members-list', () => api.getMembers(code), MEMBER_COLS, memberRow, 'No members yet.');
+    fillTable('members-list', () => api.getAdminMembers(code), MEMBER_COLS, memberRow, 'No members yet.');
   }
   if (state.tab === 'admin_logs') renderLogs();
   if (state.tab === 'admin_log') renderLog(code);
@@ -3371,8 +3563,8 @@ function timeLeft(value) {
 function markButtons(m) {
   const bar = el('div', undefined, 'toolbar marks');
   const individual = isIndividual(m);
-  const make = (key, on, off) => {
-    const button = el('button', m[key] ? on : off, m[key] ? 'mark-on' : '');
+  const make = (key, on, off, onClass) => {
+    const button = el('button', m[key] ? on : off, m[key] ? (onClass || 'mark-on') : '');
     button.setAttribute('aria-pressed', String(!!m[key]));
     button.onclick = async () => {
       // Individual mission: "Working on it" takes it; turning it off leaves it and loses the progress of that take.
@@ -3391,7 +3583,7 @@ function markButtons(m) {
       const next = { favorite: m.favorite, in_progress: m.in_progress, [key]: !m[key] };
       try {
         await api.setMissionMark(code, m.id, next.favorite, next.in_progress);
-        if (individual && key === 'in_progress') $('status').textContent = next.in_progress ? `Mission taken: ${m.title}.` : `Mission left: ${m.title}.`;
+        if (key === 'in_progress') $('status').textContent = next.in_progress ? `Mission taken: ${m.title}.` : `Mission left: ${m.title}.`;
         if (code === state.code) render();
       } catch (err) {
         $('status').textContent = err.message;
@@ -3416,12 +3608,12 @@ function markButtons(m) {
       b.title = 'You completed this mission. It cannot be repeated.';
       bar.append(b);
     } else {
-      bar.append(make('in_progress', '✓ Taken', '▶ Take mission'));
+      bar.append(make('in_progress', '✕ Leave mission', '▶ Take mission', 'mark-on leave'));
     }
     bar.append(make('favorite', '★ Favorite', '☆ Add to favorites'));
     return bar;
   }
-  bar.append(make('in_progress', '▶ Working on it', 'Mark as working on it'),
+  bar.append(make('in_progress', '✕ Leave mission', '▶ Take mission', 'mark-on leave'),
     make('favorite', '★ Favorite', '☆ Add to favorites'));
   return bar;
 }
@@ -3451,7 +3643,7 @@ function missionNote(m) {
 }
 const missionNoteClass = m => (m.priority ? 'status-pending' : m.phase === 'running' ? 'akp' : 'muted');
 // Why a mission is where it is on the page: the same words as the buttons.
-const missionTagText = m => [m.in_progress ? (isIndividual(m) ? '▶ Taken' : '▶ Working on it') : '',
+const missionTagText = m => [m.in_progress ? '▶ Following' : '',
   m.favorite ? '★ Favorite' : ''].filter(Boolean).join(' · ');
 // One item of a mission: name, progress bar and (for members) the price and what they delivered.
 function goalRow(m, i, forMember) {
@@ -3490,6 +3682,7 @@ function missionCard(m, forMember) {
   const restock = isRestock(m);
   const head = el('h3', m.title, 'm-head');
   head.append(' ', prioChip(missionLevel(m)));
+  if (m.in_progress) head.append(' ', el('span', '▶ You are following this mission', 'mission-mark'));
   const node = card(...[
     head,
     el('p', missionNote(m), missionNoteClass(m)),
@@ -3550,7 +3743,7 @@ function missionTile(m, opts = {}) {
     // The full text of a button that does not fit.
     actions.querySelectorAll('button').forEach(b => { b.title = b.textContent; });
   }
-  const tag = opts.tag ? missionTagText(m) : '';
+  const tag = opts.tag ? missionTagText(m) : (m.in_progress ? '▶ Following' : '');
   const titleBar = el('div', undefined, 'm-titlebar');
   titleBar.append(missionTitle(m), prioChip(missionLevel(m)));
   const node = card(titleBar, tag ? el('span', tag, 'mission-mark') : null,
@@ -3563,7 +3756,7 @@ function missionTile(m, opts = {}) {
 function missionTileCompact(m, opts) {
   const bar = el('div', undefined, 'm-titlebar');
   bar.append(missionTitle(m), prioChip(missionLevel(m)));
-  const tag = opts.tag ? missionTagText(m) : '';
+  const tag = opts.tag ? missionTagText(m) : (m.in_progress ? '▶ Following' : '');
   if (tag) bar.append(el('span', tag, 'mission-mark'));
   const sell = missionAction(m, false); // only a restock mission has a button here
   if (sell) { sell.classList.add('m-sell'); sell.title = sell.textContent; bar.append(sell); }
@@ -4399,32 +4592,70 @@ function showGrantSummary() {
     (count && Number.isInteger(value) && value ? ` · ${value > 0 ? 'Giving' : 'Removing'} ` +
       `${formatNumber(Math.abs(value) * count)} AKP in total` : '');
 }
-function showGrantMembers() {
+// A member that the admin can tick: themselves only while the SQL switch admin_self_grant is on.
+const grantAllowed = m => !m.is_me || !!portalSettings.admin_self_grant;
+function drawGrantChips() {
+  const chips = grantMembers.filter(m => grantSelected.has(m.id)).map(m => {
+    const chip = el('span', m.handle + (m.is_me ? ' (you)' : ''), 'ms-chip');
+    const x = el('button', '×', 'ms-x');
+    x.type = 'button';
+    x.dataset.noicons = '';
+    x.setAttribute('aria-label', 'Remove ' + m.handle);
+    x.onclick = e => { e.stopPropagation(); grantSelected.delete(m.id); showGrantMembers(); $('grant-search').focus(); };
+    chip.append(x);
+    return chip;
+  });
+  $('grant-chips').replaceChildren(...chips);
+  $('grant-self-note').textContent = portalSettings.admin_self_grant
+    ? 'You can include yourself: the SQL switch admin_self_grant is on. It is recorded in the Change log.'
+    : 'You cannot change your own AKP. Another admin has to do it.';
+}
+const grantShown = () => {
   const term = $('grant-search').value.trim().toLowerCase();
-  const shown = grantMembers.filter(m => `${m.handle} ${m.rank} ${m.division}`.toLowerCase().includes(term));
+  return grantMembers.filter(m => `${m.handle} ${m.rank} ${m.division}`.toLowerCase().includes(term));
+};
+function showGrantMembers() {
+  const shown = grantShown();
   $('grant-members').replaceChildren(...(shown.length ? shown.map(m => {
     const box = el('input');
-    Object.assign(box, { type: 'checkbox', checked: grantSelected.has(m.id), disabled: m.is_me });
+    Object.assign(box, { type: 'checkbox', checked: grantSelected.has(m.id), disabled: !grantAllowed(m) });
     box.dataset.id = m.id;
     box.onchange = () => {
       if (box.checked) grantSelected.add(m.id); else grantSelected.delete(m.id);
+      drawGrantChips();
       showGrantSummary();
     };
-    const label = el('label', undefined, 'check');
-    label.append(box, el('span', m.handle + (m.is_me ? ' (you)' : '')),
+    const label = el('label', undefined, 'check' + (m.is_me ? ' ms-me' : ''));
+    label.append(box, el('span', m.handle + (m.is_me ? ' (you)' : '') + (grantAllowed(m) ? '' : ' · not allowed')),
       el('span', formatNumber(m.balance) + ' AKP' +
         (Number(m.reserved) ? ` (${formatNumber(m.reserved)} reserved)` : ''), 'akp'));
     return label;
-  }) : [el('p', 'No members match', 'muted')]));
+  }) : [el('p', grantMembers.length ? 'No members match' : 'Loading…', 'muted')]));
+  drawGrantChips();
   showGrantSummary();
 }
-$('grant-search').oninput = showGrantMembers;
+function openGrantList(open) {
+  $('grant-members').hidden = !open;
+  $('grant-search').setAttribute('aria-expanded', String(open));
+}
+$('grant-search').addEventListener('input', () => { openGrantList(true); showGrantMembers(); });
+$('grant-search').addEventListener('focus', () => openGrantList(true));
+$('grant-box').addEventListener('click', () => { $('grant-search').focus(); openGrantList(true); });
+$('grant-search').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('grant-members').hidden) { e.preventDefault(); e.stopPropagation(); openGrantList(false); }
+  if (e.key === 'Backspace' && !$('grant-search').value && grantSelected.size) {
+    const last = grantMembers.filter(m => grantSelected.has(m.id)).pop();
+    if (last) { grantSelected.delete(last.id); showGrantMembers(); }
+  }
+  if (e.key === 'ArrowDown') { const first = $('grant-members').querySelector('input:not(:disabled)'); if (first) { e.preventDefault(); openGrantList(true); first.focus(); } }
+});
+$('grant-members').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); openGrantList(false); $('grant-search').focus(); }
+});
+document.addEventListener('click', e => { if (!e.target.closest('#grant-ms')) openGrantList(false); });
 $('grant-all').onclick = () => {
-  $('grant-members').querySelectorAll('input:not(:disabled)').forEach(box => {
-    box.checked = true;
-    grantSelected.add(box.dataset.id);
-  });
-  showGrantSummary();
+  grantShown().filter(grantAllowed).forEach(m => grantSelected.add(m.id));
+  showGrantMembers();
 };
 $('grant-none').onclick = () => { grantSelected.clear(); showGrantMembers(); };
 $('grant-form').elements.amount.oninput = showGrantSummary;
@@ -4433,16 +4664,18 @@ function resetGrantForm() {
   grantSelected.clear();
   grantMembers = [];
   $('grant-members').replaceChildren();
+  $('grant-chips').replaceChildren();
+  openGrantList(false);
   showGrantSummary();
 }
 async function renderGrant(code) {
   renderLedger(code);
   try {
-    const members = await api.getAdminMembers(code);
+    const [members] = await Promise.all([api.getAdminMembers(code), loadPortalSettings(code)]);
     if (code !== state.code) return;
     grantMembers = members;
     // People who are no longer members leave the selection.
-    [...grantSelected].filter(id => !members.some(m => m.id === id)).forEach(id => grantSelected.delete(id));
+    [...grantSelected].filter(id => !members.some(m => m.id === id && grantAllowed(m))).forEach(id => grantSelected.delete(id));
     showGrantMembers();
   } catch (err) {
     if (code === state.code) $('status').textContent = err.message;
@@ -4955,7 +5188,7 @@ function drawTradeShell() {
   const buying = tradeMode === 'buy';
   $('trade-title').textContent = buying ? 'Buy from Org' : 'Add to Vault';
   $('trade-help').textContent = buying
-    ? 'You pay the Item list price in AKP. An admin hands the items over from their own vault stock and approves it: the AKP leave your balance then.'
+    ? 'You pay the Item list price in AKP. The AKP are reserved as soon as you send the order. An admin hands the items over from the Org vault and approves it: the AKP leave your balance then. Rejected or cancelled: they are released.'
     : 'Only what the Org is buying is shown. The Org pays a fixed AKP price. A reviewer confirms the delivery and enters where the items are. Quantities are whole units / SCU. Items that only have an aUEC price are paid in aUEC in game: they give no AKP.';
   $('trade-cart-title').textContent = buying ? 'Buying' : 'Adding to the vault';
   $('trade-notes-label').textContent = buying ? 'Notes (where to meet, when you are online)' : 'Notes (quality, delivery location, availability)';
@@ -5213,13 +5446,14 @@ function reviewCard(sale) {
       place.focus();
       return;
     }
-    if (decision === 'approve' && buying && own) {
+    if (decision === 'approve' && buying && own && !portalSettings.admin_self_review) {
       $('status').textContent = 'Another admin must hand over and approve your purchase.';
       return;
     }
     const question = decision === 'reject' ? `Reject the ${buying ? 'purchase' : 'sale'} from ${sale.seller}?`
       : buying
-        ? `Hand over these items to ${sale.seller}? They leave YOUR vault stock and ${sale.seller} pays ${formatNumber(sale.total)} AKP.`
+        ? `Hand over these items to ${sale.seller}? They leave the ${orgName()} vault stock first (then yours, if ${orgName()} has not enough). ` +
+          `${sale.seller} pays ${formatNumber(sale.total)} AKP, recorded to ${orgName()}.`
         : `Confirm you received everything? ${splitText(sale)} The items go to your vault stock at "${location}".` +
           (sale.mission ? ` This delivery is for the mission "${sale.mission.title}": it may complete it and pay its reward.` : '') +
           (own ? ' You are the seller: this is your own sale.' : '');
@@ -5243,10 +5477,12 @@ function reviewCard(sale) {
   const parts = [el('h3', (buying ? 'Purchase order from ' : 'Add to Vault from ') + sale.seller), ...saleSummary(sale)];
   if (blocked) parts.push(el('p', 'Mission delivery: only an admin can approve or reject it.', 'vwarn'));
   else if (sale.mission) parts.push(el('p', 'Mission delivery: only admins can review it.', 'muted'));
-  if (own) parts.push(el('p', buying ? 'This is your own purchase: another admin has to approve it.'
+  if (own) parts.push(el('p', buying ? (portalSettings.admin_self_review
+      ? 'This is your own purchase: the SQL switch lets you approve it. It is recorded in the Change log.'
+      : 'This is your own purchase: another admin has to approve it.')
     : 'This is your own sale: you can review it yourself. It is recorded in the Change log.', 'muted'));
   if (blocked) return card(...parts);
-  if (buying) parts.push(el('p', 'The items must be in your own vault stock: they leave it when you approve.', 'muted'));
+  if (buying) parts.push(el('p', `The items leave the ${orgName()} vault stock first; if it is not enough, the rest leaves your own stock.`, 'muted'));
   else parts.push(placeLabel);
   return card(...parts, noteLabel, actions);
 }
@@ -5379,7 +5615,7 @@ function render() {
   // Manual sign-in (testing): only offered while the database switch is on.
   $('manual-toggle').hidden = !!state.user || !manualEnabled;
   if (state.user || !manualEnabled) $('manual-login').hidden = true;
-  $('handle-form').hidden = !(state.user && state.user.needs_handle);
+  syncHandleDialog();
   $('logout').hidden = !state.user;
   updateHeader();
   // Leaving a section removes its private data from the page.
@@ -5503,7 +5739,10 @@ $('logout').onclick = () => {
   vaultRows = [];
   vaultOpen.clear();
   vaultClosed.clear();
-  catalogClosed.clear();
+  catalogOpen.clear();
+  catalogShut.clear();
+  portalSettings = { admin_self_review: false, admin_self_grant: false, org_id: null, org_handle: '' };
+  portalSettingsReady = false;
   catalogAuec.clear();
   auecReady = false;
   vaultSearch.value = '';
@@ -5695,11 +5934,26 @@ api.loginOptions().then(options => {
   manualEnabled = !!(options && options.manual_login);
   render();
 }).catch(() => { /* stays hidden */ });
+// ---------- First sign-in: the handle window (cannot be closed until the handle is saved) ----------
+function syncHandleDialog() {
+  const dialog = $('handle-dialog');
+  const need = !!(state.user && state.user.needs_handle);
+  if (need && !dialog.open) {
+    $('handle-msg').textContent = '';
+    dialog.showModal();
+    $('handle-form').elements.handle.focus();
+  } else if (!need && dialog.open) {
+    dialog.close();
+  }
+}
+$('handle-dialog').addEventListener('cancel', e => e.preventDefault()); // Escape does not close it
+$('handle-logout').onclick = () => { $('handle-dialog').close(); $('logout').click(); };
 $('handle-form').addEventListener('submit', async e => {
   e.preventDefault();
   const button = e.target.querySelector('button');
   button.disabled = true;
   const code = state.code;
+  $('handle-msg').textContent = 'Saving…';
   try {
     await api.setHandle(code, e.target.elements.handle.value.trim());
     await refreshUser();
@@ -5708,6 +5962,7 @@ $('handle-form').addEventListener('submit', async e => {
     render();
   } catch (err) {
     $('status').textContent = err.message;
+    $('handle-msg').textContent = err.message;
   } finally {
     button.disabled = false;
   }
@@ -5721,32 +5976,47 @@ const missingFn = err => /could not find the function|not found in the schema ca
 const isIndividual = m => !!m && m.kind === 'individual';
 const auecText = n => formatNumber(n) + ' aUEC';
 
-// ---------- Missions: reward line and the progress of an individual mission ----------
-// One line under the title: the kind of mission and what it pays. General missions without a reward show nothing,
-// so they look as before.
+// ---------- Missions: reward lines and the progress of an individual mission ----------
+// Under the title: the AKP the items pay (target x Add to Vault price, members see the prices) and the bonus.
+// A mission with neither shows nothing.
+function missionItemsAkp(m) {
+  const priced = (m.items || []).filter(i => hasPrice(i.price) && Number(i.target) > 0);
+  if (!priced.length) return null;
+  const total = priced.reduce((sum, i) => sum + Math.round(Number(i.target) * Number(i.price)), 0);
+  const how = priced.length === 1 ? ` (${amount(priced[0].target)} ${priced[0].unit} × ${amount(priced[0].price)})` : ` (${priced.length} items)`;
+  return { total, how, all: priced.length === (m.items || []).length };
+}
 function missionRewardLine(m) {
   if (!m || isRestock(m)) return null;
   const akp = Number(m.reward_akp || 0);
   const auec = Number(m.reward_auec || 0);
-  let text = '';
+  const money = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) + ' (paid in game)' : ''].filter(Boolean).join(' + ');
+  const lines = [];
+  const items = missionItemsAkp(m);
+  if (items) {
+    lines.push(['Items' + items.how, formatNumber(items.total) + ' AKP' + (isIndividual(m) ? ' per member' : '') +
+      (items.all ? '' : ' (items without a price not counted)'), 'akp']);
+  }
   if (isIndividual(m)) {
-    const pay = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) + ' (paid in game)' : ''].filter(Boolean).join(' + ') || 'no reward';
     const opts = [m.repeatable ? 'repeatable' : 'once per member', m.partial ? 'partial deliveries OK' : 'deliver everything at once'];
     if (m.counts_for_general === false) opts.push('does not count for general missions');
-    text = `Individual · Reward ${pay} · ${opts.join(' · ')}`;
-    if (Number(m.completed_times) > 0) text += ` · You completed it ${formatNumber(m.completed_times)}×`;
-  } else if (akp || auec) {
-    const money = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) + ' (paid in game)' : ''].filter(Boolean).join(' + ');
-    text = m.reward_mode === 'proportional'
-      ? `Bonus when every target is reached: a pool of ${money}, split by the AKP value each contributor delivered`
-      : `Bonus when every target is reached: ${money} for each contributor`;
-    if (m.completed_at) text = '✓ Completed · ' + text.replace('Bonus when every target is reached: ', 'bonus paid: ');
-  } else {
-    return null;
+    if (Number(m.completed_times) > 0) opts.push(`you completed it ${formatNumber(m.completed_times)}×`);
+    lines.push(['Bonus', (money || 'no bonus') + ' per completion', 'gold']);
+    lines.push(['Individual', opts.join(' · '), '']);
+  } else if (money) {
+    const bonus = m.reward_mode === 'proportional'
+      ? `a pool of ${money}, split by the AKP each contributor delivered` : `${money} for each contributor`;
+    lines.push([m.completed_at ? '✓ Bonus paid' : 'Bonus', m.completed_at ? bonus : bonus + ', when every target is reached', 'gold']);
   }
-  const line = el('p', text, 'm-reward' + (isIndividual(m) ? ' individual' : ''));
-  line.title = text;
-  return line;
+  if (!lines.length) return null;
+  const box = el('div', undefined, 'm-reward' + (isIndividual(m) ? ' individual' : ''));
+  lines.forEach(([label, value, cls]) => {
+    const line = el('div', undefined, 'm-reward-line');
+    line.append(el('span', label, 'muted'), el('strong', value, cls));
+    box.append(line);
+  });
+  box.title = lines.map(([label, value]) => label + ': ' + value).join('\n');
+  return box;
 }
 // Individual mission: each member has their own progress (in m.take). Without a take it shows what is asked.
 function individualGoalRow(m, i, forMember) {
@@ -5832,11 +6102,11 @@ function readMissionSettings() {
   if (f.m_kind.value === 'individual') {
     const akpOn = f.i_akp_on.checked;
     const auecOn = f.i_auec_on.checked;
-    if (!akpOn && !auecOn) return { error: 'Tick the reward of the individual mission: AKP, aUEC or both.' };
+    if (!akpOn && !auecOn) return { error: 'Tick the bonus reward of the individual mission: AKP, aUEC or both.' };
     const akp = akpOn ? wholeText(f.i_akp.value) : '';
     const auec = auecOn ? wholeText(f.i_auec.value) : '';
-    if (akpOn && !isWhole(akp, 1e9)) return { error: 'Enter the AKP reward as a whole number (or untick AKP).' };
-    if (auecOn && !isWhole(auec, 1e12)) return { error: 'Enter the aUEC reward as a whole number (or untick aUEC).' };
+    if (akpOn && !isWhole(akp, 1e9)) return { error: 'Enter the AKP bonus reward as a whole number (or untick AKP).' };
+    if (auecOn && !isWhole(auec, 1e12)) return { error: 'Enter the aUEC bonus reward as a whole number (or untick aUEC).' };
     return { value: {
       kind: 'individual', reward_akp: akp, reward_auec: auec,
       repeatable: f.i_repeatable.checked, partial: f.i_partial.checked, counts_for_general: f.i_counts.checked, priority,
