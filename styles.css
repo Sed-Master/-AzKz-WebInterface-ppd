@@ -3889,7 +3889,7 @@ body.vq-inline .vcard.met .vcount {
 /* Cards of the AzKz Vault: at least 500 px wide each (picture, details, quantity and button need that much);
    when two do not fit side by side, the list is one column. */
 .vault-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr));
 }
 
 /* Admin > Missions > Individual: reward per completion in AKP, aUEC or both */
