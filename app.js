@@ -3487,12 +3487,14 @@ async function loadNotifications() {
   const box = $('notification-list');
   box.replaceChildren(el('p', 'Loading…', 'muted'));
   $('notification-read').hidden = true;
+  drawNotificationClear([]);
   try {
     const list = await api.getNotifications(code);
     if (id !== notificationLoad || code !== state.code) return;
     shownNotifications = list;
     box.replaceChildren(...(list.length ? list.map(notificationItem) : [el('p', 'No notifications yet', 'muted')]));
     $('notification-read').hidden = !list.some(n => !n.is_read);
+    drawNotificationClear(list);
   } catch (err) {
     if (id === notificationLoad && code === state.code) {
       box.replaceChildren(el('p', 'Could not load: ' + err.message));
@@ -3515,6 +3517,47 @@ $('notification-read').onclick = async () => {
   $('notification-read').disabled = false;
   if (!$('notification-panel').hidden) loadNotifications();
 };
+// ----- Clear notifications (needs patch_15_clear_notifications.sql) -----
+// It deletes only what is on screen, so a notification that arrived while the panel was open is kept.
+function drawNotificationClear(list) {
+  const read = list.filter(n => n.is_read).length;
+  $('notification-clear-read').hidden = !read;
+  $('notification-clear-read').textContent = `Clear read (${read})`;
+  // "Clear all" only when there is something unread too: otherwise "Clear read" already does it.
+  $('notification-clear-all').hidden = !(list.length && list.length > read);
+  $('notification-clear-all').textContent = `Clear all (${list.length})`;
+  $('notification-msg').hidden = true;
+}
+async function clearNotifications(onlyRead) {
+  const list = shownNotifications.filter(n => !onlyRead || n.is_read);
+  if (!list.length) return;
+  const unread = list.filter(n => !n.is_read).length;
+  const question = onlyRead
+    ? `Clear ${plural(list.length, 'read notification', 'read notifications')}? They are deleted for good.`
+    : `Clear ${plural(list.length, 'notification', 'notifications')}` +
+      (unread ? `, including ${unread} you have not read` : '') + '? They are deleted for good.';
+  if (!await askConfirm(question)) return;
+  const buttons = [$('notification-read'), $('notification-clear-read'), $('notification-clear-all')];
+  buttons.forEach(b => { b.disabled = true; });
+  const code = state.code;
+  try {
+    const result = await rpc(code, 'clear_notifications', { p_ids: list.map(n => String(n.id)), p_only_read: !!onlyRead });
+    if (code !== state.code) return;
+    const done = result && result.deleted !== undefined ? Number(result.deleted) : list.length;
+    $('status').textContent = `${plural(done, 'notification', 'notifications')} cleared.`;
+    await refreshUser();
+    await loadNotifications();
+  } catch (err) {
+    if (code !== state.code) return;
+    $('notification-msg').hidden = false;
+    $('notification-msg').textContent = /could not find the function/i.test(err.message)
+      ? 'Ask an admin to run patch_15_clear_notifications.sql in Supabase.' : 'Not cleared: ' + err.message;
+  } finally {
+    buttons.forEach(b => { b.disabled = false; });
+  }
+}
+$('notification-clear-read').onclick = () => clearNotifications(true);
+$('notification-clear-all').onclick = () => clearNotifications(false);
 function closeMenus() {
   closeBrandMenu();
   $('notification-panel').hidden = true;
@@ -5914,7 +5957,7 @@ async function login(code) {
 document.addEventListener('click', e => {
   const target = e.target.closest('[data-view], [data-tab]');
   if (!target) {
-    if (!e.target.closest('#who, #menu-toggle, #nav, #bell, #notification-panel')) closeMenus();
+    if (!e.target.closest('#who, #menu-toggle, #nav, #bell, #notification-panel, #confirm-dialog')) closeMenus();
     return;
   }
   if (target.dataset.view) state.view = target.dataset.view;

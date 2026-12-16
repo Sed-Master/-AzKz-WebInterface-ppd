@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=117">
+  <link rel="stylesheet" href="styles.css?v=118">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -33,7 +33,12 @@
             <button id="notification-refresh" type="button">Refresh</button>
           </div>
           <div id="notification-list" aria-live="polite"></div>
-          <button id="notification-read" type="button" hidden>Mark all as read</button>
+          <div class="notification-actions">
+            <button id="notification-read" type="button" hidden>Mark all as read</button>
+            <button id="notification-clear-read" type="button" hidden>Clear read</button>
+            <button id="notification-clear-all" type="button" class="danger" hidden>Clear all</button>
+          </div>
+          <p id="notification-msg" class="muted" role="status" aria-live="polite" hidden></p>
         </div>
       </div>
       <button id="who" type="button" class="user-box" hidden></button>
@@ -597,7 +602,7 @@
 </dialog>
 <script src="config.js?v=88"></script>
 <script src="org.js?v=90"></script>
-<script src="app.js?v=136"></script>
+<script src="app.js?v=137"></script>
 <script src="ui.js?v=10"></script>
 </body>
 </html>

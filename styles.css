@@ -4524,3 +4524,26 @@ textarea,
 .tstep:focus-within {
   border-color: var(--accent);
 }
+
+/* Notifications: Mark all as read, Clear read, Clear all */
+.notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.notification-actions button {
+  padding: 5px 12px;
+  font-size: .85rem;
+}
+.notification-actions button[hidden] {
+  display: none;
+}
+.notification-actions button.danger {
+  border-color: rgba(255, 110, 110, .55);
+  color: #ffb0b0;
+}
+#notification-msg:not([hidden]) {
+  margin: 6px 0 0;
+  font-size: .85rem;
+}
