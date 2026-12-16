@@ -6938,7 +6938,7 @@ try {
     const cls = big ? 'lp-big' : '';
     const row = h('div', 'lp-cta');
     return add(row, signInButton(cls),
-      link(ORG.discordInvite, 'Discord server ↗', cls),
+      link(ORG.discordInvite, 'Join Discord ↗', cls),
       link(ORG.spectrumUrl || ORG.rsiOrgUrl, 'Join Org ↗', cls));
   }
 
