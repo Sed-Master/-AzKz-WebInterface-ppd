@@ -2287,7 +2287,7 @@ const LOG_NAMES = {
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
   event_add: 'Event added', event_edit: 'Event edited',
   mission_add: 'Mission added', mission_edit: 'Mission edited',
-  akp_grant: 'AKP given or removed', listing_add: 'Shop listing added', listing_remove: 'Shop listing removed',
+  akp_grant: 'AKP given or removed', listing_add: 'Shop Service added', listing_remove: 'Shop Service removed',
   image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
   conversion_settings: 'AKP to aUEC: settings changed', conversion_approve: 'AKP to aUEC: conversion approved',
   conversion_reject: 'AKP to aUEC: conversion rejected',
@@ -2519,7 +2519,7 @@ const countText = (n, one, many) => `${formatNumber(n)} ${Number(n) === 1 ? one 
 function describeUses(u) {
   const removes = [];
   if (u.shop_listings) {
-    removes.push(countText(u.shop_listings, 'shop listing', 'shop listings') +
+    removes.push(countText(u.shop_listings, 'shop Service', 'shop Service') +
       (u.shop_removed ? ` (${u.shop_removed} already removed)` : ''));
   }
   const missions = u.missions || [];
@@ -2596,7 +2596,7 @@ deleteItemButton.onclick = async () => {
     if (code !== state.code) return;
     if (editingEntry === target) resetCatalogForm();
     const r = (done && done.removed) || {};
-    const gone = [r.shop_listings && countText(r.shop_listings, 'shop listing', 'shop listings'),
+    const gone = [r.shop_listings && countText(r.shop_listings, 'shop service', 'shop service'),
       r.mission_lines && countText(r.mission_lines, 'mission line', 'mission lines'),
       r.missions_deleted && countText(r.missions_deleted, 'empty mission', 'empty missions'),
       r.vault_rows && countText(r.vault_rows, 'vault row', 'vault rows')].filter(Boolean);
