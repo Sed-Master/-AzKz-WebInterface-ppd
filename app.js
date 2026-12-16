@@ -749,7 +749,7 @@ function drawAdminMissions() {
 // and item counts as P3, except what was already a priority before (an item with the old star, a restock with nothing
 // in the vault): that one is P1.
 // Patch 12: switches that are changed only in the SQL Editor (the page only reads them) and the org account.
-let portalSettings = { admin_self_review: false, admin_self_grant: false, org_id: null, org_handle: '' };
+let portalSettings = { admin_self_review: false, admin_self_grant: false, admin_self_conversion: false, org_id: null, org_handle: '' };
 let portalSettingsReady = false;
 async function loadPortalSettings(code) {
   if (!code || !(state.user && state.user.is_admin)) return portalSettings;
@@ -4696,7 +4696,9 @@ const convPair = (x, value) => {
 function conversionWaitRow(x) {
   const who = dtCell(dtTwo(el('strong', x.member), dtDate(x.created_at)), '', conversionDate(x.created_at));
   const cells = [who, dtCell(formatNumber(x.amount), 'dt-num'), dtCell(convPair(x, x.result), 'dt-num dt-nowrap')];
-  if (x.is_own) {
+  // Your own conversion: another admin has to review it, unless the SQL switch admin_self_conversion is on.
+  const own = !!x.is_own;
+  if (own && !portalSettings.admin_self_conversion) {
     cells.push(dtCell(el('small', 'Yours: another admin reviews it', 'muted'), 'dt-end'));
     return dtRow(cells);
   }
@@ -4713,9 +4715,10 @@ function conversionWaitRow(x) {
       note.focus();
       return;
     }
-    const question = decision === 'approve'
+    const mine = own ? ' This is YOUR OWN conversion.' : '';
+    const question = (decision === 'approve'
       ? `Confirm you sent ${formatNumber(x.result)} aUEC to ${x.member} in game? The ${formatNumber(x.amount)} AKP stay with the Org.`
-      : `Reject and return ${formatNumber(x.amount)} AKP to ${x.member}?`;
+      : `Reject and return ${formatNumber(x.amount)} AKP to ${x.member}?`) + mine;
     if (!await askConfirm(question)) return;
     approve.disabled = reject.disabled = true;
     const code = state.code;
@@ -4734,8 +4737,16 @@ function conversionWaitRow(x) {
   reject.onclick = () => send('reject');
   const stack = el('div', undefined, 'dt-stack');
   stack.append(note, dtButtons(approve, reject));
+  if (own) stack.append(el('small', 'Yours: allowed by the SQL switch', 'muted'));
   cells.push(dtCell(stack, 'dt-end'));
   return dtRow(cells);
+}
+const CONV_WAIT_TEXT = 'Send the aUEC to the member in game, then approve. Reject to give the AKP back. ';
+function drawConvWaitNote() {
+  const note = $('conv-wait-note');
+  if (note) note.textContent = CONV_WAIT_TEXT + (portalSettings.admin_self_conversion
+    ? 'You can review your own conversion (the SQL switch admin_self_conversion is on).'
+    : 'You cannot review your own conversion.');
 }
 // ----- Latest conversions: a compact table with search and a status filter -----
 // Member (with the date) | AKP | aUEC (with the rate) | Status (with who reviewed it and the note)
@@ -4809,9 +4820,10 @@ async function renderConversionsAdmin(code, keepForm) {
   const sw = $('conv-switch');
   sw.disabled = true;
   try {
-    const [settings, lists] = await Promise.all([rpc(code, 'admin_conversion_settings'), rpc(code, 'admin_conversions')]);
+    const [settings, lists] = await Promise.all([rpc(code, 'admin_conversion_settings'), rpc(code, 'admin_conversions'), loadPortalSettings(code)]);
     if (id !== conversionAdminLoad || code !== state.code) return;
     $('conv-admin-note').hidden = true;
+    drawConvWaitNote();
     controls.forEach(c => { c.disabled = false; });
     const s = (Array.isArray(settings) ? settings : []).find(x => x.direction === CONVERSION);
     convSaved = s || null;
@@ -5971,7 +5983,7 @@ $('logout').onclick = () => {
   vaultClosed.clear();
   catalogOpen.clear();
   catalogShut.clear();
-  portalSettings = { admin_self_review: false, admin_self_grant: false, org_id: null, org_handle: '' };
+  portalSettings = { admin_self_review: false, admin_self_grant: false, admin_self_conversion: false, org_id: null, org_handle: '' };
   portalSettingsReady = false;
   catalogAuec.clear();
   auecReady = false;
