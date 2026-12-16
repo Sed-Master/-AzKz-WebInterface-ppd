@@ -6346,7 +6346,7 @@ finishDiscordLogin().then(returned => {
 const BG_KEYS = ['account', 'vault', 'shop', 'missions', 'admin'];
 function backgroundKey() {
   if ($('missions-dialog') && $('missions-dialog').open) return 'missions';
-  if (state.view === 'home') return 'admin';
+  if (state.view === 'home') return 'account';
   if (state.view === 'vault') return 'vault';
   if (state.view === 'shop') return SECTIONS[state.tab] === 'admin' ? 'admin' : 'shop';
   return 'default';
