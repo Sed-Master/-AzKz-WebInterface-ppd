@@ -601,7 +601,7 @@ try {
     // Next to its list, a hidden form folds into a thin rail on the left: "+" starts a new entry, "»" opens it.
     const RAIL = { 'inventory-form': ['Vault item form', 'inventory-new'], 'catalog-form': ['Item form', 'catalog-new'],
       'event-form': ['Event form', 'event-new'], 'mission-form': ['Mission form', 'mission-new'],
-      'grant-form': ['AKP form', null], 'conv-settings-form': ['Conversion settings', null] }[id];
+      'grant-form': ['AKP form', null] }[id]; // Conversion settings sits above full-width tables: it folds into its title bar
     const inSplit = !!(form.parentElement && form.parentElement.classList.contains('split'));
     if (RAIL && inSplit) {
       form.classList.add('af-railable');

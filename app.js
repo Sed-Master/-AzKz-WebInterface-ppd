@@ -4684,29 +4684,24 @@ async function renderGrant(code) {
 // ---------- Admin > AKP: AKP to aUEC conversions (needs 26_akp_conversion.sql) ----------
 let conversionAdminLoad = 0;
 const conversionDate = value => new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-function conversionAdminCard(x, waiting) {
-  const parts = [
-    el('h3', `${x.member}: ${formatNumber(x.amount)} AKP → ${formatNumber(x.result)} aUEC`),
-    el('p', `1 AKP = ${rateText(x.rate)} aUEC · ${conversionDate(x.created_at)}`, 'muted'),
-  ];
-  if (!waiting) {
-    parts.splice(1, 0, el('p', CONVERSION_STATUS[x.status] || x.status, 'status-' + x.status));
-    if (x.reviewer) parts.push(el('p', 'Reviewed by ' + x.reviewer + (x.review_note ? ': ' + x.review_note : ''), 'muted'));
-    return card(...parts);
-  }
+// ----- Waiting for payment: one row per conversion, with its note and its two buttons -----
+const CONV_WAIT_COLS = [{ label: 'When' }, { label: 'Member' }, { label: 'AKP', cls: 'dt-num' }, { label: 'aUEC to send', cls: 'dt-num' },
+  { label: 'Rate' }, { label: 'Note' }, { sr: 'Actions', cls: 'dt-end' }];
+function conversionWaitRow(x) {
+  const cells = [dtCell(dtDate(x.created_at), 'dt-nowrap', conversionDate(x.created_at)), dtCell(el('strong', x.member)),
+    dtCell(formatNumber(x.amount), 'dt-num'), dtCell(formatNumber(x.result), 'akp dt-num dt-nowrap'),
+    dtCell(`1 AKP = ${rateText(x.rate)} aUEC`, 'dt-nowrap muted')];
   if (x.is_own) {
-    parts.push(el('p', 'This is your own conversion. Another admin has to review it.', 'muted'));
-    return card(...parts);
+    cells.push(dtCell(null), dtCell(dtChip('Yours: another admin reviews it', 'warn'), 'dt-end'));
+    return dtRow(cells);
   }
-  const note = el('input');
-  note.maxLength = 300;
-  const noteLabel = el('label', 'Note (required to reject)');
-  noteLabel.append(note);
-  const approve = el('button', 'I sent the aUEC: approve', 'primary');
-  const reject = el('button', 'Reject and return the AKP');
-  approve.type = reject.type = 'button';
-  const actions = el('div', undefined, 'toolbar');
-  actions.append(approve, reject);
+  const note = el('input', undefined, 'dt-note');
+  Object.assign(note, { maxLength: 300, placeholder: 'Note to reject' });
+  note.setAttribute('aria-label', `Note for the conversion of ${x.member} (required to reject)`);
+  const approve = el('button', 'Approve', 'primary');
+  approve.title = 'I sent the aUEC: approve';
+  const reject = el('button', 'Reject');
+  reject.title = 'Reject and return the AKP';
   const send = async decision => {
     if (decision === 'reject' && !note.value.trim()) {
       $('status').textContent = 'Add a note explaining the rejection.';
@@ -4728,11 +4723,73 @@ function conversionAdminCard(x, waiting) {
       if (code !== state.code) return;
       $('status').textContent = err.message;
     }
-    renderConversionsAdmin(code, true); // the card is replaced by the list as it is now
+    renderConversionsAdmin(code, true); // the row moves to the history as the server has it now
   };
   approve.onclick = () => send('approve');
   reject.onclick = () => send('reject');
-  return card(...parts, noteLabel, actions);
+  cells.push(dtCell(note), dtCell(dtButtons(approve, reject), 'dt-end'));
+  return dtRow(cells);
+}
+// ----- Latest conversions: a table with search and a status filter -----
+const CONV_DONE_COLS = [{ label: 'When' }, { label: 'Member' }, { label: 'AKP', cls: 'dt-num' }, { label: 'aUEC', cls: 'dt-num' },
+  { label: 'Rate' }, { label: 'Status' }, { label: 'Reviewed by' }, { label: 'Note' }];
+const CONV_DONE_STATUS = { approved: ['Paid', 'ok'], rejected: ['Rejected', 'bad'], cancelled: ['Cancelled', ''] };
+let conversionDone = []; // the history as last loaded (cleared when the session ends)
+let conversionFilter = ''; // '' | approved | rejected | cancelled
+let conversionTerm = '';
+function conversionDoneRow(x) {
+  const [text, tone] = CONV_DONE_STATUS[x.status] || [x.status, ''];
+  const status = dtChip(text, tone);
+  status.title = CONVERSION_STATUS[x.status] || x.status;
+  const noteText = x.review_note || '';
+  const note = dtCell(noteText ? el('span', noteText, 'dt-clamp') : '—', 'muted', noteText);
+  return dtRow([dtCell(dtDate(x.created_at), 'dt-nowrap', conversionDate(x.created_at)), dtCell(el('strong', x.member)),
+    dtCell(formatNumber(x.amount), 'dt-num'), dtCell(formatNumber(x.result), 'akp dt-num dt-nowrap'),
+    dtCell(`1 : ${rateText(x.rate)}`, 'dt-nowrap muted', `1 AKP = ${rateText(x.rate)} aUEC`), dtCell(status),
+    dtCell(x.reviewer || '—'), note], x.status === 'approved' ? '' : 'dt-dim');
+}
+function buildConversionTools() {
+  const box = $('conv-history-tools');
+  if (!box || box.dataset.built) return;
+  box.dataset.built = '1';
+  const bar = el('div', undefined, 'dt-tools');
+  const search = el('input');
+  Object.assign(search, { type: 'search', placeholder: 'Search member or reviewer' });
+  search.setAttribute('aria-label', 'Search conversions by member or reviewer');
+  search.oninput = () => { conversionTerm = search.value.trim().toLowerCase(); drawConversionHistory(); };
+  const seg = el('div', undefined, 'dt-seg');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Show conversions');
+  [['', 'All'], ['approved', 'Paid'], ['rejected', 'Rejected'], ['cancelled', 'Cancelled']].forEach(([key, label]) => {
+    const b = el('button', undefined, 'dt-seg-btn');
+    b.type = 'button';
+    b.dataset.s = key;
+    b.append(el('span', label), el('small', '', 'dt-n'));
+    b.onclick = () => { conversionFilter = key; drawConversionHistory(); };
+    seg.append(b);
+  });
+  bar.append(search, seg, el('span', '', 'dt-count'));
+  box.append(bar);
+}
+function drawConversionHistory() {
+  buildConversionTools();
+  const host = $('conv-history');
+  const tools = $('conv-history-tools');
+  const matches = x => !conversionTerm || `${x.member} ${x.reviewer || ''}`.toLowerCase().includes(conversionTerm);
+  const searched = conversionDone.filter(matches);
+  const shown = searched.filter(x => !conversionFilter || x.status === conversionFilter);
+  tools.hidden = !conversionDone.length;
+  tools.querySelectorAll('[data-s]').forEach(b => {
+    const key = b.dataset.s;
+    b.setAttribute('aria-pressed', String(key === conversionFilter));
+    b.querySelector('.dt-n').textContent = formatNumber(key ? searched.filter(x => x.status === key).length : searched.length);
+  });
+  const count = tools.querySelector('.dt-count');
+  if (count) count.textContent = shown.length === conversionDone.length ? countText(conversionDone.length, 'conversion', 'conversions')
+    : `${shown.length} of ${conversionDone.length}`;
+  host.replaceChildren(!conversionDone.length ? el('p', 'No conversions yet.', 'muted')
+    : shown.length ? dtTable(CONV_DONE_COLS, shown.map(conversionDoneRow), 'dt-scroll')
+      : el('p', 'No conversion matches the search or the filter.', 'muted'));
 }
 // keepForm: reload only the lists (after a review), so what is being typed in the settings is not replaced.
 async function renderConversionsAdmin(code, keepForm) {
@@ -4762,10 +4819,10 @@ async function renderConversionsAdmin(code, keepForm) {
     }
     const waiting = (lists && lists.pending) || [];
     const done = (lists && lists.history) || [];
-    pending.replaceChildren(...(waiting.length ? waiting.map(x => conversionAdminCard(x, true))
-      : [el('p', 'Nothing is waiting for payment.', 'muted')]));
-    $('conv-history').replaceChildren(...(done.length ? done.map(x => conversionAdminCard(x, false))
-      : [el('p', 'No conversions yet.', 'muted')]));
+    pending.replaceChildren(waiting.length ? dtTable(CONV_WAIT_COLS, waiting.map(conversionWaitRow), 'dt-conv')
+      : el('p', 'Nothing is waiting for payment.', 'muted'));
+    conversionDone = done;
+    drawConversionHistory();
   } catch (err) {
     if (id !== conversionAdminLoad || code !== state.code) return;
     $('conv-admin-note').textContent = /could not find the function/i.test(err.message)
@@ -4776,7 +4833,9 @@ async function renderConversionsAdmin(code, keepForm) {
     sw.checked = false;
     drawConvSwitch();
     pending.replaceChildren();
+    conversionDone = [];
     $('conv-history').replaceChildren();
+    $('conv-history-tools').hidden = true;
   }
 }
 $('conv-settings-form').addEventListener('submit', async e => {
@@ -5850,6 +5909,7 @@ $('logout').onclick = () => {
   catalogLevels.clear();
   prioReady = false;
   ++conversionLoad; ++conversionAdminLoad;
+  conversionDone = []; conversionFilter = ''; conversionTerm = '';
   conversionOptions = null; conversionList = [];
   $('convert-form').reset(); $('convert-msg').textContent = '';
   $('conv-settings-form').reset(); $('conv-settings-msg').textContent = '';

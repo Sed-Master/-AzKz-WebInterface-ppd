@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=113">
+  <link rel="stylesheet" href="styles.css?v=115">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -287,9 +287,10 @@
           <div class="split-side">
           <h3>Waiting for payment</h3>
           <p class="muted">Send the aUEC to the member in game, then approve. Reject to give the AKP back. You cannot review your own conversion.</p>
-          <div id="conv-pending" class="grid list"></div>
+          <div id="conv-pending" class="dt-host"></div>
           <h3>Latest conversions</h3>
-          <div id="conv-history" class="grid list"></div>
+          <div id="conv-history-tools" hidden></div>
+          <div id="conv-history" class="dt-host"></div>
           </div>
           </div>
         </section>
@@ -586,7 +587,7 @@
 </dialog>
 <script src="config.js?v=88"></script>
 <script src="org.js?v=90"></script>
-<script src="app.js?v=132"></script>
-<script src="ui.js?v=8"></script>
+<script src="app.js?v=133"></script>
+<script src="ui.js?v=9"></script>
 </body>
 </html>
