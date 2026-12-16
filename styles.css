@@ -4867,3 +4867,20 @@ textarea,
     content: none;
   }
 }
+
+.dt-seg-btn {
+  align-items: center;
+}
+.dt-seg-btn .dt-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4em;
+  height: 1.4em;
+  padding: 0 .35em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  line-height: 1;
+}
+.dt-seg-btn[aria-pressed="true"] .dt-n {
+  background: rgba(6, 16, 29, .18);
+}
