@@ -6939,7 +6939,7 @@ try {
     const row = h('div', 'lp-cta');
     return add(row, signInButton(cls),
       link(ORG.discordInvite, 'Discord server ↗', cls),
-      link(ORG.spectrumUrl || ORG.rsiOrgUrl, 'Spectrum ↗', cls));
+      link(ORG.spectrumUrl || ORG.rsiOrgUrl, 'Join Org ↗', cls));
   }
 
   // ----- logo: one file feeds the header and the big title -----
