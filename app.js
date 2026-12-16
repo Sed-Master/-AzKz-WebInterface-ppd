@@ -250,7 +250,8 @@ const api = {
   }),
 
   // Missions
-  getMissions: marker => rpc(marker, 'missions_list'),
+  // Restock missions live in the AzKz Vault now (patch_09_restock_in_vault.sql): this list leaves them out.
+  getMissions: async marker => ((await rpc(marker, 'missions_list')) || []).filter(m => m.kind !== 'restock'),
   setMissionMark: (marker, id, favorite, inProgress) =>
     rpc(marker, 'set_mission_mark', { p_mission_id: id, p_favorite: favorite, p_in_progress: inProgress }),
   getAdminMissions: marker => rpc(marker, 'admin_missions'),
@@ -1110,7 +1111,8 @@ const ADMIN_TABS = ['admin_akp', 'admin_listings', 'admin_events', 'admin_missio
 const LEGACY_TABS = { offers: 'wikelo', inventory: 'wikelo', sell: 'wikelo', wallet: 'wikelo', requests: 'wikelo', logs: 'admin_logs' };
 // "Custom service" stays switched off until further notice (its code is kept).
 const CUSTOM_SERVICE_ENABLED = false;
-const GROUP_NAMES = { operation: 'Operation Assets', wikelo: 'Wikelo Items', crafted: 'Crafted Assets', ores_gems: 'Ores / Gems' };
+// The order of this list is the order of the AzKz Vault tabs (Ores / Gems last, admins only) and of the Item list selector.
+const GROUP_NAMES = { wikelo: 'Wikelo Items', crafted: 'Crafted Assets', operation: 'Operation Assets', ores_gems: 'Ores / Gems' };
 // ---------- Admin > Database (needs 17_database_maintenance.sql) ----------
 let maintenanceHealth = null;
 let maintenanceTables = [];
@@ -2015,6 +2017,21 @@ async function fetchVault(code) {
   vaultTotals = list;
   return list;
 }
+// Restock missions of the AzKz Vault (needs patch_09_restock_in_vault.sql): an item with a minimum stock. They never
+// disappear: when the minimum is reached the priority drops to P3 and the counter keeps going up.
+let vaultRestock = new Map(); // item id -> { min_stock, stock, price, priority_level, state: out | low | met }
+let restockInVault = false; // false when the patch is not installed: the Vault then shows plain rows, as before
+async function fetchVaultRestock(code) {
+  try {
+    const list = await rpc(code, 'vault_restock');
+    if (code !== state.code) return;
+    vaultRestock = new Map((Array.isArray(list) ? list : []).map(x => [String(x.id), x]));
+    restockInVault = true;
+  } catch (err) {
+    vaultRestock = new Map();
+    restockInVault = false;
+  }
+}
 // What can be bought from the Org: stock in the vault, a price, and a group that is for sale.
 async function vaultBuyItems(group) {
   const list = await fetchVault(state.code);
@@ -2062,14 +2079,14 @@ function thumb(item, className) {
   return box;
 }
 // AzKz Vault: one tab per group, each with its own search and filters.
-const vaultView = { group: 'operation', filters: {} };
-const vaultFilter = group => (vaultView.filters[group] = vaultView.filters[group] || { q: '', type: '', buying: false });
+const vaultView = { group: 'wikelo', filters: {} };
+const vaultFilter = group => (vaultView.filters[group] = vaultView.filters[group] || { q: '', type: '', buying: false, sort: 'priority' });
 async function renderVault() {
   const code = state.code;
   const id = ++renderId;
   $('vault-items').replaceChildren(el('p', 'Loading…', 'muted'));
   try {
-    await fetchVault(code);
+    await Promise.all([fetchVault(code), fetchVaultRestock(code)]);
     if (id !== renderId || code !== state.code) return;
     drawVault();
   } catch (err) {
@@ -2101,6 +2118,7 @@ function drawVault() {
   $('vault-q').value = f.q;
   $('vault-q').placeholder = 'Search in ' + GROUP_NAMES[group];
   $('vault-buying').checked = f.buying;
+  $('vault-sort').value = f.sort === 'az' ? 'az' : 'priority';
   const forSale = group !== 'ores_gems';
   $('vault-buying-label').hidden = !forSale;
   const term = f.q.trim().toLowerCase();
@@ -2108,7 +2126,19 @@ function drawVault() {
     (!term || `${x.item_name} ${x.category}`.toLowerCase().includes(term)));
   $('vault-count').textContent = shown.length === rows.length ? plural(rows.length, 'item', 'items')
     : `${shown.length} of ${plural(rows.length, 'item', 'items')}`;
-  $('vault-items').replaceChildren(...(shown.length ? shown.map(vaultItemRow)
+  // The order never depends on the stock, so a card does not jump when you add to the vault or reach the minimum.
+  //   "By priority": the items with a minimum stock (restock missions) first, by the priority they have in Item list
+  //   (P1 first), then A-Z. patch_10 sends that priority (item_level); without it the level shown on the badge is used.
+  //   "A-Z": every item by name.
+  // Without patch 09 the Vault keeps its plain rows, in the order the server sends them.
+  const restockOf = x => (restockInVault && x.vault_group !== 'ores_gems' ? vaultRestock.get(String(x.id)) : null) || null;
+  const byName = (a, b) => a.item_name.localeCompare(b.item_name);
+  const az = f.sort === 'az';
+  const ordered = !restockInVault ? (az ? [...shown].sort(byName) : shown) : shown.map(x => ({ x, r: restockOf(x) }))
+    .sort(az ? (a, b) => byName(a.x, b.x)
+      : (a, b) => (!!b.r - !!a.r) || (a.r && b.r ? restockLevel(a.r) - restockLevel(b.r) : 0) || byName(a.x, b.x));
+  $('vault-items').replaceChildren(...(ordered.length
+    ? ordered.map(o => (restockInVault ? vaultCard(o.x, o.r) : vaultItemRow(o)))
     : [el('p', rows.length ? 'No items match the search or the filters.' : 'Nothing in this category yet.', 'muted')]));
 }
 // Price line of an AzKz Vault row (aUEC prices need patch_05_sell_auec_items.sql: vault_totals returns auec_price).
@@ -2128,12 +2158,11 @@ function vaultItemRow(x) {
   name.title = x.item_name;
   const quality = qualityText(x.quality_min);
   info.append(name, ...(quality ? [el('span', quality, 'qchip')] : []),
-    el('small', [x.category, vaultPriceText(x)].join(' · '), 'muted'));
+    el('small', vaultPriceText(x), 'muted'));
   const side = el('div', undefined, 'vitem-side');
   const stock = Number(x.stock);
   side.append(el('strong', stock > 0 ? qtyText(stock, x.unit) : 'None in the vault', stock > 0 ? 'akp' : 'muted'));
   row.append(thumb(x), info, side);
-  // The whole card is the button: it opens Add to Vault with this item already in the order.
   if (x.sellable && x.vault_group !== 'ores_gems') {
     const open = () => openTrade('sell', x.id);
     row.classList.add('vitem-pick');
@@ -2148,8 +2177,63 @@ function vaultItemRow(x) {
   }
   return row;
 }
+// The "Add to Vault" button of a card (on its right). The whole card opens it too, as before.
+function vaultAddButton(row, x) {
+  if (!(x.sellable && x.vault_group !== 'ores_gems')) return null;
+  const open = () => openTrade('sell', x.id);
+  const button = el('button', 'Add to Vault', 'primary vadd');
+  button.type = 'button';
+  button.setAttribute('aria-label', `Add ${x.item_name} to the vault`);
+  button.onclick = e => { e.stopPropagation(); open(); };
+  row.classList.add('vitem-pick');
+  row.addEventListener('click', e => { if (!e.target.closest('button')) open(); });
+  return button;
+}
+// A card of the AzKz Vault: item, priority (P1 gold .. P3 cyan), the counter and the Add to Vault button on the right.
+//   with a minimum stock (r): "stock / minimum"; below the minimum the bar fills up, once it is reached it stays full
+//   and the counter keeps going up. Without a minimum: "stock / 0" and a full bar.
+// Priority of a restock item: the one set by hand in Item list. Nothing raises or lowers it by itself.
+const restockLevel = r => prioNumber(r.item_level != null ? r.item_level : r.priority_level);
+function vaultCard(x, r) {
+  const stock = Number(r ? r.stock : x.stock);
+  const min = r ? Number(r.min_stock) : 0;
+  const level = r ? restockLevel(r) : 0;
+  const met = !r || stock >= min;
+  const row = el('article', undefined, 'vitem vcard' + (r ? ` prio-${level}` : ' nomin') + (r && met ? ' met' : ''));
+  const head = el('div', undefined, 'vr-head');
+  const name = el('strong', x.item_name);
+  name.title = x.item_name;
+  head.append(name);
+  if (r) head.append(prioChip(level));
+  const quality = qualityText(x.quality_min);
+  if (quality) head.append(el('span', quality, 'qchip'));
+  const counter = `${amount(stock)} / ${amount(min)} ${x.unit}`;
+  // The counter is drawn twice: a block right before the Add to Vault button (default) and a line next to the bar.
+  // The CSS shows one of them (<body class="vq-inline"> switches to the line next to the bar).
+  const qty = el('div', undefined, 'vqty');
+  qty.append(el('strong', amount(stock)), el('small', `/ ${amount(min)} ${x.unit}`));
+  const goal = el('div', undefined, 'goal' + (r && met ? ' done' : ''));
+  const bar = el('progress');
+  bar.max = r ? min : 1;
+  bar.value = r ? Math.min(stock, min) : (stock > 0 ? 1 : 0);
+  bar.setAttribute('aria-label', `${x.item_name}: ${counter}`);
+  goal.append(el('span', counter, 'vcount'), bar);
+  const info = el('div', undefined, 'vitem-info');
+  const price = el('span', vaultPriceText(x), 'vprice');
+  info.append(head, price, goal);
+  if (r) {
+    const note = stock <= 0 ? 'The vault is out of stock' : met ? 'Minimum met' : `Missing ${amount(min - stock)} ${x.unit}`;
+    info.append(el('small', note, stock <= 0 ? 'vwarn' : 'muted'));
+  }
+  // Order: picture, details, quantity, Add to Vault (the quantity sits right next to the button).
+  row.append(thumb(x), info, qty);
+  const add = vaultAddButton(row, x);
+  if (add) row.append(add); else row.classList.add('noadd');
+  return row;
+}
 $('vault-q').addEventListener('input', () => { vaultFilter(vaultView.group).q = $('vault-q').value; drawVault(); $('vault-q').focus(); });
 $('vault-type').addEventListener('change', () => { vaultFilter(vaultView.group).type = $('vault-type').value; drawVault(); });
+$('vault-sort').addEventListener('change', () => { vaultFilter(vaultView.group).sort = $('vault-sort').value; drawVault(); });
 $('vault-buying').addEventListener('change', () => { vaultFilter(vaultView.group).buying = $('vault-buying').checked; drawVault(); });
 $('vault-sell').onclick = () => openTrade('sell');
 function adminRequestCard(r) {
@@ -2338,7 +2422,7 @@ const minHint = el('small', '', 'muted');
   const label = el('label', 'Minimum stock in the vault ');
   label.append(minInput, minHint);
   groupSelect.closest('label').after(label,
-    el('p', 'While the vault holds less than this, a "Restock" mission appears by itself (one priority level more urgent when there is none). Members can add the item to the vault even if it is not being bought. The item needs an Add to Vault price.', 'muted'));
+    el('p', 'The item shows in the AzKz Vault as a "Restock" mission: its counter keeps going up after the minimum. Its priority is the one you set for the item (P1 to P3) and it never changes by itself. Members can add the item to the vault even if it is not being bought. The item needs an Add to Vault price.', 'muted'));
 })();
 function showMinHint(id) {
   const m = id && catalogMin.get(String(id));
@@ -3832,7 +3916,7 @@ restockHead.append(el('strong', 'Restock missions (automatic)'), restockSummary)
 restockBar.append(restockHead, restockToggle);
 const restockBody = el('div', undefined, 'restock-body');
 const restockList = el('div', undefined, 'restock-list');
-restockBody.append(el('p', 'They are not created by hand: an item with a minimum stock (Item list > Edit) gets one while the vault holds less than that. When the vault has none it goes up one priority level (P1 at most).', 'muted'), restockList);
+restockBody.append(el('p', 'They are not created by hand: an item with a minimum stock (Item list > Edit) shows in the AzKz Vault as a restock mission. Its priority is the one set for the item in Item list (P1 to P3) and it never changes by itself. When the minimum is reached it stays there and keeps counting.', 'muted'), restockList);
 restockBox.append(restockBar, restockBody);
 const setRestockOpen = open => {
   restockBody.hidden = !open;
@@ -3861,8 +3945,8 @@ async function renderRestockBox(code) {
     const n = key => list.filter(x => x.state === key).length;
     restockSummary.textContent = list.length ? ' · ' + [[n('out'), 'out of stock'], [n('low'), 'open'], [n('ok'), 'minimum met'], [n('paused'), 'paused']]
       .filter(([c]) => c).map(([c, t]) => `${c} ${t}`).join(' · ') : ' · none yet. Set a minimum stock in Item list > Edit.';
-    const states = { out: ['Out of stock · priority', 'vwarn'], low: ['Restock mission open', 'status-pending'],
-      ok: ['Minimum met', 'status-approved'], paused: ['Paused: disabled or no price', 'muted'] };
+    const states = { out: ['Out of stock', 'vwarn'], low: ['Restock mission open', 'status-pending'],
+      ok: ['Minimum met, keeps counting', 'status-approved'], paused: ['Paused: disabled or no price', 'muted'] };
     restockList.replaceChildren(...(list.length ? list.map(x => {
       const row = el('div', undefined, 'restock-row');
       const [text, cls] = states[x.state] || [x.state, 'muted'];
@@ -4265,7 +4349,17 @@ $('mission-form').addEventListener('submit', e => {
   // new mission twice is accepted by the server.
   saveEntry(e.target.querySelector('[type=submit]'), target, async d => {
     await api.saveMission({ ...d, item });
-    if (settings.value) await api.saveMissionSettings(d.code, target.id, settings.value);
+    if (settings.value) {
+      try {
+        await api.saveMissionSettings(d.code, target.id, settings.value);
+      } catch (err) {
+        // Before patch 11 the server accepts only one currency for an individual mission.
+        if (/paid in AKP or in aUEC/i.test(err.message) && settings.value.reward_akp && settings.value.reward_auec) {
+          throw new Error('The mission was saved, but paying AKP and aUEC together needs patch_11_individual_both_rewards.sql in Supabase.');
+        }
+        throw err;
+      }
+    }
   }, () => { if (editingMission === target) resetMissionForm(); }, 'Mission saved.');
 });
 // ---------- Custom service ----------
@@ -4715,6 +4809,33 @@ let buyList = []; // what the Org is buying now: priority and mission of each it
 let tradeMode = 'sell'; // 'sell' = Add to Vault (server kind 'sell'), 'buy' = Buy from Org
 let tradeGroup = 'wikelo'; // tab shown in the window
 let tradeCart = []; // [{ id, qty }] items chosen in the window
+let auecPending = 0; // aUEC payouts waiting to be paid (only admins load it)
+let auecPendingKnown = false;
+function setAuecPending(n) {
+  const grew = auecPendingKnown && n > auecPending;
+  auecPending = n;
+  auecPendingKnown = true;
+  updateHeader();
+  // A new one arrived while the page was open: say it once, in the live status line.
+  if (grew && !(state.view === 'shop' && state.tab === 'admin_auec')) {
+    $('status').textContent = n === 1 ? '1 aUEC payout is waiting in "aUEC to pay".' : `${n} aUEC payouts are waiting in "aUEC to pay".`;
+  }
+}
+async function refreshAuecPending() {
+  const code = state.code;
+  if (!code || !(state.user && state.user.is_admin)) {
+    if (auecPending || auecPendingKnown) { auecPending = 0; auecPendingKnown = false; updateHeader(); }
+    return;
+  }
+  try {
+    const rows = await api.getAuecPayouts(code, 'pending');
+    if (code !== state.code) return;
+    setAuecPending(Array.isArray(rows) ? rows.filter(x => x.status === 'pending').length : 0);
+  } catch (err) { /* without the number the menu simply shows none */ }
+}
+// Another admin may add or pay one: look again every minute while the page is visible, and when it comes back.
+setInterval(() => { if (!document.hidden && state.user) refreshAuecPending(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.user) refreshAuecPending(); });
 function updateHeader() {
   const unread = (state.user && state.user.unread_notifications) || 0;
   $('bell').hidden = !state.user;
@@ -4736,7 +4857,11 @@ function updateHeader() {
   const pending = state.user && state.user.can_review && state.user.pending_reviews;
   const suffix = pending ? ' (' + state.user.pending_reviews + ')' : '';
   $('review-tab').textContent = 'Review sales' + suffix;
-  $('admin-nav').textContent = 'Admin' + suffix;
+  // aUEC waiting to be paid (admins): the number goes next to "aUEC to pay" and adds to the "Admin" button.
+  const auecN = state.user && state.user.is_admin ? auecPending : 0;
+  $('auec-tab').textContent = 'aUEC to pay' + (auecN ? ' (' + auecN + ')' : '');
+  const adminN = (pending ? Number(state.user.pending_reviews) : 0) + auecN;
+  $('admin-nav').textContent = 'Admin' + (adminN ? ' (' + adminN + ')' : '');
   // Permissions may have changed after a refresh.
   if (state.view === 'shop') updateTabs();
 }
@@ -4748,6 +4873,7 @@ async function refreshUser() {
     if (code !== state.code) return;
     state.user = user;
     updateHeader();
+    refreshAuecPending();
   } catch (err) {
     if (code === state.code) $('status').textContent = err.message;
   }
@@ -4756,7 +4882,8 @@ async function refreshUser() {
 const lineValue = (quantity, unitPrice) =>
   Math.round(Math.round(Number(quantity) * 100) * Math.round(Number(unitPrice) * 100) / 10000);
 // ---------- Add to Vault / Buy from Org: one floating window ----------
-const SELL_TABS = [['operation', 'Operation Assets'], ['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items']];
+// Same order as the AzKz Vault tabs: Wikelo, Crafted, Operation.
+const SELL_TABS = [['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items'], ['operation', 'Operation Assets']];
 const BUY_TABS = [['wikelo', 'Wikelo Items'], ['crafted', 'Crafted Items']];
 const tradeTabs = () => (tradeMode === 'buy' ? BUY_TABS : SELL_TABS);
 // What the window offers in a tab. Selling: what the Org is buying (never Ores / Gems). Buying: what is in stock.
@@ -5370,6 +5497,7 @@ $('logout').onclick = () => {
   // Also ends the session on the server.
   if (state.code) api.logout(state.code).catch(() => { /* it expires by itself */ });
   state.code = state.user = null;
+  auecPending = 0; auecPendingKnown = false;
   adminCatalog = [];
   holderOptions = [];
   vaultRows = [];
@@ -5398,6 +5526,8 @@ $('logout').onclick = () => {
   $('catalog-search').value = '';
   buyList = [];
   vaultTotals = [];
+  vaultRestock = new Map();
+  restockInVault = false;
   tradeMode = 'sell';
   tradeCart = [];
   resetTradeExtras();
@@ -5406,7 +5536,7 @@ $('logout').onclick = () => {
   movements = [];
   movementFilter = 'all';
   homeRandomIds = [];
-  vaultView.group = 'operation';
+  vaultView.group = 'wikelo';
   vaultView.filters = {};
   catalogGroups.clear();
   groupsReady = false;
@@ -5600,7 +5730,7 @@ function missionRewardLine(m) {
   const auec = Number(m.reward_auec || 0);
   let text = '';
   if (isIndividual(m)) {
-    const pay = akp ? formatNumber(akp) + ' AKP' : auec ? auecText(auec) + ' (paid in game)' : 'no reward';
+    const pay = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) + ' (paid in game)' : ''].filter(Boolean).join(' + ') || 'no reward';
     const opts = [m.repeatable ? 'repeatable' : 'once per member', m.partial ? 'partial deliveries OK' : 'deliver everything at once'];
     if (m.counts_for_general === false) opts.push('does not count for general missions');
     text = `Individual · Reward ${pay} · ${opts.join(' · ')}`;
@@ -5659,6 +5789,9 @@ function drawMissionSettings() {
   const pool = f.g_mode.value === 'proportional';
   $('g-akp-label').textContent = pool ? 'AKP pool (split)' : 'AKP per person';
   $('g-auec-label').textContent = pool ? 'aUEC pool (split, paid in game)' : 'aUEC per person (paid in game)';
+  // Individual reward: an amount box works only while its currency is ticked.
+  f.i_akp.disabled = !f.i_akp_on.checked;
+  f.i_auec.disabled = !f.i_auec_on.checked;
 }
 function fillMissionSettings(m) {
   const f = msetForm();
@@ -5670,8 +5803,12 @@ function fillMissionSettings(m) {
   f.g_mode.value = m && m.reward_mode === 'proportional' ? 'proportional' : 'fixed';
   f.g_akp.value = kind === 'general' ? akp : '';
   f.g_auec.value = kind === 'general' ? auec : '';
-  f.i_currency.value = kind === 'individual' && !akp && auec ? 'auec' : 'akp';
-  f.i_amount.value = kind === 'individual' ? akp || auec : '';
+  // Individual: each currency has its own box. A new mission starts with AKP ticked.
+  const ind = kind === 'individual';
+  f.i_akp_on.checked = ind ? !!akp || !auec : true;
+  f.i_auec_on.checked = ind && !!auec;
+  f.i_akp.value = ind ? akp : '';
+  f.i_auec.value = ind ? auec : '';
   f.i_repeatable.checked = !!(m && m.repeatable);
   f.i_partial.checked = !!(m && m.partial);
   f.i_counts.checked = !(m && m.counts_for_general === false);
@@ -5693,11 +5830,15 @@ function readMissionSettings() {
   const f = msetForm();
   const priority = missionFormPriority();
   if (f.m_kind.value === 'individual') {
-    const amountText = wholeText(f.i_amount.value);
-    const akp = f.i_currency.value === 'akp';
-    if (!isWhole(amountText, akp ? 1e9 : 1e12)) return { error: 'Enter the reward of the individual mission as a whole number.' };
+    const akpOn = f.i_akp_on.checked;
+    const auecOn = f.i_auec_on.checked;
+    if (!akpOn && !auecOn) return { error: 'Tick the reward of the individual mission: AKP, aUEC or both.' };
+    const akp = akpOn ? wholeText(f.i_akp.value) : '';
+    const auec = auecOn ? wholeText(f.i_auec.value) : '';
+    if (akpOn && !isWhole(akp, 1e9)) return { error: 'Enter the AKP reward as a whole number (or untick AKP).' };
+    if (auecOn && !isWhole(auec, 1e12)) return { error: 'Enter the aUEC reward as a whole number (or untick aUEC).' };
     return { value: {
-      kind: 'individual', reward_akp: akp ? amountText : '', reward_auec: akp ? '' : amountText,
+      kind: 'individual', reward_akp: akp, reward_auec: auec,
       repeatable: f.i_repeatable.checked, partial: f.i_partial.checked, counts_for_general: f.i_counts.checked, priority,
     } };
   }
@@ -5709,8 +5850,15 @@ function readMissionSettings() {
   if (auec && !isWhole(auec, 1e12)) return { error: 'The aUEC bonus must be a whole number.' };
   return { value: { kind: 'general', reward_mode: f.g_mode.value, reward_akp: akp, reward_auec: auec, priority } };
 }
-['m_kind', 'g_mode', 'i_currency'].forEach(name => {
+['m_kind', 'g_mode'].forEach(name => {
   document.querySelectorAll(`#mission-form [name="${name}"]`).forEach(r => r.addEventListener('change', drawMissionSettings));
+});
+['i_akp_on', 'i_auec_on'].forEach(name => {
+  msetForm()[name].addEventListener('change', () => {
+    drawMissionSettings();
+    const box = msetForm()[name === 'i_akp_on' ? 'i_akp' : 'i_auec'];
+    if (!box.disabled) box.focus();
+  });
 });
 msetForm().g_reward.addEventListener('change', drawMissionSettings);
 
@@ -6124,6 +6272,7 @@ async function renderAuecPayouts(code) {
     const rows = await api.getAuecPayouts(code, auecStatus);
     if (id !== auecLoad || code !== state.code) return;
     auecRows = Array.isArray(rows) ? rows : [];
+    if (auecStatus === 'pending') setAuecPending(auecRows.filter(x => x.status === 'pending').length);
     const ids = new Set(auecRows.filter(x => x.status === 'pending').map(x => x.id));
     [...auecSelected].forEach(x => { if (!ids.has(x)) auecSelected.delete(x); });
     drawAuec();

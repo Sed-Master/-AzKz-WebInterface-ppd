@@ -625,7 +625,7 @@ try {
       fresh.addEventListener('click', () => {
         const clear = $(RAIL[1]);
         if (clear) clear.click();
-        if (form.classList.contains('af-collapsed')) button.click();
+        if (button.getAttribute('aria-expanded') === 'false') button.click();
         focusFirst();
       });
       // A click on the rail itself (not on a button) opens it too.
@@ -639,20 +639,86 @@ try {
     let forced = false; // opened by an "Edit", not by the button
     const editing = () => !!title && /^Edit\b/i.test(title.textContent.trim());
     const name = () => (title ? title.textContent.trim() : 'form');
-    function apply() {
-      const closed = !forced && loadState()[id] === 'closed';
+    const split = form.parentElement && form.parentElement.classList.contains('split') ? form.parentElement : null;
+    if (split) split.classList.add('af-split');
+
+    // --- Fold / unfold with the same feel as the Admin sidebar (0.2 s, ease) ---
+    // Two shapes: next to its list (a 2-column grid) the form folds into a rail on the left and the list takes the
+    // room (the grid column animates, as the sidebar does); when the form is above its list it folds into its title
+    // bar (the height animates). The content fades while the box moves, so text never jumps.
+    const MS = 200;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // The same condition as the CSS: .split is a 2-column grid from 1200 px, except 1200-1399 px with the sidebar open.
+    const wide = window.matchMedia('(min-width: 1200px)');
+    const mid = window.matchMedia('(max-width: 1399px)');
+    const gridLayout = () => wide.matches && !(mid.matches && page.classList.contains('an-mode-sidebar') && !page.classList.contains('an-side-collapsed'));
+    const syncRail = () => { if (split) split.classList.toggle('af-rail-mode', gridLayout()); };
+    syncRail();
+    [wide, mid].forEach(q => { if (q.addEventListener) q.addEventListener('change', syncRail); });
+    new MutationObserver(syncRail).observe(page, { attributes: true, attributeFilter: ['class'] });
+
+    let isClosed = null;
+    let run = null; // the animation in progress: { timers, finish }
+    const setFinal = closed => {
       form.classList.toggle('af-collapsed', closed);
-      const split = form.parentElement;
-      if (split && split.classList.contains('split')) split.classList.toggle('af-split-collapsed', closed);
+      if (split) split.classList.toggle('af-split-collapsed', closed);
+    };
+    // Settles an animation in progress at once (a new click, or a layout change).
+    const settle = () => {
+      if (!run) return;
+      run.timers.forEach(clearTimeout);
+      run.finish();
+      run = null;
+    };
+    // Height of the form in a final state, measured without any visible change or transition.
+    const heightIn = closed => {
+      const saved = [form.className, split ? split.className : ''];
+      form.classList.add('af-measure');
+      if (split) split.classList.add('af-measure');
+      setFinal(closed);
+      const h = form.getBoundingClientRect().height;
+      form.className = saved[0] + ' af-measure';
+      if (split) split.className = saved[1] + ' af-measure';
+      void form.offsetHeight; // the old state is back before transitions are allowed again
+      form.classList.remove('af-measure');
+      if (split) split.classList.remove('af-measure');
+      return h;
+    };
+    const canAnimate = () => !still.matches && !!split && form.offsetParent !== null && split.offsetParent !== null;
+    function animateTo(closed) {
+      const h0 = form.getBoundingClientRect().height;
+      const h1 = heightIn(closed);
+      form.classList.add('af-animating', closed ? 'af-closing' : 'af-opening');
+      form.style.height = h0 + 'px';
+      if (!closed) setFinal(false); // the content is there, invisible, while the box grows
+      void form.offsetHeight;
+      form.style.height = h1 + 'px';
+      if (closed && split) split.classList.add('af-split-collapsed'); // the column / the list start moving
+      const timers = [];
+      const finish = () => {
+        form.classList.remove('af-animating', 'af-closing', 'af-opening');
+        form.style.height = '';
+        setFinal(closed);
+      };
+      if (!closed) timers.push(setTimeout(() => form.classList.remove('af-opening'), Math.round(MS * 0.45)));
+      timers.push(setTimeout(() => { run = null; finish(); }, MS + 40));
+      run = { timers, finish };
+    }
+    function apply(animate) {
+      const closed = !forced && loadState()[id] === 'closed';
+      if (closed !== isClosed) {
+        settle();
+        if (isClosed !== null && animate && canAnimate()) animateTo(closed); else setFinal(closed);
+        isClosed = closed;
+      }
       button.setAttribute('aria-expanded', String(!closed));
       label.textContent = closed ? 'Show form' : (form.classList.contains('af-railable') ? 'Hide' : 'Hide form');
       button.title = (closed ? 'Show the form: ' : 'Hide the form: ') + name();
     }
     button.addEventListener('click', () => {
-      const closed = form.classList.contains('af-collapsed');
       forced = false;
-      saveState(id, !closed);
-      apply();
+      saveState(id, isClosed !== true);
+      apply(true);
     });
     // Some code disables every button of its form while it loads (Conversion settings): this one keeps working.
     new MutationObserver(() => { if (button.disabled) button.disabled = false; })
@@ -660,21 +726,21 @@ try {
     if (title) {
       new MutationObserver(() => {
         const now = editing();
-        if (now && form.classList.contains('af-collapsed')) {
+        if (now && isClosed) {
           forced = true;
-          apply();
+          apply(true);
           // The page tried to show and focus the field while the form was hidden: do it again now.
           form.scrollIntoView({ block: 'start' });
           focusFirst();
         } else if (!now && forced) {
           forced = false;
-          apply();
+          apply(true);
         } else {
-          apply(); // keeps the tooltip in step with the title
+          apply(true); // keeps the tooltip in step with the title
         }
       }).observe(title, { childList: true, characterData: true, subtree: true });
     }
-    apply();
+    apply(false);
   }
   FORMS.forEach(setupForm);
 
@@ -683,14 +749,14 @@ try {
     open(id) {
       const form = $(id);
       const b = form && form.querySelector(':scope > .af-head > .af-toggle');
-      if (b && form.classList.contains('af-collapsed')) b.click();
+      if (b && b.getAttribute('aria-expanded') === 'false') b.click();
     },
     // Hide or show every form at once (also remembered): AzKzAdminUI.setAll(true) hides them.
     setAll(closed) {
       FORMS.forEach(id => {
         const form = $(id);
         const b = form && form.querySelector(':scope > .af-head > .af-toggle');
-        if (b && form.classList.contains('af-collapsed') !== !!closed) b.click();
+        if (b && (b.getAttribute('aria-expanded') === 'false') !== !!closed) b.click();
       });
     },
   };

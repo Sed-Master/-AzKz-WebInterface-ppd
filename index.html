@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=98">
+  <link rel="stylesheet" href="styles.css?v=103">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -126,11 +126,12 @@
         <h1>AzKz Vault</h1>
         <button id="vault-sell" class="primary" type="button">Add to Vault</button>
       </div>
-      <p class="muted">What the Org holds, as totals. Tap an item, or open "Add to Vault", to deliver what the Org is buying.</p>
+      <p class="muted">What the Org holds, as totals. Items with a minimum stock come first, P1 on top, and they stay in place when the stock changes. Choose A–Z to sort by name. Tap one, or any item, or open "Add to Vault", to deliver what the Org is buying.</p>
       <div class="pills" id="vault-groups" role="group" aria-label="Category"></div>
       <div class="toolbar vault-tools">
         <input id="vault-q" type="search" placeholder="Search" aria-label="Search the vault">
         <select id="vault-type" aria-label="Filter by type"></select>
+        <select id="vault-sort" aria-label="Sort by"><option value="priority">By priority</option><option value="az">A–Z</option></select>
         <label class="check" id="vault-buying-label"><input type="checkbox" id="vault-buying"> The Org is buying</label>
         <span id="vault-count" class="muted" aria-live="polite"></span>
       </div>
@@ -359,15 +360,21 @@
               </div>
             </div>
             <div id="mset-individual" hidden>
-              <div class="mset-row" role="radiogroup" aria-label="Reward currency">
-                <label class="check"><input type="radio" name="i_currency" value="akp" checked> Pay in AKP</label>
-                <label class="check"><input type="radio" name="i_currency" value="auec"> Pay in aUEC (in game)</label>
+              <div class="mset-pay-group" role="group" aria-label="Reward per completion">
+                <p class="mset-pay-title">Reward per completion (tick one or both)</p>
+                <div class="mset-pay">
+                  <label class="check"><input type="checkbox" name="i_akp_on" checked> AKP</label>
+                  <input name="i_akp" type="number" min="1" step="1" inputmode="numeric" placeholder="AKP amount" aria-label="AKP reward per completion">
+                </div>
+                <div class="mset-pay">
+                  <label class="check"><input type="checkbox" name="i_auec_on"> aUEC (paid in game)</label>
+                  <input name="i_auec" type="number" min="1" step="1" inputmode="numeric" placeholder="aUEC amount" aria-label="aUEC reward per completion">
+                </div>
               </div>
-              <label>Reward per completion <input name="i_amount" type="number" min="1" step="1" inputmode="numeric"></label>
               <label class="check"><input type="checkbox" name="i_repeatable"> Repeatable (a member can complete it again)</label>
               <label class="check"><input type="checkbox" name="i_partial"> Accept partial deliveries</label>
               <label class="check"><input type="checkbox" name="i_counts" checked> Deliveries also count for general missions</label>
-              <p class="muted">Members take it with "Take mission" and deliver with Add to Vault. Only an admin approves those deliveries. The items are paid at their normal price; the reward is paid when the member completes every item.</p>
+              <p class="muted">Members take it with "Take mission" and deliver with Add to Vault. Only an admin approves those deliveries. The items are paid at their normal price; the reward is paid when the member completes every item: AKP goes to the wallet and aUEC appears in "aUEC to pay".</p>
             </div>
             <p id="mset-locked" class="vwarn" hidden>This mission was already completed and paid: its type and reward cannot change.</p>
           </fieldset>
@@ -566,7 +573,7 @@
 </dialog>
 <script src="config.js?v=88"></script>
 <script src="org.js?v=90"></script>
-<script src="app.js?v=118"></script>
-<script src="ui.js?v=5"></script>
+<script src="app.js?v=124"></script>
+<script src="ui.js?v=6"></script>
 </body>
 </html>
