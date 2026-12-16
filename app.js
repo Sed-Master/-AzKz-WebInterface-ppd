@@ -6660,7 +6660,7 @@ function reportExtras(r) {
     parts.push(el('h3', `Members who took it (${takes.length})`));
     if (!takes.length) parts.push(el('p', 'Nobody took this mission yet.', 'muted'));
     takes.forEach(t => {
-      const row = el('div', undefined, 'mr-row');
+      const row = el('div', undefined, 'mr-row mr-take');
       const who = el('span');
       who.append(el('strong', t.handle), el('small', 'since ' + reportDate(t.created_at), 'muted'));
       const status = { in_progress: 'Working on it', completed: '✓ Completed', cancelled: 'Left' }[t.status] || t.status;
@@ -6676,7 +6676,7 @@ function reportExtras(r) {
   if (payouts.length) {
     parts.push(el('h3', `Mission rewards paid (${payouts.length})`));
     payouts.forEach(x => {
-      const row = el('div', undefined, 'mr-row');
+      const row = el('div', undefined, 'mr-row mr-paid');
       row.append(el('strong', x.handle), el('span', reportDate(x.created_at), 'muted'),
         el('span', Number(x.credit_akp) ? `credit ${amount(x.credit_akp)} AKP delivered` : '', 'mr-items'),
         el('span', [Number(x.akp) ? '+' + formatNumber(x.akp) + ' AKP' : '', Number(x.auec) ? auecText(x.auec) : '']
