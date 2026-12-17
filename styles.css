@@ -4996,115 +4996,14 @@ textarea,
 }
 
 /* ======================================================================
-   Page changes and loading (app.js, "Page changes and loading"): progress bar and skeletons
+   Images: lazy, and they fade in when they arrive (app.js, image())
    ====================================================================== */
-.net-bar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 1000;
-  width: 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--akp), var(--accent));
-  box-shadow: 0 0 8px rgba(77, 227, 240, .6);
-  opacity: 0;
-  pointer-events: none;
-}
-.net-bar.run {
-  opacity: 1;
-  animation: net-bar 2.4s cubic-bezier(.1, .7, .2, 1) forwards;
-}
-.net-bar.done {
-  width: 100%;
-  opacity: 0;
-  transition: width .15s ease-out, opacity .3s .15s;
-}
-@keyframes net-bar {
-  from { width: 0; }
-  to { width: 85%; }
-}
-.sk-wrap {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-.sk-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .sk-wrap.on {
-    animation: fold-fade .15s ease-out;
+  img.img-fade {
+    opacity: 0;
+    transition: opacity .25s ease-out;
   }
-}
-.sk {
-  position: relative;
-  overflow: hidden;
-  border-radius: 8px;
-  background: rgba(150, 180, 220, .1);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .sk::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgba(150, 180, 220, .16), transparent);
-    animation: sk-shine 1.2s ease-in-out infinite;
+  img.img-fade.loaded {
+    opacity: 1;
   }
-}
-@keyframes sk-shine {
-  to { transform: translateX(100%); }
-}
-.sk-card {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--panel);
-}
-.sk-row {
-  grid-template-columns: 44px minmax(0, 1fr);
-  align-items: center;
-}
-.sk-lines {
-  display: grid;
-  gap: 8px;
-}
-.sk-thumb { height: 44px; }
-.sk-l1 { width: 55%; height: 12px; }
-.sk-l2 { width: 85%; height: 10px; }
-.sk-l3 { width: 35%; height: 22px; }
-.sk-grid3 {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-  gap: 12px;
-}
-.sk-grid2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: 10px;
-}
-.sk-stack {
-  display: grid;
-  gap: 10px;
-}
-.sk-table {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
-}
-.sk-head { height: 12px; width: 40%; }
-.sk-tr { height: 30px; }
-.sk-group {
-  height: 58px;
-  margin-bottom: 10px;
-  border-radius: 14px;
 }

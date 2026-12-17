@@ -78,7 +78,6 @@ async function call(path, { body, token, method } = {}) {
   const timer = setTimeout(() => controller.abort(), 20000);
   options.signal = controller.signal;
   let res, text;
-  const counted = !!PAGE_MOTION && PAGE_MOTION.netStart();
   try {
     res = await fetch(url, options);
     text = await res.text();
@@ -88,7 +87,6 @@ async function call(path, { body, token, method } = {}) {
       : 'Could not reach the server. Check your connection');
   } finally {
     clearTimeout(timer);
-    if (counted) PAGE_MOTION.netEnd(true);
   }
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch (e) { /* not JSON */ }
@@ -362,12 +360,11 @@ const state = { code: null, user: null, view: 'home', tab: 'wikelo', list: false
 // so a slow response cannot overwrite the current screen.
 let renderId = 0;
 // User text is always inserted as text, never as HTML.
-// Set further down (section "Page changes and loading"). Until then pages load as before, with a "Loading…" line.
+// Set further down (section "Page changes"): the fade between pages and Admin tabs.
 var PAGE_MOTION = null;
-// The placeholder of a list while its data loads (a skeleton once PAGE_MOTION is ready).
-function loadingNode() {
-  return PAGE_MOTION ? PAGE_MOTION.loadingNode() : el('p', 'Loading…', 'muted');
-}
+// The placeholder of a list while its data loads.
+// The placeholder of a list while its data loads. When the data replaces it, the list fades in (section "Page changes").
+const loadingNode = () => el('p', 'Loading…', 'muted loading-line');
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -430,20 +427,13 @@ const dtDate = value => (value ? new Date(value).toLocaleString('en-GB', { day: 
 async function fillTable(containerId, load, cols, toRow, empty, cls) {
   const id = ++renderId;
   const box = $(containerId);
-  const key = listKey(containerId);
-  const cached = listCache.get(key);
-  const draw = data => box.replaceChildren(data.length ? dtTable(cols, data.map(toRow), cls) : el('p', empty || 'Nothing here yet', 'muted'));
-  if (cached) draw(cached.data); else box.replaceChildren(loadingNode());
+  box.replaceChildren(loadingNode());
   try {
     const data = await load();
     if (id !== renderId) return;
-    const sig = dataSig(data);
-    listCache.set(key, { data, sig });
-    if (cached && cached.sig === sig) return;
-    redrawWhenFree(box, () => id === renderId, () => draw(data));
+    box.replaceChildren(data.length ? dtTable(cols, data.map(toRow), cls) : el('p', empty || 'Nothing here yet', 'muted'));
   } catch (err) {
-    if (id !== renderId) return;
-    if (cached) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 
@@ -981,8 +971,15 @@ function image(value, alt, className, onError) {
   const img = el('img', undefined, className);
   img.alt = alt;
   img.referrerPolicy = 'no-referrer';
+  // Lazy: an image far below the screen is only downloaded when the page scrolls near it, so the lists and the data
+  // of the page are not slowed down by pictures nobody sees yet. It fades in once it has arrived.
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.classList.add('img-fade');
+  img.addEventListener('load', () => img.classList.add('loaded'), { once: true });
   img.onerror = () => { img.remove(); if (onError) onError(); };
   img.src = src;
+  if (img.complete && img.naturalWidth) img.classList.add('loaded'); // already in the browser cache
   return img;
 }
 function openDetail(x) {
@@ -1198,61 +1195,17 @@ function price(x) {
   return line;
 }
 const formatNumber = value => Number(value).toLocaleString('en-US');
-// ---------- Lists show their last data at once, then refresh ----------
-// Every list remembers the data it last drew (in memory only, for this session; cleared on sign out). Coming back to
-// a page draws that data at once, while the fresh data is asked for. When it arrives:
-//   * same data: nothing changes on screen;
-//   * different data: the list is drawn again, but never under the user's cursor: if they are typing or choosing in
-//     that list, it waits until they leave it.
-const listCache = new Map();
-const listKey = id => `${state.code}|${state.view}|${state.tab}|${id}`;
-// render() of the SAME page again (after an action: approve, save, delete...) asks fresh data and does not show the
-// remembered one, so a row just changed or removed never shows its old state. Only going to a page uses the memory.
-let listFresh = false;
-let lastRenderPage = null;
-function markRenderPage() {
-  const page = `${state.code}|${state.view}|${state.tab}`;
-  listFresh = page === lastRenderPage;
-  lastRenderPage = page;
-  if (listFresh) [...listCache.keys()].forEach(k => { if (k.startsWith(page + '|')) listCache.delete(k); });
-}
-const dataSig = data => { try { return JSON.stringify(data); } catch (e) { return String(Math.random()); } };
-function redrawWhenFree(box, stillCurrent, draw) {
-  const busy = () => {
-    const a = document.activeElement;
-    return !!(a && box.contains(a) && a.matches('input, select, textarea'));
-  };
-  if (!busy()) { draw(); return; }
-  const later = () => setTimeout(() => {
-    if (!stillCurrent()) { box.removeEventListener('focusout', later); return; }
-    if (busy()) return;
-    box.removeEventListener('focusout', later);
-    draw();
-  }, 0);
-  box.addEventListener('focusout', later);
-}
-// A refresh that failed while old data is on screen: the data stays, the problem is said in the notice.
-const refreshFailed = err => { $('status').textContent = 'Could not refresh: ' + err.message; };
 async function fill(containerId, load, toCard, empty) {
   const id = ++renderId;
   const box = $(containerId);
-  const key = listKey(containerId);
-  const cached = listCache.get(key);
-  const draw = data => {
-    box.replaceChildren(...(data.length ? data.map(toCard) : [el('p', empty || 'Nothing here yet', 'muted')]));
-    applySearch();
-  };
-  if (cached) draw(cached.data); else box.replaceChildren(loadingNode());
+  box.replaceChildren(loadingNode());
   try {
     const data = await load();
     if (id !== renderId) return;
-    const sig = dataSig(data);
-    listCache.set(key, { data, sig });
-    if (cached && cached.sig === sig) return;
-    redrawWhenFree(box, () => id === renderId, () => draw(data));
+    box.replaceChildren(...(data.length ? data.map(toCard) : [el('p', empty || 'Nothing here yet', 'muted')]));
+    applySearch();
   } catch (err) {
-    if (id !== renderId) return;
-    if (cached) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 function applySearch() {
@@ -1944,19 +1897,17 @@ function showVault() {
 async function renderVaultAdmin(code) {
   const id = ++renderId;
   const box = $('admin-inventory-list');
-  const had = !listFresh && vaultRows.length ? dataSig(vaultRows) : null;
-  if (had) { fillVaultFilters(); showVault(); } else box.replaceChildren(loadingNode());
+  if (!vaultRows.length) box.replaceChildren(loadingNode());
   try {
     const [rows, holders] = await Promise.all([api.getAdminInventory(code), rpc(code, 'inventory_holders')]);
     if (id !== renderId || code !== state.code) return;
     const byRow = new Map(holders.map(h => [String(h.row_id), h]));
     vaultRows = rows.map(r => ({ ...r, ...(byRow.get(String(r.id)) || {}) }));
+    fillVaultFilters();
+    showVault();
     if (typeof showCleanup === 'function') showCleanup();
-    if (had && had === dataSig(vaultRows)) return;
-    redrawWhenFree(box, () => id === renderId, () => { fillVaultFilters(); showVault(); });
   } catch (err) {
-    if (id !== renderId) return;
-    if (had) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 [vaultSearch, vaultHolderFilter, vaultPlaceFilter, vaultAttention].forEach(input => {
@@ -2422,18 +2373,13 @@ const vaultFilter = group => (vaultView.filters[group] = vaultView.filters[group
 async function renderVault() {
   const code = state.code;
   const id = ++renderId;
-  const box = $('vault-items');
-  const sig = () => dataSig([vaultTotals, [...vaultRestock.entries()]]);
-  const had = !listFresh && vaultTotals.length ? sig() : null;
-  if (had) drawVault(); else box.replaceChildren(loadingNode());
+  $('vault-items').replaceChildren(loadingNode());
   try {
     await Promise.all([fetchVault(code), fetchVaultRestock(code)]);
     if (id !== renderId || code !== state.code) return;
-    if (had && had === sig()) return;
-    redrawWhenFree(box, () => id === renderId, drawVault);
+    drawVault();
   } catch (err) {
-    if (id !== renderId) return;
-    if (had) refreshFailed(err); else box.replaceChildren(el('p', err.message, 'muted'));
+    if (id === renderId) $('vault-items').replaceChildren(el('p', err.message, 'muted'));
   }
 }
 // Ores / Gems are only shown to admins (members do not see that tab).
@@ -3420,18 +3366,16 @@ async function loadAdminCatalog(code) {
 }
 async function renderCatalog(code) {
   const box = $('admin-catalog-list');
-  const had = !listFresh && adminCatalog.length;
-  if (had) showCatalog(); else box.replaceChildren(loadingNode());
+  if (!box.children.length) box.replaceChildren(loadingNode());
   try {
     const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code), loadQualities(code), loadPriorityLevels(code)]);
     if (!await loadAdminCatalog(code)) return;
     await prices;
     if (code !== state.code) return;
-    if (adminCatalog.length) redrawWhenFree(box, () => code === state.code && state.tab === 'admin_items', showCatalog);
+    if (adminCatalog.length) showCatalog();
     else box.replaceChildren(el('p', 'Nothing here yet', 'muted'));
   } catch (err) {
-    if (code !== state.code) return;
-    if (had) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (code === state.code) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 const catalogFiltering = () => !!$('catalog-search').value.trim() || $('catalog-filter').value !== 'all';
@@ -5968,18 +5912,7 @@ async function renderReviewTable() {
   const code = state.code;
   const box = $('review-list');
   reviewOpenClose = null;
-  const key = listKey('review-list');
-  const cached = listCache.get(key);
-  const draw = list => {
-    reviewOpenClose = null;
-    const head = el('div', undefined, 'dt-head');
-    const title = el('h2', 'Add to Vault and purchases');
-    title.append(el('span', list.length ? ' · ' + countText(list.length, 'waiting', 'waiting') : '', 'dt-count'));
-    head.append(title);
-    box.replaceChildren(head, list.length ? dtTable(REVIEW_COLS, list.map(reviewSaleRow), 'rv-table')
-      : el('p', 'Nothing waiting for review.', 'muted'));
-  };
-  if (cached) draw(cached.data); else box.replaceChildren(loadingNode());
+  box.replaceChildren(loadingNode());
   reviewDeps = Promise.all([
     Promise.resolve(fetchVault(code)).catch(() => []), // without them the sale is shown without its quality
     loadPortalSettings(code),
@@ -5987,14 +5920,14 @@ async function renderReviewTable() {
   try {
     const list = await api.getPendingSales(code);
     if (id !== renderId || code !== state.code) return;
-    const sig = dataSig(list);
-    listCache.set(key, { data: list, sig });
-    if (cached && cached.sig === sig) return;
-    // An order the reviewer has open (typing a note, choosing the stock) is never redrawn under them.
-    redrawWhenFree(box, () => id === renderId, () => { if (!reviewOpenClose) draw(list); });
+    const head = el('div', undefined, 'dt-head');
+    const title = el('h2', 'Add to Vault and purchases');
+    title.append(el('span', list.length ? ' · ' + countText(list.length, 'waiting', 'waiting') : '', 'dt-count'));
+    head.append(title);
+    box.replaceChildren(head, list.length ? dtTable(REVIEW_COLS, list.map(reviewSaleRow), 'rv-table')
+      : el('p', 'Nothing waiting for review.', 'muted'));
   } catch (err) {
-    if (id !== renderId) return;
-    if (cached) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 function reviewCard(sale) {
@@ -6176,7 +6109,6 @@ function eventCard(x) {
 }
 const eventImage = x => image(x.image_url, '', 'event-image');
 function render() {
-  markRenderPage();
   const isMember = !!(state.user && state.user.is_member);
   // Events and Members are managed from Admin now; the old pages are gone.
   if (['events', 'members'].includes(state.view)) state.view = 'home';
@@ -6341,8 +6273,6 @@ $('logout').onclick = () => {
   // Also ends the session on the server.
   if (state.code) api.logout(state.code).catch(() => { /* it expires by itself */ });
   state.code = state.user = null;
-  listCache.clear();
-  lastRenderPage = null;
   auecPending = 0; auecPendingKnown = false;
   adminCatalog = [];
   holderOptions = [];
@@ -7593,148 +7523,39 @@ function backgroundKey() {
   obs.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'open', 'class'] });
 })();
 
-// ---------- Page changes and loading: the page fades in, a skeleton shows its shape, the data settles in ----------
-//   * Going to another page (My Account, AKP Shop, AzKz Vault, Admin) or another Admin tab: the new content fades in
-//     and rises 8 px in .15 s.
-//   * Every "Loading…" of a list is a loadingNode(): grey blocks with the shape of what is coming (table rows, cards,
-//     vault rows), with a soft shine, from the moment the list starts loading. A quick answer replaces it at once.
-//   * When the data replaces it, the first 6 rows / cards settle in (they start at 55 % and finish in .15 s, 15 ms
-//     apart): nothing waits hidden, so the list is readable as soon as the data arrives.
-//   * A 2 px bar at the top of the page while the server answers, only for what a page change asked for.
-//   Reduced motion (system setting): no movement, no shine; the skeleton still shows.
+// ---------- Page changes: a short, clean fade when the page or the Admin tab changes ----------
+// Only the new content fades in (opacity, .15 s). Lists load exactly as always: "Loading…", then the data as soon as
+// it arrives, with a .18 s fade of the whole list at that moment (no simulated loading). Images are lazy and fade in
+// when they arrive (see image()). Reduced motion (system setting): no fades.
 PAGE_MOTION = (() => {
   const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const IN = [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }];
-  // ----- the bar -----
-  const bar = el('div', undefined, 'net-bar');
-  bar.setAttribute('aria-hidden', 'true');
-  document.body.append(bar);
-  let pending = 0;
-  let watchUntil = 0; // requests started before this time belong to a page change
-  let showTimer = null;
-  let doneTimer = null;
-  const netStart = () => {
-    if (Date.now() > watchUntil) return false;
-    pending += 1;
-    if (pending === 1) {
-      clearTimeout(doneTimer);
-      clearTimeout(showTimer);
-      showTimer = setTimeout(() => { if (pending > 0) { bar.className = 'net-bar'; void bar.offsetWidth; bar.className = 'net-bar run'; } }, 100);
-    }
-    return true;
-  };
-  const netEnd = counted => {
-    if (!counted) return;
-    pending = Math.max(0, pending - 1);
-    if (pending) return;
-    clearTimeout(showTimer);
-    if (bar.classList.contains('run')) {
-      bar.className = 'net-bar done';
-      doneTimer = setTimeout(() => { bar.className = 'net-bar'; }, 500);
-    }
-  };
-  // ----- page change -----
   let lastKey = null;
   const panelsOf = page => [...page.querySelectorAll(':scope [id$="-panel"]:not([hidden]), :scope #shop-list:not([hidden]),' +
-    ' :scope #review-list:not([hidden]), :scope #post-form:not([hidden]), :scope > .page-title')]
+    ' :scope #review-list:not([hidden]), :scope #post-form:not([hidden])')]
     .filter(n => n.closest('[data-page]') === page);
   function pageChanged() {
     const key = state.view + (state.view === 'shop' ? '|' + state.tab : '');
     if (key === lastKey) return;
     const viewChanged = !lastKey || lastKey.split('|')[0] !== state.view;
     lastKey = key;
-    watchUntil = Date.now() + 1500;
     if (reduced()) return;
     const page = document.querySelector(`[data-page="${state.view}"]`);
     if (!page || page.hidden) return;
-    const targets = viewChanged ? [page] : panelsOf(page);
-    targets.forEach(n => n.animate(IN, { duration: 150, easing: 'ease-out' }));
+    (viewChanged ? [page] : panelsOf(page))
+      .forEach(n => n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' }));
   }
-  // ----- skeletons -----
-  const sk = (cls, style) => {
-    const d = el('div', undefined, 'sk' + (cls ? ' ' + cls : ''));
-    if (style) d.style.cssText = style;
-    return d;
-  };
-  const skCard = square => {
-    const c = el('div', undefined, 'sk-card');
-    if (square) c.append(sk('', 'aspect-ratio:1/1;width:100%'));
-    c.append(sk('sk-l1'), sk('sk-l3'), sk('sk-l2'));
-    return c;
-  };
-  const skRow = () => {
-    const r = el('div', undefined, 'sk-card sk-row');
-    const lines = el('div', undefined, 'sk-lines');
-    lines.append(sk('sk-l1'), sk('sk-l2'));
-    r.append(sk('sk-thumb'), lines);
-    return r;
-  };
-  function skShape(box) {
-    if (!box) return [];
-    const c = box.classList;
-    const id = box.id || '';
-    if (c.contains('dt-host') || id === 'admin-ledger-list' || id === 'review-list' || box.closest('.loot-box')) {
-      const t = el('div', undefined, 'sk-table');
-      t.append(sk('sk-head'), ...Array.from({ length: 5 }, () => sk('sk-tr')));
-      return [t];
-    }
-    if (id === 'admin-inventory-list' || id === 'admin-catalog-list') return Array.from({ length: 4 }, () => sk('sk-group'));
-    if (c.contains('vault-grid') || c.contains('trade-items') || c.contains('list') || c.contains('stack')) {
-      const g = el('div', undefined, c.contains('vault-grid') ? 'sk-grid2' : 'sk-stack');
-      g.append(...Array.from({ length: 4 }, skRow));
-      return [g];
-    }
-    if (c.contains('grid')) {
-      const g = el('div', undefined, 'sk-grid3');
-      g.append(...Array.from({ length: 3 }, () => skCard(id === 'shop-list' || id === 'home-listings')));
-      return [g];
-    }
-    const l = el('div', undefined, 'sk-stack');
-    l.append(sk('sk-l1'), sk('sk-l2'), sk('sk-l2'));
-    return [l];
-  }
-  function loadingNode() {
-    const wrap = el('div', undefined, 'sk-wrap');
-    wrap.setAttribute('role', 'status');
-    wrap.append(el('span', 'Loading…', 'sk-sr'));
-    // Right away, as soon as the placeholder is on the page: no blank wait before the skeleton.
-    const fill = () => {
-      if (!wrap.isConnected || wrap.classList.contains('on')) return false; // the answer came first
-      wrap.append(...skShape(wrap.parentElement));
-      wrap.classList.add('on');
-      return true;
-    };
-    queueMicrotask(() => { if (!fill()) requestAnimationFrame(fill); });
-    return wrap;
-  }
-  // ----- the data settles in -----
-  // Rows / cards start almost visible and only settle in (.15 s, 15 ms apart, the first 6): nothing waits hidden.
-  const SETTLE = [{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }];
-  function reveal(nodes) {
-    if (reduced()) return;
-    let i = 0;
-    nodes.forEach(n => {
-      if (!(n instanceof HTMLElement) || i >= 6) return;
-      const rows = n.matches('.dt-wrap, table') || n.querySelector(':scope > table, :scope > .dt-wrap')
-        ? [...n.querySelectorAll('tbody > tr:not([hidden])')].slice(0, 6) : null;
-      if (rows && rows.length) {
-        rows.forEach((tr, k) => tr.animate([{ opacity: .55 }, { opacity: 1 }], { duration: 150, delay: k * 15, easing: 'ease-out', fill: 'backwards' }));
-        i = 6;
-        return;
-      }
-      n.animate(SETTLE, { duration: 150, delay: i * 15, easing: 'ease-out', fill: 'backwards' });
-      i += 1;
-    });
-  }
+  // A list whose "Loading…" line is replaced by its data fades in as a whole (.18 s): no waiting, nothing staggered.
+  // It covers every list of the portal, My Account included (summary, missions, events, movements, wallet).
   new MutationObserver(records => {
+    if (reduced()) return;
+    const boxes = new Set();
     records.forEach(r => {
-      if (r.type !== 'childList') return;
-      const wasLoading = [...r.removedNodes].some(n => n instanceof HTMLElement && n.classList.contains('sk-wrap'));
-      if (!wasLoading) return;
-      reveal([...r.addedNodes].filter(n => !(n instanceof HTMLElement && n.classList.contains('sk-wrap'))));
+      if ([...r.removedNodes].some(n => n instanceof HTMLElement && n.classList.contains('loading-line')) &&
+        [...r.addedNodes].some(n => n instanceof HTMLElement && !n.classList.contains('loading-line'))) boxes.add(r.target);
     });
+    boxes.forEach(box => box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }));
   }).observe(document.body, { subtree: true, childList: true });
-  return { netStart, netEnd, pageChanged, loadingNode };
+  return { pageChanged };
 })();
 
 // ===================================== Party loot and game links =====================================
