@@ -5007,3 +5007,245 @@ textarea,
     opacity: 1;
   }
 }
+
+/* ======================================================================
+   Missions window: cards with fixed blocks (rewards, items, rules, comment, buttons) and a table for the list view
+   ====================================================================== */
+#missions-list.missions-grid:not(.mission-rows) {
+  grid-auto-rows: auto;
+  align-items: stretch;
+}
+#missions-list.mission-rows {
+  display: block;
+}
+.mission-card2 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.mc-head {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.mission-card2 .m-titlebar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.mission-card2 .m-titlebar .m-title {
+  flex: 1 1 100%;
+}
+.mission-mark.fav {
+  border-color: #f0b323;
+  color: #f0b323;
+}
+.mrw {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.mrw-tile {
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .03);
+}
+.mrw-tile small,
+.mc-sec {
+  color: var(--muted);
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.mrw-tile strong {
+  overflow: hidden;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mrw-tile strong.gold {
+  color: #f0b323;
+}
+.mrw-tile span {
+  font-size: .78rem;
+  line-height: 1.3;
+}
+.mc-sec {
+  margin: 0 0 6px;
+}
+.mc-items {
+  display: grid;
+  gap: 8px;
+}
+.mc-items .mc-sec {
+  margin: 0;
+}
+.mc-item {
+  display: grid;
+  gap: 3px;
+}
+.mc-item-l {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: .9rem;
+}
+.mc-item-l span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mc-item-l span:last-child {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mc-item.done .mc-item-l span:last-child {
+  color: #67dc9a;
+}
+.mc-item progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #0b1424;
+  appearance: none;
+}
+.mc-item progress::-webkit-progress-bar { background: #0b1424; }
+.mc-item progress::-webkit-progress-value { background: var(--akp); }
+.mc-item progress::-moz-progress-bar { background: var(--akp); }
+.mc-item.done progress::-webkit-progress-value { background: #67dc9a; }
+.mc-item.done progress::-moz-progress-bar { background: #67dc9a; }
+.mc-item small {
+  font-size: .76rem;
+}
+.mc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.mtag {
+  padding: 1px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: .74rem;
+  white-space: nowrap;
+}
+.mtag.kind {
+  color: var(--akp);
+  border-color: rgba(77, 227, 240, .45);
+}
+.mtag.kind.ind {
+  color: #f0b323;
+  border-color: rgba(240, 179, 35, .5);
+}
+.mtag.done {
+  color: #67dc9a;
+  border-color: rgba(103, 220, 154, .45);
+}
+.mc-note {
+  display: -webkit-box;
+  margin: 0;
+  padding: 6px 10px;
+  overflow: hidden;
+  border-left: 3px solid rgba(150, 180, 220, .35);
+  border-radius: 0 10px 10px 0;
+  background: rgba(255, 255, 255, .03);
+  color: var(--muted);
+  font-size: .86rem;
+  font-style: italic;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.mission-card2 .mc-acts {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.mission-card2 .m-actions .marks,
+.mlist-sub .m-actions .marks {
+  flex-wrap: wrap;
+}
+.mission-card2 .m-actions .marks button {
+  flex: 1 1 auto;
+}
+/* List view */
+.dt-mlist .dt tbody tr.mlist-row {
+  cursor: pointer;
+}
+.dt-mlist .dt-title .pchip {
+  padding: 1px 8px 1px 4px;
+}
+.mlist-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.mlist-side {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.mlist-sub .mc-acts {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.mlist-sub .m-actions .marks {
+  justify-content: flex-end;
+}
+.mlist-sub .m-actions .marks button {
+  flex: 0 0 auto;
+}
+@media (max-width: 700px) {
+  .dt-mlist .dt th:nth-child(2),
+  .dt-mlist .dt td:nth-child(2),
+  .dt-mlist .dt th:nth-child(3),
+  .dt-mlist .dt td:nth-child(3) {
+    display: none;
+  }
+  .mlist-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mlist-sub .m-actions .marks {
+    justify-content: stretch;
+  }
+  .mlist-sub .m-actions .marks button {
+    flex: 1 1 auto;
+  }
+}
+.mission-card2 .m-when {
+  white-space: normal;
+}
+.mc-items {
+  align-content: start;
+}
+.dt-mlist .dt td.dt-num {
+  white-space: nowrap;
+}
+.dt-mlist .dt td.dt-num .dt-two {
+  justify-items: end;
+}
+.dt-mlist .dt td.dt-num .dt-two > small {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+.dt-mlist .dt-title > strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

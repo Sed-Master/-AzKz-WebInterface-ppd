@@ -4039,28 +4039,107 @@ function missionMarks(node, m) {
 }
 // opts.forMember: show the price and what the member delivered, and the mark buttons. opts.tag: say why it is here.
 // opts.compact (My Account): title, tag and the Sell button on one line, when it ends, and the first item only.
+// ---------- Missions window: every card has the same blocks, always in the same place ----------
+//   1. title, priority, Following / Favorite and when it ends   2. rewards: Items (AKP) and Bonus, two fixed boxes
+//   3. the items with their progress   4. the rules as short tags   5. the comment of the admins   6. the buttons
+// The list view is a table with the same blocks in a detail row (missionTable).
+function missionChips(m) {
+  const chips = [];
+  if (m.in_progress) chips.push(el('span', '▶ Following', 'mission-mark'));
+  if (m.favorite) chips.push(el('span', '★ Favorite', 'mission-mark fav'));
+  return chips;
+}
+// The two reward boxes. Null when the mission pays nothing that can be shown.
+function missionRewardTiles(m) {
+  const items = missionItemsAkp(m);
+  const akp = Number(m.reward_akp || 0);
+  const auec = Number(m.reward_auec || 0);
+  if (!items && !akp && !auec) return null;
+  const individual = isIndividual(m);
+  const tile = (label, value, cls, sub) => {
+    const t = el('div', undefined, 'mrw-tile');
+    const v = el('strong', value, cls);
+    v.title = value;
+    t.append(el('small', label), v);
+    if (sub) t.append(el('span', sub, 'muted'));
+    return t;
+  };
+  const box = el('div', undefined, 'mrw');
+  box.append(items
+    ? tile('Items', formatNumber(items.total) + ' AKP', 'akp',
+      (individual ? 'per member' : 'up to, for every delivery') + (items.all ? '' : ' · items without a price not counted'))
+    : tile('Items', '—', 'muted', 'no item has a price'));
+  const money = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) : ''].filter(Boolean).join(' + ');
+  const when = individual ? (m.repeatable ? 'each completion' : 'once, on completion')
+    : m.completed_at ? '✓ paid'
+      : m.reward_mode === 'proportional' ? 'a pool, split by the AKP delivered' : 'each contributor, when every target is reached';
+  box.append(money ? tile('Bonus', money, 'gold', when + (auec ? ' · aUEC paid in game' : '')) : tile('Bonus', 'No bonus', 'muted', ''));
+  return box;
+}
+// One item: name, "delivered / target" and its bar. Individual missions show the member's own progress.
+function missionItemLine(m, i) {
+  const row = el('div', undefined, 'mc-item');
+  const line = el('div', undefined, 'mc-item-l');
+  const individual = isIndividual(m);
+  if (individual && !m.take) {
+    line.append(el('span', i.name), el('span', `${amount(i.target)} ${i.unit}`));
+    row.append(line);
+    return row;
+  }
+  const progress = individual ? ((m.take.progress || []).find(p => p.item_id === i.item_id) || null) : null;
+  const delivered = Number(individual ? (progress ? progress.delivered : i.mine || 0) : i.delivered || 0);
+  const pending = individual && progress ? Number(progress.pending || 0) : 0;
+  const target = Number(i.target) || 1;
+  const done = delivered >= target;
+  if (done) row.classList.add('done');
+  line.append(el('span', i.name), el('span', `${done ? '✓ ' : ''}${amount(delivered)} / ${amount(i.target)} ${i.unit}`));
+  const bar = el('progress');
+  bar.max = target;
+  bar.value = Math.min(delivered, target);
+  bar.setAttribute('aria-label', `${i.name}: ${amount(delivered)} of ${amount(i.target)} ${i.unit}`);
+  row.append(line, bar);
+  if (pending) row.append(el('small', `${qtyText(pending, i.unit)} waiting for an admin`, 'muted'));
+  return row;
+}
+function missionItemsBlock(m, limit) {
+  const items = m.items || [];
+  const box = el('div', undefined, 'mc-items');
+  box.append(el('p', isIndividual(m) && !m.take ? 'Items (per member)' : 'Items', 'mc-sec'));
+  items.slice(0, limit || items.length).forEach(i => box.append(missionItemLine(m, i)));
+  if (limit && items.length > limit) box.append(el('p', '+ ' + countText(items.length - limit, 'more item', 'more items'), 'm-more'));
+  return box;
+}
+function missionRuleTags(m) {
+  const box = el('div', undefined, 'mc-tags');
+  const individual = isIndividual(m);
+  box.append(el('span', individual ? 'Individual' : 'General', 'mtag kind' + (individual ? ' ind' : '')));
+  if (individual) {
+    box.append(el('span', m.repeatable ? 'Repeatable' : 'Once per member', 'mtag'),
+      el('span', m.partial ? 'Partial deliveries OK' : 'Deliver everything at once', 'mtag'));
+    if (m.counts_for_general === false) box.append(el('span', 'Not counted for general missions', 'mtag'));
+    if (Number(m.completed_times) > 0) box.append(el('span', `You completed it ${formatNumber(m.completed_times)}×`, 'mtag done'));
+  }
+  return box;
+}
+const missionNoteNode = m => (m.description ? el('p', m.description, 'mc-note') : null);
+function missionActionsBlock(m) {
+  const action = missionAction(m, true);
+  if (!action) return null;
+  const box = el('div', undefined, 'm-actions mc-acts');
+  box.append(action);
+  box.querySelectorAll('button').forEach(b => { b.title = b.textContent; });
+  return box;
+}
+// opts.forMember: the Missions window. opts.compact (My Account): see missionTileCompact.
 function missionTile(m, opts = {}) {
   if (opts.compact) return missionTileCompact(m, opts);
-  const items = m.items || [];
-  const goals = el('div', undefined, 'm-items');
-  items.slice(0, MISSION_TILE_ITEMS).forEach(i => goals.append(goalRow(m, i, opts.forMember)));
-  if (items.length > MISSION_TILE_ITEMS) {
-    goals.append(el('p', '+ ' + countText(items.length - MISSION_TILE_ITEMS, 'more item', 'more items'), 'm-more'));
-  }
-  const action = missionAction(m, opts.forMember);
-  const actions = action ? el('div', undefined, 'm-actions') : null;
-  if (actions) {
-    actions.append(action);
-    // The full text of a button that does not fit.
-    actions.querySelectorAll('button').forEach(b => { b.title = b.textContent; });
-  }
-  const tag = opts.tag ? missionTagText(m) : (m.in_progress ? '▶ Following' : '');
-  const titleBar = el('div', undefined, 'm-titlebar');
-  titleBar.append(missionTitle(m), prioChip(missionLevel(m)));
-  const node = card(titleBar, tag ? el('span', tag, 'mission-mark') : null,
-    el('p', missionNote(m), 'm-when ' + missionNoteClass(m)), missionRewardLine(m),
-    el('p', isRestock(m) ? '' : m.description || '', 'm-desc'), goals, actions);
-  node.classList.add('mission-tile');
+  const head = el('div', undefined, 'mc-head');
+  const bar = el('div', undefined, 'm-titlebar');
+  bar.append(missionTitle(m), prioChip(missionLevel(m)), ...missionChips(m));
+  head.append(bar, el('p', missionNote(m), 'm-when ' + missionNoteClass(m)));
+  const node = card(head, missionRewardTiles(m), missionItemsBlock(m, 3), missionRuleTags(m), missionNoteNode(m),
+    opts.forMember ? missionActionsBlock(m) : null);
+  node.classList.add('mission-tile', 'mission-card2');
   missionMarks(node, m);
   return node;
 }
@@ -4078,56 +4157,127 @@ function missionTileCompact(m, opts) {
   missionMarks(node, m);
   return node;
 }
-function missionRow(m) {
-  const bar = el('div', undefined, 'm-titlebar');
-  const tag = missionTagText(m);
-  bar.append(missionTitle(m), prioChip(missionLevel(m)), ...(tag ? [el('span', tag, 'mission-mark')] : []));
-  const info = el('div', undefined, 'm-info');
-  info.append(bar, el('p', missionNote(m), 'm-when ' + missionNoteClass(m)));
-  const reward = missionRewardLine(m);
-  if (reward) info.append(reward);
+// ---------- Missions window, list view: one row per mission; "Details" opens the same blocks as the card ----------
+const MISSION_LIST_COLS = [{ label: 'Mission' }, { label: 'Ends' }, { label: 'Progress' }, { label: 'Reward', cls: 'dt-num' },
+  { sr: 'Details', cls: 'dt-end' }];
+const missionOpenRows = new Set(); // missions whose details are open (kept when the list is drawn again)
+// Progress of the member (individual) or of the whole Org (general), in %. Null when there is nothing to measure.
+function memberMissionProgress(m) {
+  if (!isIndividual(m)) return missionProgress(m);
+  if (!m.take) return null;
   const items = m.items || [];
-  const mid = el('div', undefined, 'm-mid');
-  if (items.length) mid.append(goalRow(m, items[0], false));
-  if (items.length > 1) mid.append(el('p', '+ ' + countText(items.length - 1, 'more item', 'more items'), 'm-more'));
-  const action = missionAction(m, true);
-  const actions = el('div', undefined, 'm-actions');
-  if (action) {
-    actions.append(action);
-    actions.querySelectorAll('button').forEach(b => { b.title = b.textContent; });
+  if (!items.length) return null;
+  const sum = items.reduce((s, i) => {
+    const p = (m.take.progress || []).find(x => x.item_id === i.item_id);
+    return s + Math.min(1, Number(p ? p.delivered : i.mine || 0) / (Number(i.target) || 1));
+  }, 0);
+  return Math.round(sum / items.length * 100);
+}
+function missionListRow(m) {
+  const level = missionLevel(m);
+  const key = String(m.id);
+  const name = el('div', undefined, 'dt-title');
+  name.append(el('strong', m.title), prioChip(level), ...missionChips(m));
+  const items = m.items || [];
+  const who = dtTwo(name, `${isIndividual(m) ? 'Individual' : 'General'} · ${countText(items.length, 'item', 'items')}`);
+  const [ends, endsCls] = missionEnds(m);
+  const pct = memberMissionProgress(m);
+  let progress;
+  if (pct === null) progress = el('span', isIndividual(m) ? 'Not taken' : '—', 'muted');
+  else {
+    progress = el('div', undefined, 'dt-bar');
+    const bar = el('progress');
+    bar.max = 100;
+    bar.value = pct;
+    bar.setAttribute('aria-label', `${m.title}: ${pct}%`);
+    progress.append(bar, el('span', pct + '%'));
   }
-  const node = card(info, mid, actions);
-  node.classList.add('mission-row');
-  missionMarks(node, m);
-  return node;
+  const itemsAkp = missionItemsAkp(m);
+  const akp = Number(m.reward_akp || 0);
+  const auec = Number(m.reward_auec || 0);
+  const bonus = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) : ''].filter(Boolean).join(' + ');
+  const reward = dtTwo(el('strong', itemsAkp ? formatNumber(itemsAkp.total) + ' AKP' : '—', itemsAkp ? 'akp' : 'muted'),
+    bonus ? '+ ' + bonus + ' bonus' : '');
+  const open = el('button', 'Details');
+  open.setAttribute('aria-expanded', 'false');
+  const row = dtRow([dtCell(who, 'dt-main'), dtCell(el('span', ends, endsCls), 'dt-nowrap', m.ends_at ? dateText(m.ends_at) : ''),
+    dtCell(progress), dtCell(reward, 'dt-num'), dtCell(dtButtons(open), 'dt-end')], `prio-${level} mlist-row`);
+  const sub = el('tr', undefined, 'dt-sub mlist-sub');
+  const td = el('td');
+  td.colSpan = MISSION_LIST_COLS.length;
+  sub.append(td);
+  let built = false;
+  const build = () => {
+    if (built) return;
+    built = true;
+    const side = el('div', undefined, 'mlist-side');
+    side.append(...[missionRewardTiles(m), missionRuleTags(m), missionNoteNode(m)].filter(Boolean));
+    const grid = el('div', undefined, 'mlist-detail');
+    grid.append(missionItemsBlock(m), side);
+    const acts = missionActionsBlock(m);
+    td.append(grid, ...(acts ? [acts] : []));
+  };
+  const setOpen = isOpen => {
+    if (isOpen) build();
+    sub.hidden = !isOpen;
+    row.classList.toggle('dt-editing', isOpen);
+    open.setAttribute('aria-expanded', String(isOpen));
+    open.textContent = isOpen ? 'Hide' : 'Details';
+    if (isOpen) missionOpenRows.add(key); else missionOpenRows.delete(key);
+  };
+  setOpen(missionOpenRows.has(key)); // drawn again after a change: it stays as it was, without moving
+  open.onclick = () => setOpen(sub.hidden);
+  row.addEventListener('click', e => { if (!e.target.closest('button, a, input, select, textarea')) open.click(); });
+  return [row, sub];
 }
 let missionFilter = 'all';
-function renderMissions() {
-  const code = state.code;
+let missionsData = null; // the missions of the open window, as last loaded (cleared when it closes)
+// Draws the list from missionsData. The layout (cards or table) changes in the same moment as the content, so the
+// rows of one view never sit, for a moment, inside the columns of the other (that was the deformation).
+function drawMissionsList() {
+  const box = $('missions-list');
   document.querySelectorAll('#mission-filter button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.filter === missionFilter));
   });
   document.querySelectorAll('#mission-view button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === missionView));
   });
-  $('missions-list').classList.toggle('mission-rows', missionView === 'list');
+  if (!missionsData) return;
+  const shown = orderMissions(missionsData.filter(m => missionFilter === 'all' || m[missionFilter]));
+  box.classList.toggle('mission-rows', missionView === 'list');
+  if (!shown.length) { box.replaceChildren(el('p', 'Nothing here yet', 'muted')); return; }
+  if (missionView === 'list') box.replaceChildren(dtTable(MISSION_LIST_COLS, shown.map(missionListRow), 'dt-mlist prio-stripes'));
+  else box.replaceChildren(...shown.map(m => missionTile(m, { forMember: true })));
+}
+// Cards / List and the filter: no request, only a short fade.
+function swapMissionsList() {
+  drawMissionsList();
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced) $('missions-list').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
+}
+function renderMissions() {
+  const code = state.code;
   // Its own counter: the window can be open over another page, and its reload must not cancel that page's lists.
   const id = ++missionsLoad;
   const box = $('missions-list');
-  if (!box.children.length) box.replaceChildren(loadingNode());
+  if (missionsData) drawMissionsList();
+  else {
+    drawMissionsList();
+    box.classList.toggle('mission-rows', missionView === 'list');
+    box.replaceChildren(loadingNode());
+  }
   api.getMissions(code).then(list => {
     if (id !== missionsLoad || code !== state.code) return;
-    const shown = orderMissions(list.filter(m => missionFilter === 'all' || m[missionFilter]));
-    box.replaceChildren(...(shown.length
-      ? shown.map(m => (missionView === 'list' ? missionRow(m) : missionTile(m, { forMember: true })))
-      : [el('p', 'Nothing here yet', 'muted')]));
+    missionsData = Array.isArray(list) ? list : [];
+    drawMissionsList();
   }, err => {
-    if (id === missionsLoad) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id === missionsLoad && !missionsData) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    else if (id === missionsLoad) $('status').textContent = 'Could not refresh the missions: ' + err.message;
   });
 }
 let missionsLoad = 0;
 document.querySelectorAll('#mission-filter button').forEach(button => {
-  button.onclick = () => { missionFilter = button.dataset.filter; renderMissions(); };
+  button.onclick = () => { missionFilter = button.dataset.filter; swapMissionsList(); };
 });
 // Missions is a window of My Account now (it used to be its own page).
 function openMissions() {
@@ -4138,14 +4288,19 @@ function openMissions() {
 }
 $('missions-close').onclick = () => $('missions-dialog').close();
 $('missions-dialog').addEventListener('close', () => {
+  ++missionsLoad;
+  missionsData = null;
+  missionOpenRows.clear();
   $('missions-list').replaceChildren();
   setBackground(backgroundKey());
 });
 document.querySelectorAll('#mission-view button').forEach(button => {
   button.onclick = () => {
-    missionView = button.dataset.mode === 'list' ? 'list' : 'cards';
+    const next = button.dataset.mode === 'list' ? 'list' : 'cards';
+    if (next === missionView) return;
+    missionView = next;
     try { localStorage.setItem('portal_mission_view', missionView); } catch (e) { /* ignore */ }
-    renderMissions();
+    swapMissionsList();
   };
 });
 // A stat tile of My Account. It opens a window, or goes to a tab of the shop/admin.
