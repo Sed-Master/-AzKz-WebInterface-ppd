@@ -5672,25 +5672,6 @@ button.mtag.more[aria-expanded="true"] {
   }
 }
 
-/* Gold light from the right, over the usual background (only in the AKP Shop: body.bg-gold, set by app.js) */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(270deg, rgba(240, 179, 35, .2) 0%, rgba(240, 179, 35, .07) 30%, transparent 58%);
-  opacity: 0;
-  transition: opacity .9s ease;
-}
-body.bg-gold::after {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  body::after {
-    transition: none;
-  }
-}
 /* List: price, quality and stock share one line, so most rows are as tall as their square image */
 .list > .listing:not(.event-wide) > .listing-body {
   flex-direction: row;
@@ -5720,12 +5701,50 @@ body.bg-gold::after {
     border-radius: 10px;
   }
 }
-/* Fade in the new tint on every section change. */
-@keyframes azkz-tint-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: no-preference) {
-  .backdrop[data-tint="account"] .bg-tint,
-  .backdrop[data-tint="shop"] .bg-tint,
-  .backdrop[data-tint="vault"] .bg-tint,
-  .backdrop[data-tint="missions"] .bg-tint,
-  .backdrop[data-tint="admin"] .bg-tint { animation: azkz-tint-in .9s ease both; }
+
+/* ======================================================================
+   Page lights: a soft gradient over the section background (image / video + dark backdrop gradient).
+   One layer per page; the one of the current page fades in (.9 s) while the previous one fades out.
+   The page is set by app.js on .backdrop[data-tint]. 100% values.
+   ====================================================================== */
+.backdrop::after {
+  z-index: 1;
+  pointer-events: none;
+}
+.backdrop .bg-tint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .9s ease;
+}
+.backdrop .bg-tint[data-k="account"] {
+  background: linear-gradient(270deg, rgba(240, 179, 35, .26) 0%, transparent 45%),
+    linear-gradient(90deg, rgba(77, 227, 240, .20) 0%, transparent 42%);
+}
+.backdrop .bg-tint[data-k="shop"] {
+  background: linear-gradient(270deg, rgba(240, 179, 35, .34) 0%, rgba(240, 179, 35, .12) 30%, transparent 58%);
+}
+.backdrop .bg-tint[data-k="vault"] {
+  background: linear-gradient(0deg, rgba(60, 210, 150, .26) 0%, rgba(60, 210, 150, .07) 35%, transparent 62%);
+}
+.backdrop .bg-tint[data-k="missions"] {
+  background: radial-gradient(55% 60% at 0% 0%, rgba(77, 160, 255, .28), transparent 70%),
+    radial-gradient(55% 60% at 100% 0%, rgba(170, 110, 255, .26), transparent 70%);
+}
+.backdrop .bg-tint[data-k="admin"] {
+  background: linear-gradient(180deg, rgba(255, 110, 70, .24) 0%, rgba(255, 110, 70, .06) 30%, transparent 55%);
+}
+.backdrop[data-tint="account"] .bg-tint[data-k="account"],
+.backdrop[data-tint="shop"] .bg-tint[data-k="shop"],
+.backdrop[data-tint="vault"] .bg-tint[data-k="vault"],
+.backdrop[data-tint="missions"] .bg-tint[data-k="missions"],
+.backdrop[data-tint="admin"] .bg-tint[data-k="admin"] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .backdrop .bg-tint {
+    transition: none;
+  }
 }
