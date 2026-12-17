@@ -6568,6 +6568,8 @@ function render() {
   if (showMissions) openMissions();
   else if ($('missions-dialog').open) renderMissions(); // marks changed: the list is drawn again
   else setBackground(backgroundKey());
+  // AKP Shop: a soft gold light from the right, over the usual background (styles.css, "AKP Shop: gold light").
+  document.body.classList.toggle('bg-gold', backgroundKey() === 'shop');
   if (PAGE_MOTION) PAGE_MOTION.pageChanged();
 }
 function saveCode(code) {

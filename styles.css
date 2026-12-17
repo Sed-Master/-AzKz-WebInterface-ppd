@@ -5541,3 +5541,182 @@ button.mtag.more[aria-expanded="true"] {
     min-height: 32px;
   }
 }
+
+/* ======================================================================
+   AKP Shop: cards with a glass panel (option B), list in two columns, and a gold light from the right
+   ====================================================================== */
+/* Cards: the image fills the card; title and data sit together in one frosted panel at the bottom. */
+.grid:not(.list) > .listing:not(.event-wide) {
+  justify-content: flex-end;
+  text-shadow: none;
+}
+.grid:not(.list) > .listing:not(.event-wide)::after {
+  background: linear-gradient(to bottom, rgba(7, 12, 22, 0) 55%, rgba(7, 12, 22, .45));
+}
+.grid:not(.list) > .listing:not(.event-wide) > .listing-title,
+.grid:not(.list) > .listing:not(.event-wide) > .listing-body {
+  margin: 0 8px;
+  border: 1px solid rgba(150, 180, 220, .25);
+  background: rgba(10, 18, 32, .74);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.grid:not(.list) > .listing:not(.event-wide) > .listing-title {
+  padding: 10px 12px 4px;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.grid:not(.list) > .listing:not(.event-wide) > .listing-body {
+  margin-bottom: 8px;
+  padding: 0 12px 12px;
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  gap: 4px;
+}
+.grid:not(.list) > .listing:not(.event-wide) .listing-title h3 {
+  font-size: 1rem;
+}
+.grid:not(.list) > .listing:not(.event-wide) .summary {
+  height: auto;
+  color: var(--muted);
+  font-size: .85rem;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.grid:not(.list) > .listing:not(.event-wide) .price {
+  min-height: 0;
+}
+/* A card without an image keeps a calm background behind the panel */
+.grid:not(.list) > .listing:not(.event-wide):not(:has(.card-bg)) {
+  background: linear-gradient(160deg, rgba(36, 82, 127, .35), rgba(12, 21, 36, .9));
+}
+
+/* List: two columns; the square image on the left, the data next to it */
+#shop-list.list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#shop-list.list > p {
+  grid-column: 1 / -1;
+}
+.list > .listing:not(.event-wide) {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 136px;
+  aspect-ratio: auto;
+  text-shadow: none;
+}
+.list > .listing:not(.event-wide):not(:has(.card-bg)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.list > .listing:not(.event-wide)::after {
+  display: none;
+}
+.list > .listing:not(.event-wide) > .card-bg {
+  position: static;
+  z-index: auto;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 100%;
+  height: 100%;
+  min-height: 136px;
+  border-right: 1px solid var(--line);
+  object-fit: cover;
+}
+.list > .listing:not(.event-wide) > .listing-title,
+.list > .listing:not(.event-wide) > .listing-body {
+  grid-column: -2 / -1;
+  min-width: 0;
+  max-width: none;
+}
+.list > .listing:not(.event-wide) > .listing-title {
+  padding: 10px 14px 2px;
+}
+.list > .listing:not(.event-wide) .listing-title h3 {
+  font-size: 1rem;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.list > .listing:not(.event-wide) > .listing-body {
+  align-content: start;
+  gap: 2px;
+  padding: 0 14px 10px;
+}
+.list > .listing:not(.event-wide) .summary {
+  height: auto;
+  color: var(--muted);
+  font-size: .85rem;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.list > .listing:not(.event-wide) .price {
+  min-height: 0;
+}
+.list > .listing:not(.event-wide) .listing-actions {
+  margin-top: 6px;
+}
+.list > .listing:not(.event-wide) .listing-actions button {
+  padding: 5px 14px;
+}
+@media (max-width: 760px) {
+  #shop-list.list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list > .listing:not(.event-wide) {
+    grid-template-columns: 104px minmax(0, 1fr);
+    min-height: 104px;
+  }
+  .list > .listing:not(.event-wide) > .card-bg {
+    min-height: 104px;
+  }
+}
+
+/* Gold light from the right, over the usual background (only in the AKP Shop: body.bg-gold, set by app.js) */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(270deg, rgba(240, 179, 35, .2) 0%, rgba(240, 179, 35, .07) 30%, transparent 58%);
+  opacity: 0;
+  transition: opacity .9s ease;
+}
+body.bg-gold::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  body::after {
+    transition: none;
+  }
+}
+/* List: price, quality and stock share one line, so most rows are as tall as their square image */
+.list > .listing:not(.event-wide) > .listing-body {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+}
+.list > .listing:not(.event-wide) > .listing-body > .summary,
+.list > .listing:not(.event-wide) > .listing-body > .listing-actions {
+  flex: 1 1 100%;
+}
+.list > .listing:not(.event-wide) > .listing-body > .price,
+.list > .listing:not(.event-wide) > .listing-body > .listing-line {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* Phones: the image stays square (not stretched to the height of the text) */
+@media (max-width: 760px) {
+  .list > .listing:not(.event-wide) > .card-bg {
+    align-self: start;
+    width: calc(100% - 10px);
+    height: auto;
+    min-height: 0;
+    margin: 10px 0 0 10px;
+    aspect-ratio: 1 / 1;
+    border-right: 0;
+    border-radius: 10px;
+  }
+}
