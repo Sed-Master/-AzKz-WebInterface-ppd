@@ -7660,7 +7660,9 @@ finishDiscordLogin().then(returned => {
 });
 // ---------- Animated background, one per section ----------
 // Files (all optional), in media/: bg-account, bg-vault, bg-shop, bg-missions, bg-admin (.webp still and .webm video).
-// A section without its own file uses media/background.webp / .webm. Landing and About keep the default one.
+// Each section uses its OWN image (bg-<section>.webp) and its OWN clip, with the same name (bg-<section>.webm).
+// A section without a clip just keeps its image: media/background.webm is only the clip of Landing and About us.
+// A section without an image uses media/background.webp.
 // Changing section fades the new background in over the old one.
 const BG_KEYS = ['account', 'vault', 'shop', 'missions', 'admin'];
 function backgroundKey() {
@@ -7708,10 +7710,11 @@ function backgroundKey() {
     probe.src = url;
   }
   // The video fades out, changes its file and fades in again once the new one can play.
+  // A section only plays ITS clip (media/bg-<section>.webm). If that file does not exist, the video stays hidden and the
+  // section keeps its own image: it never borrows another section's video.
   function loadClip(key) {
-    let url = clipOf(key);
-    if (missing.has(url)) url = 'media/background.webm';
-    if (missing.has(url)) { video.classList.remove('ready'); return; }
+    const url = clipOf(key);
+    if (missing.has(url)) { video.classList.remove('ready'); videoKey = null; return; }
     if (videoKey === url) { if (!paused) video.play().catch(() => {}); return; }
     videoKey = url;
     video.classList.remove('ready');
@@ -7726,9 +7729,8 @@ function backgroundKey() {
     const bad = videoKey;
     video.classList.remove('ready');
     if (!bad) return;
-    missing.add(bad);
+    missing.add(bad); // not asked again; the image of the section stays
     videoKey = null;
-    if (bad !== 'media/background.webm') loadClip('default');
   });
   function apply() {
     toggle.textContent = paused ? 'Play background' : 'Pause background';
