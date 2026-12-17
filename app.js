@@ -78,6 +78,7 @@ async function call(path, { body, token, method } = {}) {
   const timer = setTimeout(() => controller.abort(), 20000);
   options.signal = controller.signal;
   let res, text;
+  const counted = !!PAGE_MOTION && PAGE_MOTION.netStart();
   try {
     res = await fetch(url, options);
     text = await res.text();
@@ -87,6 +88,7 @@ async function call(path, { body, token, method } = {}) {
       : 'Could not reach the server. Check your connection');
   } finally {
     clearTimeout(timer);
+    if (counted) PAGE_MOTION.netEnd(true);
   }
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch (e) { /* not JSON */ }
@@ -360,6 +362,12 @@ const state = { code: null, user: null, view: 'home', tab: 'wikelo', list: false
 // so a slow response cannot overwrite the current screen.
 let renderId = 0;
 // User text is always inserted as text, never as HTML.
+// Set further down (section "Page changes and loading"). Until then pages load as before, with a "Loading…" line.
+var PAGE_MOTION = null;
+// The placeholder of a list while its data loads (a skeleton once PAGE_MOTION is ready).
+function loadingNode() {
+  return PAGE_MOTION ? PAGE_MOTION.loadingNode() : el('p', 'Loading…', 'muted');
+}
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -422,7 +430,7 @@ const dtDate = value => (value ? new Date(value).toLocaleString('en-GB', { day: 
 async function fillTable(containerId, load, cols, toRow, empty, cls) {
   const id = ++renderId;
   const box = $(containerId);
-  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  box.replaceChildren(loadingNode());
   try {
     const data = await load();
     if (id !== renderId) return;
@@ -709,7 +717,7 @@ function buildMissionTools() {
 async function renderAdminMissions(code) {
   buildMissionTools();
   const id = ++adminMissionLoad;
-  $('admin-missions-list').replaceChildren(el('p', 'Loading…', 'muted'));
+  $('admin-missions-list').replaceChildren(loadingNode());
   try {
     const data = await loadAdminMissions(code);
     if (id !== adminMissionLoad || code !== state.code) return;
@@ -1136,7 +1144,7 @@ let detailRequest = false;
 async function renderReceived(code) {
   const id = renderId;
   const box = $('received-list');
-  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  box.replaceChildren(loadingNode());
   try {
     const data = await api.getMyRequests(code);
     if (id !== renderId || code !== state.code) return;
@@ -1186,7 +1194,7 @@ const formatNumber = value => Number(value).toLocaleString('en-US');
 async function fill(containerId, load, toCard, empty) {
   const id = ++renderId;
   const box = $(containerId);
-  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  box.replaceChildren(loadingNode());
   try {
     const data = await load();
     if (id !== renderId) return;
@@ -1271,7 +1279,7 @@ const issueDefs = [
 function dbMetric(label,value,detail,level,key){ const n=el(key?'button':'div',undefined,'db-metric db-'+level); if(key)n.type='button'; n.append(el('span',label,'muted'),el('strong',String(value)),el('span',detail||'', 'muted')); if(key)n.onclick=()=>loadMaintenanceIssue(key,label); return n; }
 function issueText(x){ return Object.entries(x).filter(([,v])=>v!==null&&v!==undefined).map(([k,v])=>`${k.replaceAll('_',' ')}: ${Array.isArray(v)?v.join(', '):v}`).join(' · '); }
 function drawMaintenance(){
-  if(!maintenanceHealth){ dbList.replaceChildren(el('p','Loading…','muted')); return; }
+  if(!maintenanceHealth){ dbList.replaceChildren(loadingNode()); return; }
   const h=maintenanceHealth, head=el('div',undefined,'db-head'), title=el('h3','Database health'), run=el('button','Run all checks','primary'); run.type='button'; run.onclick=runMaintenance; const stamp=el('span','Checked '+new Date(h.checked_at).toLocaleString('en-GB'),'muted'); head.append(title,stamp,run);
   const grid=el('div',undefined,'db-grid');
   const dbLevel=h.database_bytes>=425*1024*1024?'bad':h.database_bytes>=300*1024*1024?'warn':'ok';
@@ -1387,7 +1395,7 @@ async function loadWallet() {
   const code = state.code;
   const id = ++walletLoad;
   const list = $('wallet-list');
-  if (!list.children.length) list.replaceChildren(el('p', 'Loading…', 'muted'));
+  if (!list.children.length) list.replaceChildren(loadingNode());
   try {
     const wallet = await api.getWallet(code);
     if (id !== walletLoad || code !== state.code) return;
@@ -1885,7 +1893,7 @@ function showVault() {
 async function renderVaultAdmin(code) {
   const id = ++renderId;
   const box = $('admin-inventory-list');
-  if (!vaultRows.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
+  if (!vaultRows.length) box.replaceChildren(loadingNode());
   try {
     const [rows, holders] = await Promise.all([api.getAdminInventory(code), rpc(code, 'inventory_holders')]);
     if (id !== renderId || code !== state.code) return;
@@ -2362,7 +2370,7 @@ const vaultFilter = group => (vaultView.filters[group] = vaultView.filters[group
 async function renderVault() {
   const code = state.code;
   const id = ++renderId;
-  $('vault-items').replaceChildren(el('p', 'Loading…', 'muted'));
+  $('vault-items').replaceChildren(loadingNode());
   try {
     await Promise.all([fetchVault(code), fetchVaultRestock(code)]);
     if (id !== renderId || code !== state.code) return;
@@ -2571,6 +2579,8 @@ const LOG_NAMES = {
   conversion_reject: 'AKP to aUEC: conversion rejected',
   mission_settings: 'Mission: type / reward changed', mission_completed: 'Mission completed and paid',
   auec_paid: 'aUEC marked as paid', feature_switch: 'Wallet option changed',
+  catalog_delete: 'Item list: item deleted', game_link: 'Game link added', game_unlink: 'Game link removed',
+  purchase_source: 'Purchase: stock source chosen',
 };
 // The server stores the details as JSON text: show them as "key: value · key: value".
 function logDetails(text) {
@@ -2645,7 +2655,7 @@ function ledgerTable(entries) {
 async function renderLedger(code) {
   const id = ++renderId;
   const box = $('admin-ledger-list');
-  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  box.replaceChildren(loadingNode());
   try {
     const entries = await api.getAdminLedger(code);
     if (id !== renderId) return;
@@ -2657,7 +2667,7 @@ async function renderLedger(code) {
 async function renderLog(code) {
   const id = ++renderId;
   const box = $('admin-log-list');
-  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  box.replaceChildren(loadingNode());
   try {
     const entries = await api.getAdminLog(code);
     if (id !== renderId) return;
@@ -3353,7 +3363,7 @@ async function loadAdminCatalog(code) {
 }
 async function renderCatalog(code) {
   const box = $('admin-catalog-list');
-  if (!box.children.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
+  if (!box.children.length) box.replaceChildren(loadingNode());
   try {
     const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code), loadQualities(code), loadPriorityLevels(code)]);
     if (!await loadAdminCatalog(code)) return;
@@ -3603,7 +3613,7 @@ async function loadNotifications() {
   const code = state.code;
   const id = ++notificationLoad;
   const box = $('notification-list');
-  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  box.replaceChildren(loadingNode());
   $('notification-read').hidden = true;
   drawNotificationClear([]);
   try {
@@ -3967,7 +3977,7 @@ function renderMissions() {
   // Its own counter: the window can be open over another page, and its reload must not cancel that page's lists.
   const id = ++missionsLoad;
   const box = $('missions-list');
-  if (!box.children.length) box.replaceChildren(el('p', 'Loading…', 'muted'));
+  if (!box.children.length) box.replaceChildren(loadingNode());
   api.getMissions(code).then(list => {
     if (id !== missionsLoad || code !== state.code) return;
     const shown = orderMissions(list.filter(m => missionFilter === 'all' || m[missionFilter]));
@@ -4205,7 +4215,7 @@ function renderHome() {
   $('home-listings-box').hidden = true;
   // Each block loads on its own, so one failure does not empty the page.
   const block = async (boxId, load, show) => {
-    $(boxId).replaceChildren(el('p', 'Loading…', 'muted'));
+    $(boxId).replaceChildren(loadingNode());
     try {
       const data = await load();
       if (id === renderId && code === state.code) show($(boxId), data);
@@ -4294,7 +4304,7 @@ restockToggle.onclick = () => {
 let restockLoad = 0;
 async function renderRestockBox(code) {
   const id = ++restockLoad;
-  restockList.replaceChildren(el('p', 'Loading…', 'muted'));
+  restockList.replaceChildren(loadingNode());
   restockSummary.textContent = '';
   try {
     const list = await rpc(code, 'restock_status');
@@ -4977,7 +4987,7 @@ function drawConversionHistory() {
 async function renderConversionsAdmin(code, keepForm) {
   const id = ++conversionAdminLoad;
   const pending = $('conv-pending');
-  if (!pending.children.length) pending.replaceChildren(el('p', 'Loading…', 'muted'));
+  if (!pending.children.length) pending.replaceChildren(loadingNode());
   const form = $('conv-settings-form');
   // The Hide / Show buttons of the form keep working while it loads.
   const controls = [...form.querySelectorAll('input, button')].filter(c => !c.closest('.af-head, .af-rail'));
@@ -5265,7 +5275,7 @@ async function renderLogs() {
   const code = state.code;
   const id = ++renderId;
   const box = $('logs-list');
-  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  box.replaceChildren(loadingNode());
   try {
     const list = await rpc(code, 'event_log_list');
     if (id !== renderId) return;
@@ -5616,7 +5626,7 @@ async function openTrade(mode, itemId, opts = {}) {
   $('trade-help-toggle').setAttribute('aria-expanded', 'false');
   $('trade-help-toggle').textContent = 'How it works';
   drawTradeShell();
-  $('trade-items').replaceChildren(el('p', 'Loading…', 'muted'));
+  $('trade-items').replaceChildren(loadingNode());
   tradeNote('');
   $('trade-lines').replaceChildren();
   $('trade-submit').disabled = true;
@@ -5801,9 +5811,8 @@ async function loadSaleSource(sale, box, fallback, pick) {
 // The detail is built the first time it opens (a purchase asks the server where its stock is), and one opens at a time.
 const REVIEW_COLS = [{ label: 'Type' }, { label: 'From' }, { label: 'Items' }, { label: 'Total', cls: 'dt-num' },
   { label: 'Sent' }, { sr: 'Actions', cls: 'dt-end' }];
-// One sub-row open at a time, in any review table (orders and party loot). Returns the function that closes it.
+// One sub-row open at a time, in any review table (orders and party loot). Holds the function that closes it.
 let reviewOpenClose = null;
-// Builds the row and its hidden detail row. kind: chip of the first column; detail(): the node shown when it opens.
 function reviewTableRow({ chip, stripe, from, items, total, totalCls, sent, label, detail }) {
   const open = el('button', label || 'Review', 'primary');
   open.setAttribute('aria-expanded', 'false');
@@ -5893,7 +5902,7 @@ async function renderReviewTable() {
   const code = state.code;
   const box = $('review-list');
   reviewOpenClose = null;
-  box.replaceChildren(el('p', 'Loading…', 'muted'));
+  box.replaceChildren(loadingNode());
   try {
     // The vault totals carry the quality each item asks for, so a reviewer can check it on every line.
     try { await fetchVault(code); } catch (err) { /* without them the sale is shown without its quality */ }
@@ -6164,6 +6173,7 @@ function render() {
   if (showMissions) openMissions();
   else if ($('missions-dialog').open) renderMissions(); // marks changed: the list is drawn again
   else setBackground(backgroundKey());
+  if (PAGE_MOTION) PAGE_MOTION.pageChanged();
 }
 function saveCode(code) {
   try {
@@ -7119,7 +7129,7 @@ const dlPeople = x => (x.participants || []).map(p => p.handle + ': ' +
   ([Number(p.akp) ? formatNumber(p.akp) + ' AKP' : '', Number(p.auec) ? auecText(p.auec) : ''].filter(Boolean).join(' + ') || '0')).join(' · ');
 async function renderDeliveries(code) {
   const id = ++deliveryLoad;
-  $('admin-deliveries-list').replaceChildren(el('p', 'Loading…', 'muted'));
+  $('admin-deliveries-list').replaceChildren(loadingNode());
   $('dl-count').textContent = '';
   try {
     const rows = await api.getDeliveryLog(code, $('dl-days').value);
@@ -7177,7 +7187,7 @@ const AUEC_SOURCES = { delivery: 'Add to Vault (aUEC items)', mission_reward: 'M
 async function renderAuecPayouts(code) {
   const id = ++auecLoad;
   document.querySelectorAll('#auec-filter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.status === auecStatus)));
-  $('admin-auec-list').replaceChildren(el('p', 'Loading…', 'muted'));
+  $('admin-auec-list').replaceChildren(loadingNode());
   try {
     const rows = await api.getAuecPayouts(code, auecStatus);
     if (id !== auecLoad || code !== state.code) return;
@@ -7384,7 +7394,6 @@ function backgroundKey() {
       td.style.padding = '0';
       td.append(box);
       if (focused) focused.focus({ preventScroll: true }); // moving an element drops its focus
-
     }
     return box;
   };
@@ -7461,7 +7470,7 @@ function backgroundKey() {
     d.style.overflow = 'hidden';
     const anim = d.animate([{ height: from + 'px' }, { height: closedHeight(d) + 'px' }], { duration: MS, easing: EASE });
     d.__fold = anim;
-    anim.onfinish = () => { d.__fold = null; d.style.removeProperty('overflow'); d.__foldSelf = true; d.open = false; };
+    anim.onfinish = () => { d.__fold = null; d.style.removeProperty('overflow'); d.open = false; };
   }, true);
 
   // The phone menu opens with a class, not with "hidden".
@@ -7501,6 +7510,144 @@ function backgroundKey() {
     obs.takeRecords(); // the changes made here to measure are not animations
   });
   obs.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'open', 'class'] });
+})();
+
+// ---------- Page changes and loading: the page fades in, a skeleton shows its shape, the data comes in order ----------
+//   * Going to another page (My Account, AKP Shop, AzKz Vault, Admin) or another Admin tab: the new content fades in
+//     and rises 8 px in .24 s.
+//   * Every "Loading…" of a list is a loadingNode(): nothing for .15 s (a quick answer shows no skeleton), then grey
+//     blocks with the shape of what is coming (table rows, cards, vault rows), with a soft shine.
+//   * When the data replaces it, the rows / cards come in one after the other (35 ms apart, the first 8).
+//   * A 2 px bar at the top of the page while the server answers, only for what a page change asked for.
+//   Reduced motion (system setting): no movement, no shine; the skeleton still shows.
+PAGE_MOTION = (() => {
+  const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const IN = [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }];
+  // ----- the bar -----
+  const bar = el('div', undefined, 'net-bar');
+  bar.setAttribute('aria-hidden', 'true');
+  document.body.append(bar);
+  let pending = 0;
+  let watchUntil = 0; // requests started before this time belong to a page change
+  let showTimer = null;
+  let doneTimer = null;
+  const netStart = () => {
+    if (Date.now() > watchUntil) return false;
+    pending += 1;
+    if (pending === 1) {
+      clearTimeout(doneTimer);
+      clearTimeout(showTimer);
+      showTimer = setTimeout(() => { if (pending > 0) { bar.className = 'net-bar'; void bar.offsetWidth; bar.className = 'net-bar run'; } }, 100);
+    }
+    return true;
+  };
+  const netEnd = counted => {
+    if (!counted) return;
+    pending = Math.max(0, pending - 1);
+    if (pending) return;
+    clearTimeout(showTimer);
+    if (bar.classList.contains('run')) {
+      bar.className = 'net-bar done';
+      doneTimer = setTimeout(() => { bar.className = 'net-bar'; }, 500);
+    }
+  };
+  // ----- page change -----
+  let lastKey = null;
+  const panelsOf = page => [...page.querySelectorAll(':scope [id$="-panel"]:not([hidden]), :scope #shop-list:not([hidden]),' +
+    ' :scope #review-list:not([hidden]), :scope #post-form:not([hidden]), :scope > .page-title')]
+    .filter(n => n.closest('[data-page]') === page);
+  function pageChanged() {
+    const key = state.view + (state.view === 'shop' ? '|' + state.tab : '');
+    if (key === lastKey) return;
+    const viewChanged = !lastKey || lastKey.split('|')[0] !== state.view;
+    lastKey = key;
+    watchUntil = Date.now() + 1500;
+    if (reduced()) return;
+    const page = document.querySelector(`[data-page="${state.view}"]`);
+    if (!page || page.hidden) return;
+    const targets = viewChanged ? [page] : panelsOf(page);
+    targets.forEach(n => n.animate(IN, { duration: 240, easing: 'ease-out' }));
+  }
+  // ----- skeletons -----
+  const sk = (cls, style) => {
+    const d = el('div', undefined, 'sk' + (cls ? ' ' + cls : ''));
+    if (style) d.style.cssText = style;
+    return d;
+  };
+  const skCard = square => {
+    const c = el('div', undefined, 'sk-card');
+    if (square) c.append(sk('', 'aspect-ratio:1/1;width:100%'));
+    c.append(sk('sk-l1'), sk('sk-l3'), sk('sk-l2'));
+    return c;
+  };
+  const skRow = () => {
+    const r = el('div', undefined, 'sk-card sk-row');
+    const lines = el('div', undefined, 'sk-lines');
+    lines.append(sk('sk-l1'), sk('sk-l2'));
+    r.append(sk('sk-thumb'), lines);
+    return r;
+  };
+  function skShape(box) {
+    if (!box) return [];
+    const c = box.classList;
+    const id = box.id || '';
+    if (c.contains('dt-host') || id === 'admin-ledger-list' || id === 'review-list' || box.closest('.loot-box')) {
+      const t = el('div', undefined, 'sk-table');
+      t.append(sk('sk-head'), ...Array.from({ length: 5 }, () => sk('sk-tr')));
+      return [t];
+    }
+    if (id === 'admin-inventory-list' || id === 'admin-catalog-list') return Array.from({ length: 4 }, () => sk('sk-group'));
+    if (c.contains('vault-grid') || c.contains('trade-items') || c.contains('list') || c.contains('stack')) {
+      const g = el('div', undefined, c.contains('vault-grid') ? 'sk-grid2' : 'sk-stack');
+      g.append(...Array.from({ length: 4 }, skRow));
+      return [g];
+    }
+    if (c.contains('grid')) {
+      const g = el('div', undefined, 'sk-grid3');
+      g.append(...Array.from({ length: 3 }, () => skCard(id === 'shop-list' || id === 'home-listings')));
+      return [g];
+    }
+    const l = el('div', undefined, 'sk-stack');
+    l.append(sk('sk-l1'), sk('sk-l2'), sk('sk-l2'));
+    return [l];
+  }
+  function loadingNode() {
+    const wrap = el('div', undefined, 'sk-wrap');
+    wrap.setAttribute('role', 'status');
+    wrap.append(el('span', 'Loading…', 'sk-sr'));
+    setTimeout(() => {
+      if (!wrap.isConnected) return; // the answer came first: no skeleton at all
+      wrap.append(...skShape(wrap.parentElement));
+      wrap.classList.add('on');
+    }, 150);
+    return wrap;
+  }
+  // ----- the data comes in, in order -----
+  function reveal(nodes) {
+    if (reduced()) return;
+    let i = 0;
+    nodes.forEach(n => {
+      if (!(n instanceof HTMLElement) || i >= 8) return;
+      const rows = n.matches('.dt-wrap, table') || n.querySelector(':scope > table, :scope > .dt-wrap')
+        ? [...n.querySelectorAll('tbody > tr:not([hidden])')].slice(0, 8) : null;
+      if (rows && rows.length) {
+        rows.forEach((tr, k) => tr.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: k * 35, easing: 'ease-out', fill: 'backwards' }));
+        i = 8;
+        return;
+      }
+      n.animate(IN, { duration: 260, delay: i * 35, easing: 'ease-out', fill: 'backwards' });
+      i += 1;
+    });
+  }
+  new MutationObserver(records => {
+    records.forEach(r => {
+      if (r.type !== 'childList') return;
+      const wasLoading = [...r.removedNodes].some(n => n instanceof HTMLElement && n.classList.contains('sk-wrap'));
+      if (!wasLoading) return;
+      reveal([...r.addedNodes].filter(n => !(n instanceof HTMLElement && n.classList.contains('sk-wrap'))));
+    });
+  }).observe(document.body, { subtree: true, childList: true });
+  return { netStart, netEnd, pageChanged, loadingNode };
 })();
 
 // ===================================== Party loot and game links =====================================
@@ -7803,7 +7950,7 @@ try {
     const id = ++reviewLoad;
     const code = appState().code;
     editing = false;
-    review.list.replaceChildren(make('p', 'Loading…', 'muted'));
+    review.list.replaceChildren(loadingNode());
     try {
       // Change 2: Ores / Gems are hidden from members in the website, so a reviewer who is not an admin does not
       // get the party loot of those items (the desktop app sends one party loot per item). Admins still review it.
@@ -7818,7 +7965,7 @@ try {
       const all = Array.isArray(data) ? data : [];
       const items = !hideOres || typeof hiddenForMe !== 'function' ? all
         : all.filter(x => !(x.lines || []).length || !(x.lines || []).every(l => hiddenForMe(l.item_id)));
-        review.title.textContent = 'Party loot' + (items.length ? ` (${items.length})` : '');
+      review.title.textContent = 'Party loot' + (items.length ? ` (${items.length})` : '');
       const members = Array.isArray(portalMembers) ? portalMembers : [];
       // The same table as the orders above; the review form of each loot opens under its row.
       review.list.replaceChildren(items.length ? dtTable(REVIEW_COLS, items.map(x => reviewTableRow({
@@ -7894,7 +8041,7 @@ try {
   async function loadLinks() {
     const id = ++linkLoad;
     const code = appState().code;
-    links.list.replaceChildren(make('p', 'Loading…', 'muted'));
+    links.list.replaceChildren(loadingNode());
     try {
       const data = await rpc(code, 'game_links_list');
       if (id !== linkLoad || code !== appState().code) return;
