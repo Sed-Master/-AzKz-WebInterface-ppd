@@ -6569,7 +6569,6 @@ function render() {
   else if ($('missions-dialog').open) renderMissions(); // marks changed: the list is drawn again
   else setBackground(backgroundKey());
   // AKP Shop: a soft gold light from the right, over the usual background (styles.css, "AKP Shop: gold light").
-  document.body.classList.toggle('bg-gold', backgroundKey() === 'shop');
   if (PAGE_MOTION) PAGE_MOTION.pageChanged();
 }
 function saveCode(code) {
@@ -7737,6 +7736,9 @@ function backgroundKey() {
   }
   setBackground = key => {
     key = key || 'default';
+      // The overlay follows the same section as the still image and video, including the Missions dialog.
+      const backdrop = document.querySelector('.backdrop');
+      if (backdrop) backdrop.dataset.tint = key;
     if (key === current) return;
     current = key;
     const id = ++ticket;

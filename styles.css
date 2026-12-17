@@ -5720,3 +5720,12 @@ body.bg-gold::after {
     border-radius: 10px;
   }
 }
+/* Fade in the new tint on every section change. */
+@keyframes azkz-tint-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop[data-tint="account"] .bg-tint,
+  .backdrop[data-tint="shop"] .bg-tint,
+  .backdrop[data-tint="vault"] .bg-tint,
+  .backdrop[data-tint="missions"] .bg-tint,
+  .backdrop[data-tint="admin"] .bg-tint { animation: azkz-tint-in .9s ease both; }
+}
