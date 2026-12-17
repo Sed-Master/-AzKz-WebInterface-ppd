@@ -430,13 +430,20 @@ const dtDate = value => (value ? new Date(value).toLocaleString('en-GB', { day: 
 async function fillTable(containerId, load, cols, toRow, empty, cls) {
   const id = ++renderId;
   const box = $(containerId);
-  box.replaceChildren(loadingNode());
+  const key = listKey(containerId);
+  const cached = listCache.get(key);
+  const draw = data => box.replaceChildren(data.length ? dtTable(cols, data.map(toRow), cls) : el('p', empty || 'Nothing here yet', 'muted'));
+  if (cached) draw(cached.data); else box.replaceChildren(loadingNode());
   try {
     const data = await load();
     if (id !== renderId) return;
-    box.replaceChildren(data.length ? dtTable(cols, data.map(toRow), cls) : el('p', empty || 'Nothing here yet', 'muted'));
+    const sig = dataSig(data);
+    listCache.set(key, { data, sig });
+    if (cached && cached.sig === sig) return;
+    redrawWhenFree(box, () => id === renderId, () => draw(data));
   } catch (err) {
-    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id !== renderId) return;
+    if (cached) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 
@@ -1191,17 +1198,61 @@ function price(x) {
   return line;
 }
 const formatNumber = value => Number(value).toLocaleString('en-US');
+// ---------- Lists show their last data at once, then refresh ----------
+// Every list remembers the data it last drew (in memory only, for this session; cleared on sign out). Coming back to
+// a page draws that data at once, while the fresh data is asked for. When it arrives:
+//   * same data: nothing changes on screen;
+//   * different data: the list is drawn again, but never under the user's cursor: if they are typing or choosing in
+//     that list, it waits until they leave it.
+const listCache = new Map();
+const listKey = id => `${state.code}|${state.view}|${state.tab}|${id}`;
+// render() of the SAME page again (after an action: approve, save, delete...) asks fresh data and does not show the
+// remembered one, so a row just changed or removed never shows its old state. Only going to a page uses the memory.
+let listFresh = false;
+let lastRenderPage = null;
+function markRenderPage() {
+  const page = `${state.code}|${state.view}|${state.tab}`;
+  listFresh = page === lastRenderPage;
+  lastRenderPage = page;
+  if (listFresh) [...listCache.keys()].forEach(k => { if (k.startsWith(page + '|')) listCache.delete(k); });
+}
+const dataSig = data => { try { return JSON.stringify(data); } catch (e) { return String(Math.random()); } };
+function redrawWhenFree(box, stillCurrent, draw) {
+  const busy = () => {
+    const a = document.activeElement;
+    return !!(a && box.contains(a) && a.matches('input, select, textarea'));
+  };
+  if (!busy()) { draw(); return; }
+  const later = () => setTimeout(() => {
+    if (!stillCurrent()) { box.removeEventListener('focusout', later); return; }
+    if (busy()) return;
+    box.removeEventListener('focusout', later);
+    draw();
+  }, 0);
+  box.addEventListener('focusout', later);
+}
+// A refresh that failed while old data is on screen: the data stays, the problem is said in the notice.
+const refreshFailed = err => { $('status').textContent = 'Could not refresh: ' + err.message; };
 async function fill(containerId, load, toCard, empty) {
   const id = ++renderId;
   const box = $(containerId);
-  box.replaceChildren(loadingNode());
+  const key = listKey(containerId);
+  const cached = listCache.get(key);
+  const draw = data => {
+    box.replaceChildren(...(data.length ? data.map(toCard) : [el('p', empty || 'Nothing here yet', 'muted')]));
+    applySearch();
+  };
+  if (cached) draw(cached.data); else box.replaceChildren(loadingNode());
   try {
     const data = await load();
     if (id !== renderId) return;
-    box.replaceChildren(...(data.length ? data.map(toCard) : [el('p', empty || 'Nothing here yet', 'muted')]));
-    applySearch();
+    const sig = dataSig(data);
+    listCache.set(key, { data, sig });
+    if (cached && cached.sig === sig) return;
+    redrawWhenFree(box, () => id === renderId, () => draw(data));
   } catch (err) {
-    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id !== renderId) return;
+    if (cached) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 function applySearch() {
@@ -1893,17 +1944,19 @@ function showVault() {
 async function renderVaultAdmin(code) {
   const id = ++renderId;
   const box = $('admin-inventory-list');
-  if (!vaultRows.length) box.replaceChildren(loadingNode());
+  const had = !listFresh && vaultRows.length ? dataSig(vaultRows) : null;
+  if (had) { fillVaultFilters(); showVault(); } else box.replaceChildren(loadingNode());
   try {
     const [rows, holders] = await Promise.all([api.getAdminInventory(code), rpc(code, 'inventory_holders')]);
     if (id !== renderId || code !== state.code) return;
     const byRow = new Map(holders.map(h => [String(h.row_id), h]));
     vaultRows = rows.map(r => ({ ...r, ...(byRow.get(String(r.id)) || {}) }));
-    fillVaultFilters();
-    showVault();
     if (typeof showCleanup === 'function') showCleanup();
+    if (had && had === dataSig(vaultRows)) return;
+    redrawWhenFree(box, () => id === renderId, () => { fillVaultFilters(); showVault(); });
   } catch (err) {
-    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id !== renderId) return;
+    if (had) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 [vaultSearch, vaultHolderFilter, vaultPlaceFilter, vaultAttention].forEach(input => {
@@ -1965,8 +2018,7 @@ async function openMove(r) {
   $('move-from').textContent = `From ${vaultHolderText(r)} · ${vaultPlace(r)} · ${amount(r.stock)} ${r.unit || ''} in this row`;
   $('move-all').textContent = `All (${amount(r.stock)})`;
   const code = state.code;
-  if (!holderOptions.length) await loadHolderOptions(code);
-  await loadPortalSettings(code);
+  await Promise.all([holderOptions.length ? null : loadHolderOptions(code), loadPortalSettings(code)]);
   if (code !== state.code) return;
   const to = f.elements.to;
   to.replaceChildren(...holderOptions.map(o => new Option(o.handle +
@@ -2370,13 +2422,18 @@ const vaultFilter = group => (vaultView.filters[group] = vaultView.filters[group
 async function renderVault() {
   const code = state.code;
   const id = ++renderId;
-  $('vault-items').replaceChildren(loadingNode());
+  const box = $('vault-items');
+  const sig = () => dataSig([vaultTotals, [...vaultRestock.entries()]]);
+  const had = !listFresh && vaultTotals.length ? sig() : null;
+  if (had) drawVault(); else box.replaceChildren(loadingNode());
   try {
     await Promise.all([fetchVault(code), fetchVaultRestock(code)]);
     if (id !== renderId || code !== state.code) return;
-    drawVault();
+    if (had && had === sig()) return;
+    redrawWhenFree(box, () => id === renderId, drawVault);
   } catch (err) {
-    if (id === renderId) $('vault-items').replaceChildren(el('p', err.message, 'muted'));
+    if (id !== renderId) return;
+    if (had) refreshFailed(err); else box.replaceChildren(el('p', err.message, 'muted'));
   }
 }
 // Ores / Gems are only shown to admins (members do not see that tab).
@@ -3363,16 +3420,18 @@ async function loadAdminCatalog(code) {
 }
 async function renderCatalog(code) {
   const box = $('admin-catalog-list');
-  if (!box.children.length) box.replaceChildren(loadingNode());
+  const had = !listFresh && adminCatalog.length;
+  if (had) showCatalog(); else box.replaceChildren(loadingNode());
   try {
     const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code), loadQualities(code), loadPriorityLevels(code)]);
     if (!await loadAdminCatalog(code)) return;
     await prices;
     if (code !== state.code) return;
-    if (adminCatalog.length) showCatalog();
+    if (adminCatalog.length) redrawWhenFree(box, () => code === state.code && state.tab === 'admin_items', showCatalog);
     else box.replaceChildren(el('p', 'Nothing here yet', 'muted'));
   } catch (err) {
-    if (code === state.code) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (code !== state.code) return;
+    if (had) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 const catalogFiltering = () => !!$('catalog-search').value.trim() || $('catalog-filter').value !== 'all';
@@ -5832,9 +5891,13 @@ function reviewTableRow({ chip, stripe, from, items, total, totalCls, sent, labe
     open.className = 'primary';
     if (reviewOpenClose === close) reviewOpenClose = null;
   };
-  const show = () => {
+  const show = async () => {
     if (reviewOpenClose && reviewOpenClose !== close) reviewOpenClose();
     if (!built) {
+      open.disabled = true;
+      await reviewDeps.catch(() => null);
+      open.disabled = false;
+      if (built) return;
       const hide = el('button', 'Close');
       hide.type = 'button';
       hide.onclick = () => { close(); open.focus(); };
@@ -5897,26 +5960,41 @@ function reviewSaleRow(sale) {
     },
   });
 }
+// What the detail of an order needs besides the order (asked at the same time as the list; awaited when a row opens):
+// the vault totals carry the quality each item asks for, and the settings say if an admin may approve their own order.
+let reviewDeps = Promise.resolve();
 async function renderReviewTable() {
   const id = ++renderId;
   const code = state.code;
   const box = $('review-list');
   reviewOpenClose = null;
-  box.replaceChildren(loadingNode());
-  try {
-    // The vault totals carry the quality each item asks for, so a reviewer can check it on every line.
-    try { await fetchVault(code); } catch (err) { /* without them the sale is shown without its quality */ }
-    await loadPortalSettings(code);
-    const list = await api.getPendingSales(code);
-    if (id !== renderId || code !== state.code) return;
+  const key = listKey('review-list');
+  const cached = listCache.get(key);
+  const draw = list => {
+    reviewOpenClose = null;
     const head = el('div', undefined, 'dt-head');
     const title = el('h2', 'Add to Vault and purchases');
     title.append(el('span', list.length ? ' · ' + countText(list.length, 'waiting', 'waiting') : '', 'dt-count'));
     head.append(title);
     box.replaceChildren(head, list.length ? dtTable(REVIEW_COLS, list.map(reviewSaleRow), 'rv-table')
       : el('p', 'Nothing waiting for review.', 'muted'));
+  };
+  if (cached) draw(cached.data); else box.replaceChildren(loadingNode());
+  reviewDeps = Promise.all([
+    Promise.resolve(fetchVault(code)).catch(() => []), // without them the sale is shown without its quality
+    loadPortalSettings(code),
+  ]);
+  try {
+    const list = await api.getPendingSales(code);
+    if (id !== renderId || code !== state.code) return;
+    const sig = dataSig(list);
+    listCache.set(key, { data: list, sig });
+    if (cached && cached.sig === sig) return;
+    // An order the reviewer has open (typing a note, choosing the stock) is never redrawn under them.
+    redrawWhenFree(box, () => id === renderId, () => { if (!reviewOpenClose) draw(list); });
   } catch (err) {
-    if (id === renderId) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (id !== renderId) return;
+    if (cached) refreshFailed(err); else box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
 }
 function reviewCard(sale) {
@@ -6098,6 +6176,7 @@ function eventCard(x) {
 }
 const eventImage = x => image(x.image_url, '', 'event-image');
 function render() {
+  markRenderPage();
   const isMember = !!(state.user && state.user.is_member);
   // Events and Members are managed from Admin now; the old pages are gone.
   if (['events', 'members'].includes(state.view)) state.view = 'home';
@@ -6262,6 +6341,8 @@ $('logout').onclick = () => {
   // Also ends the session on the server.
   if (state.code) api.logout(state.code).catch(() => { /* it expires by itself */ });
   state.code = state.user = null;
+  listCache.clear();
+  lastRenderPage = null;
   auecPending = 0; auecPendingKnown = false;
   adminCatalog = [];
   holderOptions = [];
