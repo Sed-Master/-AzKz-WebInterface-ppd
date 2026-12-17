@@ -5748,3 +5748,47 @@ button.mtag.more[aria-expanded="true"] {
     transition: none;
   }
 }
+
+/* ======================================================================
+   AKP Shop cards: only the name and "Buy from Org" at rest; the details open on hover (or keyboard focus).
+   Touch screens have no hover: there the details stay visible. The list view is not affected.
+   ====================================================================== */
+@media (hover: hover) {
+  .grid:not(.list) > .buy-card > .listing-body > :not(.listing-actions) {
+    max-height: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top-width: 0;
+    border-bottom-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: max-height .22s ease, opacity .18s ease;
+  }
+  .grid:not(.list) > .buy-card:hover > .listing-body > :not(.listing-actions),
+  .grid:not(.list) > .buy-card:focus-within > .listing-body > :not(.listing-actions) {
+    max-height: 3.2rem;
+    opacity: 1;
+    padding-top: revert-layer;
+    padding-bottom: revert-layer;
+    border-top-width: revert-layer;
+    border-bottom-width: revert-layer;
+  }
+  /* The name panel and the button panel stay together when closed, and the whole panel grows upward when it opens */
+  .grid:not(.list) > .buy-card.listing:not(.event-wide) > .listing-body {
+    gap: 0;
+  }
+  .grid:not(.list) > .buy-card.listing:not(.event-wide):hover > .listing-body,
+  .grid:not(.list) > .buy-card.listing:not(.event-wide):focus-within > .listing-body {
+    gap: 4px;
+  }
+  .grid:not(.list) > .buy-card > .listing-body > .listing-actions {
+    margin-top: 6px;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: reduce) {
+  .grid:not(.list) > .buy-card > .listing-body > :not(.listing-actions) {
+    transition: none;
+  }
+}

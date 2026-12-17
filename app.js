@@ -2442,7 +2442,8 @@ function vaultBuyCard(x) {
     x.quality_min ? listingLine('Quality ' + qualityText(x.quality_min), 'qline') : null,
     listingLine(`${qtyText(x.stock, x.unit)} in stock`, 'muted'), actions].filter(Boolean));
   const node = card(header, content);
-  node.classList.add('listing', 'clickable');
+  // buy-card: in the card view only the name and "Buy from Org" show; the rest opens on hover / focus (styles.css).
+  node.classList.add('listing', 'clickable', 'buy-card');
   const bg = image(x.image_url, '', 'card-bg');
   if (bg) node.prepend(bg);
   node.addEventListener('click', e => { if (!e.target.closest('a, button')) openTrade('buy', x.id); });
