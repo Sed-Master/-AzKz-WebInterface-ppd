@@ -5035,8 +5035,10 @@ textarea,
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-.sk-wrap.on {
-  animation: fold-fade .2s ease-out;
+@media (prefers-reduced-motion: no-preference) {
+  .sk-wrap.on {
+    animation: fold-fade .15s ease-out;
+  }
 }
 .sk {
   position: relative;

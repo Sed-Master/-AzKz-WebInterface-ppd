@@ -7512,12 +7512,13 @@ function backgroundKey() {
   obs.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'open', 'class'] });
 })();
 
-// ---------- Page changes and loading: the page fades in, a skeleton shows its shape, the data comes in order ----------
+// ---------- Page changes and loading: the page fades in, a skeleton shows its shape, the data settles in ----------
 //   * Going to another page (My Account, AKP Shop, AzKz Vault, Admin) or another Admin tab: the new content fades in
-//     and rises 8 px in .24 s.
-//   * Every "Loading…" of a list is a loadingNode(): nothing for .15 s (a quick answer shows no skeleton), then grey
-//     blocks with the shape of what is coming (table rows, cards, vault rows), with a soft shine.
-//   * When the data replaces it, the rows / cards come in one after the other (35 ms apart, the first 8).
+//     and rises 8 px in .15 s.
+//   * Every "Loading…" of a list is a loadingNode(): grey blocks with the shape of what is coming (table rows, cards,
+//     vault rows), with a soft shine, from the moment the list starts loading. A quick answer replaces it at once.
+//   * When the data replaces it, the first 6 rows / cards settle in (they start at 55 % and finish in .15 s, 15 ms
+//     apart): nothing waits hidden, so the list is readable as soon as the data arrives.
 //   * A 2 px bar at the top of the page while the server answers, only for what a page change asked for.
 //   Reduced motion (system setting): no movement, no shine; the skeleton still shows.
 PAGE_MOTION = (() => {
@@ -7566,7 +7567,7 @@ PAGE_MOTION = (() => {
     const page = document.querySelector(`[data-page="${state.view}"]`);
     if (!page || page.hidden) return;
     const targets = viewChanged ? [page] : panelsOf(page);
-    targets.forEach(n => n.animate(IN, { duration: 240, easing: 'ease-out' }));
+    targets.forEach(n => n.animate(IN, { duration: 150, easing: 'ease-out' }));
   }
   // ----- skeletons -----
   const sk = (cls, style) => {
@@ -7615,27 +7616,32 @@ PAGE_MOTION = (() => {
     const wrap = el('div', undefined, 'sk-wrap');
     wrap.setAttribute('role', 'status');
     wrap.append(el('span', 'Loading…', 'sk-sr'));
-    setTimeout(() => {
-      if (!wrap.isConnected) return; // the answer came first: no skeleton at all
+    // Right away, as soon as the placeholder is on the page: no blank wait before the skeleton.
+    const fill = () => {
+      if (!wrap.isConnected || wrap.classList.contains('on')) return false; // the answer came first
       wrap.append(...skShape(wrap.parentElement));
       wrap.classList.add('on');
-    }, 150);
+      return true;
+    };
+    queueMicrotask(() => { if (!fill()) requestAnimationFrame(fill); });
     return wrap;
   }
-  // ----- the data comes in, in order -----
+  // ----- the data settles in -----
+  // Rows / cards start almost visible and only settle in (.15 s, 15 ms apart, the first 6): nothing waits hidden.
+  const SETTLE = [{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }];
   function reveal(nodes) {
     if (reduced()) return;
     let i = 0;
     nodes.forEach(n => {
-      if (!(n instanceof HTMLElement) || i >= 8) return;
+      if (!(n instanceof HTMLElement) || i >= 6) return;
       const rows = n.matches('.dt-wrap, table') || n.querySelector(':scope > table, :scope > .dt-wrap')
-        ? [...n.querySelectorAll('tbody > tr:not([hidden])')].slice(0, 8) : null;
+        ? [...n.querySelectorAll('tbody > tr:not([hidden])')].slice(0, 6) : null;
       if (rows && rows.length) {
-        rows.forEach((tr, k) => tr.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: k * 35, easing: 'ease-out', fill: 'backwards' }));
-        i = 8;
+        rows.forEach((tr, k) => tr.animate([{ opacity: .55 }, { opacity: 1 }], { duration: 150, delay: k * 15, easing: 'ease-out', fill: 'backwards' }));
+        i = 6;
         return;
       }
-      n.animate(IN, { duration: 260, delay: i * 35, easing: 'ease-out', fill: 'backwards' });
+      n.animate(SETTLE, { duration: 150, delay: i * 15, easing: 'ease-out', fill: 'backwards' });
       i += 1;
     });
   }
