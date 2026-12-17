@@ -4049,6 +4049,28 @@ function missionChips(m) {
   if (m.favorite) chips.push(el('span', '★ Favorite', 'mission-mark fav'));
   return chips;
 }
+// The secondary text of a mission card lives behind an (i): a tooltip with the mouse, and a tap opens it under the
+// item (phones have no mouse). Returns [button, detail line]; the detail line starts hidden.
+let missionInfoId = 0;
+function missionInfo(label, text) {
+  const id = 'mi-det-' + (++missionInfoId);
+  const button = el('button', 'i', 'mi-inf');
+  button.type = 'button';
+  button.title = text;
+  button.dataset.noicons = '';
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-controls', id);
+  const detail = el('p', text, 'mi-det');
+  detail.id = id;
+  detail.hidden = true;
+  button.onclick = e => {
+    e.stopPropagation(); // the card itself opens the mission window
+    detail.hidden = !detail.hidden;
+    button.setAttribute('aria-expanded', String(!detail.hidden));
+  };
+  return [button, detail];
+}
 // The two reward boxes. Null when the mission pays nothing that can be shown.
 function missionRewardTiles(m) {
   const items = missionItemsAkp(m);
@@ -4058,70 +4080,116 @@ function missionRewardTiles(m) {
   const individual = isIndividual(m);
   const tile = (label, value, cls, sub) => {
     const t = el('div', undefined, 'mrw-tile');
+    const head = el('div', undefined, 'mrw-head');
+    head.append(el('small', label));
     const v = el('strong', value, cls);
-    v.title = value;
-    t.append(el('small', label), v);
-    if (sub) t.append(el('span', sub, 'muted'));
+    t.append(head, v);
+    if (sub) {
+      const [button, detail] = missionInfo(`${label}: ${value}`, sub);
+      head.append(button);
+      t.append(detail);
+    }
     return t;
   };
   const box = el('div', undefined, 'mrw');
   box.append(items
     ? tile('Items', formatNumber(items.total) + ' AKP', 'akp',
-      (individual ? 'per member' : 'up to, for every delivery') + (items.all ? '' : ' · items without a price not counted'))
-    : tile('Items', '—', 'muted', 'no item has a price'));
+      (individual ? 'Per member' : 'Up to, for every delivery') + (items.all ? '' : ' · items without a price are not counted'))
+    : tile('Items', '—', 'muted', 'No item has a price'));
   const money = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) : ''].filter(Boolean).join(' + ');
-  const when = individual ? (m.repeatable ? 'each completion' : 'once, on completion')
-    : m.completed_at ? '✓ paid'
-      : m.reward_mode === 'proportional' ? 'a pool, split by the AKP delivered' : 'each contributor, when every target is reached';
+  const when = individual ? (m.repeatable ? 'Each completion' : 'Once, on completion')
+    : m.completed_at ? '✓ Paid'
+      : m.reward_mode === 'proportional' ? 'A pool, split by the AKP delivered' : 'Each contributor, when every target is reached';
   box.append(money ? tile('Bonus', money, 'gold', when + (auec ? ' · aUEC paid in game' : '')) : tile('Bonus', 'No bonus', 'muted', ''));
   return box;
 }
 // One item: name, "delivered / target" and its bar. Individual missions show the member's own progress.
+// The picture of an item: from the vault totals when they are loaded (they carry the image), else its initials.
+function missionItemThumb(i) {
+  const v = (typeof vaultTotals !== 'undefined' ? vaultTotals : []).find(x => String(x.id) === String(i.item_id));
+  return thumb({ item_name: i.name, image_url: (v && v.image_url) || i.image_url || '' }, 'thumb mi-thumb');
+}
+// One item to deliver: picture, name, how many (big), what it pays, and the progress once there is some.
 function missionItemLine(m, i) {
-  const row = el('div', undefined, 'mc-item');
-  const line = el('div', undefined, 'mc-item-l');
   const individual = isIndividual(m);
-  if (individual && !m.take) {
-    line.append(el('span', i.name), el('span', `${amount(i.target)} ${i.unit}`));
-    row.append(line);
-    return row;
-  }
-  const progress = individual ? ((m.take.progress || []).find(p => p.item_id === i.item_id) || null) : null;
-  const delivered = Number(individual ? (progress ? progress.delivered : i.mine || 0) : i.delivered || 0);
-  const pending = individual && progress ? Number(progress.pending || 0) : 0;
+  const row = el('div', undefined, 'mi-row');
+  const main = el('div', undefined, 'mi-main');
+  const qty = el('span', qtyText(i.target, i.unit), 'mi-qty');
+  qty.title = individual ? 'To deliver, per member' : 'To deliver, between everybody';
+  main.append(el('strong', i.name, 'mi-name'), qty);
+  // Progress: the member's own (individual, once taken) or the whole Org's (general).
+  const taken = !(individual && !m.take);
+  const progress = taken && individual ? ((m.take.progress || []).find(p => p.item_id === i.item_id) || null) : null;
+  const delivered = taken ? Number(individual ? (progress ? progress.delivered : i.mine || 0) : i.delivered || 0) : 0;
+  const pending = progress ? Number(progress.pending || 0) : 0;
   const target = Number(i.target) || 1;
-  const done = delivered >= target;
-  if (done) row.classList.add('done');
-  line.append(el('span', i.name), el('span', `${done ? '✓ ' : ''}${amount(delivered)} / ${amount(i.target)} ${i.unit}`));
-  const bar = el('progress');
-  bar.max = target;
-  bar.value = Math.min(delivered, target);
-  bar.setAttribute('aria-label', `${i.name}: ${amount(delivered)} of ${amount(i.target)} ${i.unit}`);
-  row.append(line, bar);
-  if (pending) row.append(el('small', `${qtyText(pending, i.unit)} waiting for an admin`, 'muted'));
+  const done = taken && delivered >= target;
+  const tip = [hasPrice(i.price) ? `${amount(i.price)} AKP per ${perUnit(i.unit)} · ${formatNumber(lineValue(i.target, i.price))} AKP total`
+    : 'No price set: not paid in AKP',
+  !taken ? 'Take the mission to start' : `${amount(delivered)} / ${amount(i.target)} delivered`,
+  pending ? `${qtyText(pending, i.unit)} waiting for an admin` : ''].filter(Boolean).join(' · ');
+  const [info, detail] = missionInfo('Details of ' + i.name, tip);
+  if (!hasPrice(i.price)) info.classList.add('warn');
+  row.append(missionItemThumb(i), main, info);
+  if (taken) {
+    if (done) row.classList.add('done');
+    const bar = el('progress');
+    bar.max = target;
+    bar.value = Math.min(delivered, target);
+    bar.title = `${amount(delivered)} / ${amount(i.target)}`;
+    bar.setAttribute('aria-label', `${i.name}: ${amount(delivered)} of ${amount(i.target)} ${i.unit}`);
+    row.append(bar);
+  }
+  row.append(detail);
   return row;
 }
 function missionItemsBlock(m, limit) {
   const items = m.items || [];
   const box = el('div', undefined, 'mc-items');
-  box.append(el('p', isIndividual(m) && !m.take ? 'Items (per member)' : 'Items', 'mc-sec'));
   items.slice(0, limit || items.length).forEach(i => box.append(missionItemLine(m, i)));
   if (limit && items.length > limit) box.append(el('p', '+ ' + countText(items.length - limit, 'more item', 'more items'), 'm-more'));
   return box;
 }
 function missionRuleTags(m) {
+  const wrap = el('div', undefined, 'mc-rules');
   const box = el('div', undefined, 'mc-tags');
   const individual = isIndividual(m);
   box.append(el('span', individual ? 'Individual' : 'General', 'mtag kind' + (individual ? ' ind' : '')));
+  const rules = [];
   if (individual) {
-    box.append(el('span', m.repeatable ? 'Repeatable' : 'Once per member', 'mtag'),
-      el('span', m.partial ? 'Partial deliveries OK' : 'Deliver everything at once', 'mtag'));
-    if (m.counts_for_general === false) box.append(el('span', 'Not counted for general missions', 'mtag'));
-    if (Number(m.completed_times) > 0) box.append(el('span', `You completed it ${formatNumber(m.completed_times)}×`, 'mtag done'));
+    rules.push(m.repeatable ? 'Repeatable' : 'Once per member', m.partial ? 'Partial deliveries OK' : 'Deliver everything at once');
+    if (m.counts_for_general === false) rules.push('Not counted for general missions');
   }
+  if (Number(m.completed_times) > 0) box.append(el('span', `Done ${formatNumber(m.completed_times)}×`, 'mtag done'));
+  wrap.append(box);
+  if (rules.length) {
+    const id = 'mi-det-' + (++missionInfoId);
+    const more = el('button', `+${rules.length} rules`, 'mtag more');
+    more.type = 'button';
+    more.title = rules.join(' · ');
+    more.setAttribute('aria-expanded', 'false');
+    more.setAttribute('aria-controls', id);
+    const detail = el('p', rules.join(' · '), 'mi-det');
+    detail.id = id;
+    detail.hidden = true;
+    more.onclick = e => {
+      e.stopPropagation();
+      detail.hidden = !detail.hidden;
+      more.setAttribute('aria-expanded', String(!detail.hidden));
+    };
+    box.append(more);
+    wrap.append(detail);
+  }
+  return wrap;
+}
+// The briefing of the admins: what is asked, quality, where to deliver. Readable, right under the title.
+function missionNoteNode(m) {
+  if (!m.description) return null;
+  const box = el('p', undefined, 'mc-brief');
+  box.title = m.description;
+  box.append(el('span', m.description, 'mc-brief-text'));
   return box;
 }
-const missionNoteNode = m => (m.description ? el('p', m.description, 'mc-note') : null);
 function missionActionsBlock(m) {
   const action = missionAction(m, true);
   if (!action) return null;
@@ -4136,8 +4204,14 @@ function missionTile(m, opts = {}) {
   const head = el('div', undefined, 'mc-head');
   const bar = el('div', undefined, 'm-titlebar');
   bar.append(missionTitle(m), prioChip(missionLevel(m)), ...missionChips(m));
-  head.append(bar, el('p', missionNote(m), 'm-when ' + missionNoteClass(m)));
-  const node = card(head, missionRewardTiles(m), missionItemsBlock(m, 3), missionRuleTags(m), missionNoteNode(m),
+  // Only "Ends in 27 days" on the card; the exact date is the tooltip.
+  const note = missionNote(m) || '';
+  const short = m.phase === 'running' && m.ends_at ? 'Ends in ' + timeLeft(m.ends_at) : note;
+  const when = el('p', short, 'm-when ' + missionNoteClass(m));
+  if (short !== note) when.title = note;
+  head.append(bar, when);
+  // Order: what the mission is (briefing), what to deliver, what it pays, its rules, the buttons.
+  const node = card(head, missionNoteNode(m), missionItemsBlock(m, 3), missionRewardTiles(m), missionRuleTags(m),
     opts.forMember ? missionActionsBlock(m) : null);
   node.classList.add('mission-tile', 'mission-card2');
   missionMarks(node, m);
@@ -4179,7 +4253,21 @@ function missionListRow(m) {
   const name = el('div', undefined, 'dt-title');
   name.append(el('strong', m.title), prioChip(level), ...missionChips(m));
   const items = m.items || [];
-  const who = dtTwo(name, `${isIndividual(m) ? 'Individual' : 'General'} · ${countText(items.length, 'item', 'items')}`);
+  const who = el('div', undefined, 'mlist-who');
+  const deliver = el('div', undefined, 'mlist-deliver');
+  deliver.append(el('span', isIndividual(m) ? 'Deliver (each)' : 'Deliver', 'mlist-lbl'));
+  items.slice(0, 2).forEach(i => {
+    const chip = el('span', undefined, 'mlist-item');
+    chip.append(el('b', qtyText(i.target, i.unit)), document.createTextNode(' ' + i.name));
+    deliver.append(chip);
+  });
+  if (items.length > 2) deliver.append(el('span', '+' + (items.length - 2) + ' more', 'muted'));
+  who.append(name, deliver);
+  if (m.description) {
+    const brief = el('p', m.description, 'mlist-brief');
+    brief.title = m.description;
+    who.append(brief);
+  }
   const [ends, endsCls] = missionEnds(m);
   const pct = memberMissionProgress(m);
   let progress;
@@ -4211,9 +4299,11 @@ function missionListRow(m) {
     if (built) return;
     built = true;
     const side = el('div', undefined, 'mlist-side');
-    side.append(...[missionRewardTiles(m), missionRuleTags(m), missionNoteNode(m)].filter(Boolean));
+    side.append(...[missionRewardTiles(m), missionRuleTags(m)].filter(Boolean));
+    const main = el('div', undefined, 'mlist-main');
+    main.append(...[missionNoteNode(m), missionItemsBlock(m)].filter(Boolean));
     const grid = el('div', undefined, 'mlist-detail');
-    grid.append(missionItemsBlock(m), side);
+    grid.append(main, side);
     const acts = missionActionsBlock(m);
     td.append(grid, ...(acts ? [acts] : []));
   };
@@ -4266,7 +4356,8 @@ function renderMissions() {
     box.classList.toggle('mission-rows', missionView === 'list');
     box.replaceChildren(loadingNode());
   }
-  api.getMissions(code).then(list => {
+  const pictures = vaultTotals.length ? null : Promise.resolve(fetchVault(code)).catch(() => null);
+  Promise.all([api.getMissions(code), pictures]).then(([list]) => {
     if (id !== missionsLoad || code !== state.code) return;
     missionsData = Array.isArray(list) ? list : [];
     drawMissionsList();

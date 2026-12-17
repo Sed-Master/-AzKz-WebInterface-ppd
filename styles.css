@@ -5249,3 +5249,295 @@ textarea,
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Missions: the briefing and the items to deliver come first and stand out */
+.mc-sec-strong {
+  color: var(--akp);
+}
+.mc-brief {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(77, 227, 240, .3);
+  border-left: 3px solid var(--akp);
+  border-radius: 12px;
+  background: rgba(77, 227, 240, .06);
+}
+.mc-brief .mc-sec {
+  margin: 0;
+}
+.mc-brief-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: .95rem;
+  line-height: 1.4;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+.mlist-detail .mc-brief-text,
+#detail .mc-brief-text {
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+}
+.mi-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .03);
+}
+.mi-row.done {
+  border-color: rgba(103, 220, 154, .45);
+}
+.mi-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, .85);
+  font-size: .8rem;
+  font-weight: 800;
+}
+.mi-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mi-info {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.mi-name {
+  font-size: .98rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mi-info small {
+  font-size: .76rem;
+  line-height: 1.3;
+}
+.mi-qty {
+  padding: 4px 10px;
+  border: 1px solid rgba(77, 227, 240, .55);
+  border-radius: 999px;
+  background: rgba(77, 227, 240, .1);
+  color: var(--akp);
+  font-size: .95rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mi-prog {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: .8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mi-prog progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #0b1424;
+  appearance: none;
+}
+.mi-prog progress::-webkit-progress-bar { background: #0b1424; }
+.mi-prog progress::-webkit-progress-value { background: var(--akp); }
+.mi-prog progress::-moz-progress-bar { background: var(--akp); }
+.mi-row.done .mi-prog progress::-webkit-progress-value { background: #67dc9a; }
+.mi-row.done .mi-prog progress::-moz-progress-bar { background: #67dc9a; }
+.mi-row.done .mi-prog span { color: #67dc9a; }
+.mi-pending {
+  grid-column: 1 / -1;
+  font-size: .76rem;
+}
+/* List view: items to deliver and the briefing in the row */
+.mlist-who {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.mlist-deliver {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: .84rem;
+}
+.mlist-lbl {
+  color: var(--muted);
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.mlist-item {
+  padding: 1px 9px;
+  border: 1px solid rgba(77, 227, 240, .4);
+  border-radius: 999px;
+  background: rgba(77, 227, 240, .07);
+  overflow-wrap: anywhere;
+}
+.mlist-item b {
+  color: var(--akp);
+}
+.mlist-brief {
+  display: -webkit-box;
+  max-width: 60ch;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: .82rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.mlist-main {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+/* ======================================================================
+   Missions window, variant A: the secondary text behind an (i), and more room inside each item
+   ====================================================================== */
+.mc-brief {
+  display: block;
+  margin: 0;
+  padding: 8px 12px;
+}
+.mc-brief-text {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.mlist-detail .mc-brief-text {
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+}
+.mc-items {
+  gap: 8px;
+}
+.mi-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 10px;
+  padding: 10px 12px;
+}
+.mi-main {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+.mi-name {
+  overflow-wrap: break-word;
+}
+.mi-qty {
+  padding: 1px 10px;
+  font-size: .85rem;
+}
+.mi-row > progress {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #0b1424;
+  appearance: none;
+}
+.mi-row > progress::-webkit-progress-bar { background: #0b1424; }
+.mi-row > progress::-webkit-progress-value { background: var(--akp); }
+.mi-row > progress::-moz-progress-bar { background: var(--akp); }
+.mi-row.done > progress::-webkit-progress-value { background: #67dc9a; }
+.mi-row.done > progress::-moz-progress-bar { background: #67dc9a; }
+.mi-inf {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: #0d1726;
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.mi-inf:hover,
+.mi-inf[aria-expanded="true"] {
+  border-color: var(--akp);
+  color: var(--akp);
+}
+.mi-inf.warn {
+  border-color: rgba(240, 179, 35, .6);
+  color: #f0b323;
+}
+.mi-det {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.35;
+}
+.mrw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mrw-tile strong {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.mrw-tile .mi-det {
+  margin-top: 4px;
+}
+.mc-rules {
+  display: grid;
+  gap: 6px;
+}
+button.mtag.more {
+  min-height: 0;
+  background: transparent;
+  cursor: pointer;
+}
+button.mtag.more[aria-expanded="true"] {
+  border-color: var(--akp);
+  color: var(--akp);
+}
+@media (max-width: 700px) {
+  .mi-inf {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    font-size: .9rem;
+  }
+  button.mtag.more {
+    min-height: 32px;
+  }
+}
