@@ -11,7 +11,8 @@
 //   in a comment here where it is needed). A call to a function that is not installed fails softly with a message.
 //
 // MAP OF THIS FILE (search the section titles, they start with "// ----------"):
-//   Session / Discord sign-in / Manual sign-in  keepSession, accessToken, rpc, startLogin, finishLogin, manualLogin
+//   Session / Discord sign-in / Manual sign-in  keepSession, accessToken, rpc (bundles reads, patch 17), rpcDirect,
+//                                                startLogin, finishLogin, manualLogin
 //   Data                                         api.* : one wrapper per server function (the only place with names)
 //   Admin lists as tables                        dtTable, dtRow, dtCell, fillTable + the row builders of Shop listings,
 //                                                Events, Members, Open requests, Deliveries, aUEC to pay, Missions
@@ -136,8 +137,68 @@ async function accessToken(marker) {
   return session.access_token;
 }
 
-const rpc = async (marker, name, args) =>
+// Every request to a server function, alone. rpc() below decides whether it travels alone or with others.
+const rpcDirect = async (marker, name, args) =>
   call('/rest/v1/rpc/' + name, { body: args || {}, token: await accessToken(marker) });
+// ---------- Patch 17: requests asked at the same moment travel together (needs patch_17_bundle.sql) ----------
+// Read requests without arguments asked within 10 ms of each other go to the server in ONE request (portal_bundle),
+// which runs each function as the signed-in user and answers all of them. Every caller still gets its own answer or
+// its own error, exactly as before. Without the patch in the database, or for anything else (actions, requests with
+// arguments), every request goes alone, as before.
+const RPC_BUNDLE_PARTS = new Set([
+  'me', 'wallet', 'missions_list', 'my_sales', 'my_requests', 'my_party_loot', 'member_events', 'latest_shop',
+  'my_auec_payouts', 'my_notifications', 'feature_switches', 'conversion_options', 'member_list',
+  'vault_totals', 'vault_restock', 'buy_list', 'pending_sales', 'pending_party_loot', 'admin_portal_settings',
+  'admin_catalog', 'item_auec_prices', 'item_vault_groups', 'restock_status', 'item_qualities', 'item_priority_levels',
+  'item_image_list', 'event_image_list', 'admin_events', 'admin_posts', 'admin_missions', 'mission_stats',
+  'admin_inventory', 'inventory_holders', 'inventory_holder_options', 'inventory_cleanup_list', 'admin_members',
+  'game_links_list', 'admin_ledger', 'admin_conversion_settings', 'admin_conversions', 'admin_requests', 'admin_log_list',
+]);
+const RPC_BUNDLE_WAIT = 10; // ms: requests asked in this window travel together
+let rpcBundleOn = true;     // turned off for this page load if the database does not have portal_bundle
+let rpcBatch = null;
+const rpc = (marker, name, args) => {
+  const plain = !args || (typeof args === 'object' && !Object.keys(args).length);
+  if (!rpcBundleOn || !plain || !RPC_BUNDLE_PARTS.has(name)) return rpcDirect(marker, name, args);
+  if (rpcBatch && rpcBatch.marker !== marker) rpcSendBatch(); // another session: never mixed
+  if (!rpcBatch) {
+    rpcBatch = { marker, parts: new Map() };
+    rpcBatch.timer = setTimeout(rpcSendBatch, RPC_BUNDLE_WAIT);
+  }
+  if (!rpcBatch.parts.has(name)) rpcBatch.parts.set(name, []);
+  const waiters = rpcBatch.parts.get(name); // the same function asked twice: one answer for both
+  return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
+};
+function rpcSendBatch() {
+  const batch = rpcBatch;
+  if (!batch) return;
+  rpcBatch = null;
+  clearTimeout(batch.timer);
+  const names = [...batch.parts.keys()];
+  const settle = (name, fn) => batch.parts.get(name).forEach(fn);
+  const alone = name => rpcDirect(batch.marker, name)
+    .then(value => settle(name, w => w.resolve(value)), err => settle(name, w => w.reject(err)));
+  if (names.length === 1) { alone(names[0]); return; }
+  rpcDirect(batch.marker, 'portal_bundle', { p_parts: names }).then(res => {
+    const data = (res && res.data) || {};
+    const errors = (res && res.errors) || {};
+    names.forEach(name => {
+      if (Object.prototype.hasOwnProperty.call(data, name)) settle(name, w => w.resolve(data[name]));
+      else if (errors[name] && errors[name] !== 'missing' && errors[name] !== 'not allowed') {
+        const message = String(errors[name]).replace(/Sell to Org/g, 'Add to Vault');
+        settle(name, w => w.reject(new Error(message)));
+      } else alone(name); // not in this database, or needs arguments here: asked alone, as before
+    });
+  }, err => {
+    if (/could not find the function/i.test(err.message)) { // patch 17 is not installed
+      rpcBundleOn = false;
+      names.forEach(alone);
+      return;
+    }
+    names.forEach(name => settle(name, w => w.reject(err)));
+  });
+}
+
 
 // ---------- Discord sign-in through Supabase (PKCE) ----------
 const base64Url = bytes => btoa(String.fromCharCode(...bytes))
