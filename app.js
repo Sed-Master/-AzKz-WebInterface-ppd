@@ -362,9 +362,26 @@ let renderId = 0;
 // User text is always inserted as text, never as HTML.
 // Set further down (section "Page changes"): the fade between pages and Admin tabs.
 var PAGE_MOTION = null;
-// The placeholder of a list while its data loads.
 // The placeholder of a list while its data loads. When the data replaces it, the list fades in (section "Page changes").
 const loadingNode = () => el('p', 'Loading…', 'muted loading-line');
+// Runs fn once the calls stop for ms (search boxes: the list is drawn once the typing pauses, not on every key).
+const debounce = (fn, ms) => { let timer; return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); }; };
+// Draws a list again, but never under the user's cursor: while they type or choose inside it (or its priority menu
+// is open), it waits until they leave it.
+function whenFree(box, stillCurrent, draw) {
+  const busy = () => {
+    const a = document.activeElement;
+    return !!(a && box.contains(a) && a.matches('input, select, textarea')) || !!(typeof prioMenuEl !== 'undefined' && prioMenuEl);
+  };
+  if (!busy()) { draw(); return; }
+  const later = () => setTimeout(() => {
+    if (!stillCurrent()) { box.removeEventListener('focusout', later); return; }
+    if (busy()) return;
+    box.removeEventListener('focusout', later);
+    draw();
+  }, 0);
+  box.addEventListener('focusout', later);
+}
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -529,6 +546,7 @@ function memberRow(m) {
       await rpc(code, 'admin_set_handle', { p_profile_id: m.id, p_handle: value, p_reason: reason.value });
       if (code !== state.code) return;
       $('status').textContent = `Handle changed: ${m.handle} is now ${value}.`;
+      holderOptionsAt = 0; // the holders list shows handles
       if (m.is_me) refreshUser();
       render();
     } catch (err) {
@@ -805,11 +823,16 @@ function drawAdminMissions() {
 // Patch 12: switches that are changed only in the SQL Editor (the page only reads them) and the org account.
 let portalSettings = { admin_self_review: false, admin_self_grant: false, admin_self_conversion: false, org_id: null, org_handle: '' };
 let portalSettingsReady = false;
+// They change only from the SQL Editor: asked at most every 5 minutes, and once for everybody who asks at the same time.
+let portalSettingsAt = 0;
+let portalSettingsLoading = null;
 async function loadPortalSettings(code) {
   if (!code || !(state.user && state.user.is_admin)) return portalSettings;
+  if (portalSettingsReady && Date.now() - portalSettingsAt < 300000) return portalSettings;
+  if (!portalSettingsLoading) portalSettingsLoading = rpc(code, 'admin_portal_settings').finally(() => { portalSettingsLoading = null; });
   try {
-    const s = await rpc(code, 'admin_portal_settings');
-    if (code === state.code && s) { portalSettings = { ...portalSettings, ...s }; portalSettingsReady = true; }
+    const s = await portalSettingsLoading;
+    if (code === state.code && s) { portalSettings = { ...portalSettings, ...s }; portalSettingsReady = true; portalSettingsAt = Date.now(); }
   } catch (err) { /* before patch 12: everything stays as before */ }
   return portalSettings;
 }
@@ -1336,7 +1359,7 @@ function renderShop() {
   if (custom) { ++renderId; return; }
   if (admin) { renderAdmin(); return; }
   if (reviewing) {
-    refreshUser();
+    refreshUserSoon();
     // The vault totals carry the quality each item asks for, so a reviewer can check it on every line.
     renderReviewTable();
     return;
@@ -1627,11 +1650,13 @@ function fillHolderSelect(selected) {
   holderSelect.value = selected || '';
 }
 const defaultHolder = () => (holderOptions.find(o => o.is_me) || {}).id || '';
+let holderOptionsAt = 0; // when holderOptions was loaded (they change only when an admin joins, leaves or changes handle)
 async function loadHolderOptions(code) {
   try {
     const list = await rpc(code, 'inventory_holder_options');
     if (code !== state.code) return;
     holderOptions = list;
+    holderOptionsAt = Date.now();
     // Keep the current choice; a new row starts with the admin who is saving it.
     fillHolderSelect(holderSelect.value || (editing ? '' : defaultHolder()));
   } catch (err) {
@@ -1794,6 +1819,7 @@ function listColControl() {
   $('admin-inventory-list').before(vaultSummary, bar);
   drawListCols();
 })();
+const showVaultSoon = debounce(() => { vaultClosed.clear(); showVault(); }, 150);
 const vaultFiltering = () => !!(vaultSearch.value.trim() || vaultHolderFilter.value || vaultPlaceFilter.value || vaultAttention.checked);
 function fillVaultFilters() {
   const keepHolder = vaultHolderFilter.value;
@@ -1865,8 +1891,13 @@ function showVault() {
     const warn = all.filter(vaultNeedsCheck).length;
     const isOpen = filtering ? !vaultClosed.has(key) : vaultOpen.has(key);
     const list = el('div', undefined, 'vrows');
-    list.append(listHeader(['Held by', 'Location', 'Stock', 'Unit cost', 'Notes', ''], [2, 3]),
-      ...rows.slice().sort((a, b) => Number(b.stock) - Number(a.stock)).map(vaultRowNode));
+    // The rows of a closed group are only built when it is opened (a big vault draws much faster).
+    const fillRows = () => {
+      if (list.childElementCount) return;
+      list.append(listHeader(['Held by', 'Location', 'Stock', 'Unit cost', 'Notes', ''], [2, 3]),
+        ...rows.slice().sort((a, b) => Number(b.stock) - Number(a.stock)).map(vaultRowNode));
+    };
+    if (isOpen) fillRows();
     const group = vaultGroup(first.item_name,
       `${first.category || ''} · ${plural(new Set(all.map(r => r.holder_id || '')).size, 'holder', 'holders')} · ` +
       plural(new Set(all.map(vaultPlace)).size, 'location', 'locations'),
@@ -1877,7 +1908,9 @@ function showVault() {
         const filteringNow = vaultFiltering();
         const set = filteringNow ? vaultClosed : vaultOpen;
         if (set.has(key)) set.delete(key); else set.add(key);
-        toggleGroup(group, filteringNow ? !vaultClosed.has(key) : vaultOpen.has(key));
+        const nowOpen = filteringNow ? !vaultClosed.has(key) : vaultOpen.has(key);
+        if (nowOpen) fillRows();
+        toggleGroup(group, nowOpen);
         drawVaultFold();
       }, list);
     groups.push(group);
@@ -1911,7 +1944,7 @@ async function renderVaultAdmin(code) {
   }
 }
 [vaultSearch, vaultHolderFilter, vaultPlaceFilter, vaultAttention].forEach(input => {
-  input.addEventListener('input', () => { vaultClosed.clear(); showVault(); });
+  input.addEventListener('input', () => { if (input === vaultSearch) showVaultSoon(); else { vaultClosed.clear(); showVault(); } });
   input.addEventListener('change', () => { vaultClosed.clear(); showVault(); });
 });
 // Expand all / Collapse all: each is off when it has nothing to do (counted on the groups on screen).
@@ -2254,6 +2287,7 @@ cleanupSubmit.onclick = async () => {
     $('status').textContent = result.status === 'done'
       ? `Cleanup done: ${plural(deleted, 'vault row', 'vault rows')} deleted.`
       : 'Cleanup sent. It runs when another admin approves it.';
+    catalogLoadedAt = 0;
     render();
   } catch (err) {
     if (code === state.code) $('status').textContent = 'Not sent: ' + err.message;
@@ -2520,7 +2554,8 @@ function vaultCard(x, r) {
   if (add) row.append(add); else row.classList.add('noadd');
   return row;
 }
-$('vault-q').addEventListener('input', () => { vaultFilter(vaultView.group).q = $('vault-q').value; drawVault(); $('vault-q').focus(); });
+const drawVaultSoon = debounce(() => { drawVault(); $('vault-q').focus(); }, 150);
+$('vault-q').addEventListener('input', () => { vaultFilter(vaultView.group).q = $('vault-q').value; drawVaultSoon(); });
 $('vault-type').addEventListener('change', () => { vaultFilter(vaultView.group).type = $('vault-type').value; drawVault(); });
 $('vault-sort').addEventListener('change', () => { vaultFilter(vaultView.group).sort = $('vault-sort').value; drawVault(); });
 $('vault-buying').addEventListener('change', () => { vaultFilter(vaultView.group).buying = $('vault-buying').checked; drawVault(); });
@@ -2947,7 +2982,7 @@ async function toggleBuying(entry, button) {
     // The open form would now hold an outdated copy of this item.
     if (editingEntry && editingEntry.id === id) resetCatalogForm();
     $('status').textContent = 'Item saved.';
-    renderAdmin();
+    await refreshCatalogRows(code);
   } catch (err) {
     if (code === state.code) $('status').textContent = 'Not saved: ' + err.message;
     button.disabled = false;
@@ -2963,7 +2998,8 @@ async function setItemPriority(entry, level, button) {
     // The open form would now hold an outdated copy of this item.
     if (editingEntry && editingEntry.id === entry.id) resetCatalogForm();
     $('status').textContent = `Priority P${level} saved.`;
-    renderAdmin();
+    catalogLevels.set(String(entry.id), Number(level));
+    await refreshCatalogRows(code);
   } catch (err) {
     if (code === state.code) $('status').textContent = 'Not saved: ' + err.message;
     button.disabled = false;
@@ -2977,7 +3013,7 @@ async function togglePriority(entry, button) {
     await api.setPriority(code, entry.id, !entry.priority);
     if (code !== state.code) return;
     $('status').textContent = entry.priority ? 'Priority removed.' : 'Priority set.';
-    renderAdmin();
+    await refreshCatalogRows(code);
   } catch (err) {
     if (code === state.code) $('status').textContent = 'Not saved: ' + err.message;
     button.disabled = false;
@@ -3072,14 +3108,21 @@ function showCatalog() {
     const buying = all.filter(c => c.buying).length;
     const noPrice = all.filter(c => c.active && c.akp_price === null && !catalogAuec.has(String(c.id))).length;
     const list = el('div', undefined, 'vrows catalog');
-    list.append(listHeader(['Item', 'Price', 'Status', ''], [1]), ...items.map(catalogRow));
     const key = 'cat:' + category;
+    // The rows of a closed category are only built when it is opened.
+    const fillRows = () => {
+      if (!list.childElementCount) list.append(listHeader(['Item', 'Price', 'Status', ''], [1]), ...items.map(catalogRow));
+    };
+    const isOpen = filtering ? !catalogShut.has(key) : catalogOpen.has(key);
+    if (isOpen) fillRows();
     const group = vaultGroup(category, `${plural(all.length, 'item', 'items')} · ${buying} buying`, '',
       filtering && items.length !== all.length ? `${items.length} of ${all.length} shown` : '',
-      noPrice ? noPrice + ' without price' : '', filtering ? !catalogShut.has(key) : catalogOpen.has(key), () => {
+      noPrice ? noPrice + ' without price' : '', isOpen, () => {
         const set = filtering ? catalogShut : catalogOpen;
         if (set.has(key)) set.delete(key); else set.add(key);
-        toggleGroup(group, filtering ? !catalogShut.has(key) : catalogOpen.has(key));
+        const nowOpen = filtering ? !catalogShut.has(key) : catalogOpen.has(key);
+        if (nowOpen) fillRows();
+        toggleGroup(group, nowOpen);
         drawCatalogFold();
       }, list);
     return group;
@@ -3355,28 +3398,58 @@ importTemplate.onclick = () => {
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 };
 // Loads the item list for both the inventory selector and the Item list tab.
-async function loadAdminCatalog(code) {
-  const entries = await api.getAdminCatalog(code);
+// The item list in memory is shared by Item list, Inventory (form and Patch cleanup), the mission form and Images.
+// Asked again when it is older than a minute (force: always), and once for everybody who asks at the same time.
+let catalogLoadedAt = 0;
+let catalogLoading = null;
+const CATALOG_FRESH = 60000;
+async function loadAdminCatalog(code, force) {
+  if (!force && adminCatalog.length && Date.now() - catalogLoadedAt < CATALOG_FRESH) return adminCatalog;
+  if (!catalogLoading) catalogLoading = api.getAdminCatalog(code).finally(() => { catalogLoading = null; });
+  const entries = await catalogLoading;
   if (code !== state.code) return null;
+  catalogLoadedAt = Date.now();
   adminCatalog = entries;
   $('category-options').replaceChildren(
     ...[...new Set(entries.map(c => c.category))].sort().map(name => new Option(name)));
   fillInventorySelect($('inventory-form').elements.catalog_item_id.value);
   return entries;
 }
+// What the Item list shows next to each item (aUEC price, group, minimum stock, quality, priority).
+let catalogAuxReady = false;
+const catalogSig = () => JSON.stringify([adminCatalog, [...catalogAuec], [...catalogGroups], [...catalogMin], [...catalogQuality],
+  [...catalogLevels], prioReady]);
+// The list is drawn at once from memory (from the second visit), and asked again in the background: it is drawn
+// again only if something changed, and never while the admin is using it.
 async function renderCatalog(code) {
   const box = $('admin-catalog-list');
-  if (!box.children.length) box.replaceChildren(loadingNode());
+  const had = adminCatalog.length && catalogAuxReady;
+  if (had) showCatalog(); else if (!box.children.length) box.replaceChildren(loadingNode());
+  const before = had ? catalogSig() : null;
   try {
     const prices = Promise.all([loadAuecPrices(code), loadVaultGroups(code), loadRestock(code), loadQualities(code), loadPriorityLevels(code)]);
-    if (!await loadAdminCatalog(code)) return;
+    if (!await loadAdminCatalog(code, true)) return;
     await prices;
     if (code !== state.code) return;
-    if (adminCatalog.length) showCatalog();
-    else box.replaceChildren(el('p', 'Nothing here yet', 'muted'));
+    catalogAuxReady = true;
+    if (!adminCatalog.length) { box.replaceChildren(el('p', 'Nothing here yet', 'muted')); return; }
+    if (before && before === catalogSig()) return;
+    whenFree(box, () => code === state.code && state.tab === 'admin_items', showCatalog);
   } catch (err) {
-    if (code === state.code) box.replaceChildren(el('p', 'Could not load: ' + err.message));
+    if (code !== state.code) return;
+    if (had) $('status').textContent = 'Could not refresh the Item list: ' + err.message;
+    else box.replaceChildren(el('p', 'Could not load: ' + err.message));
   }
+}
+// After Start / Stop buying or a priority change: only the item list is asked again (1 request), not everything.
+async function refreshCatalogRows(code) {
+  try {
+    await loadAdminCatalog(code, true);
+  } catch (err) {
+    if (code === state.code) $('status').textContent = err.message;
+    return;
+  }
+  if (code === state.code && state.tab === 'admin_items') showCatalog();
 }
 const catalogFiltering = () => !!$('catalog-search').value.trim() || $('catalog-filter').value !== 'all';
 const catalogKeys = () => [...new Set(adminCatalog.map(c => 'cat:' + (c.category || 'Other')))];
@@ -3400,7 +3473,7 @@ catalogCollapse.onclick = () => {
   if (catalogFiltering()) catalogKeys().forEach(k => catalogShut.add(k)); else catalogOpen.clear();
   showCatalog();
 };
-$('catalog-search').oninput = () => { catalogShut.clear(); showCatalog(); };
+$('catalog-search').oninput = debounce(() => { catalogShut.clear(); showCatalog(); }, 150);
 $('catalog-filter').onchange = () => { catalogShut.clear(); showCatalog(); };
 $('catalog-new').onclick = resetCatalogForm;
 $('catalog-form').elements.active.onchange = e => {
@@ -3508,7 +3581,7 @@ function renderAdmin() {
   if (state.tab === 'admin_inventory') {
     loadPortalSettings(code).then(() => { if (code === state.code && holderOptions.length) fillHolderSelect(holderSelect.value); });
     renderVaultAdmin(code);
-    loadHolderOptions(code);
+    if (!holderOptions.length || Date.now() - holderOptionsAt > 120000) loadHolderOptions(code);
     loadCleanups(code);
     loadAdminCatalog(code).then(() => showCleanup()).catch(err => {
       if (code === state.code) $('status').textContent = err.message;
@@ -4461,8 +4534,8 @@ function addMissionLine(line) {
 }
 async function loadMissionItems(code) {
   try {
-    const entries = await api.getAdminCatalog(code);
-    if (code !== state.code) return;
+    const entries = await loadAdminCatalog(code);
+    if (!entries || code !== state.code) return;
     missionOptions = entries;
     $('mission-lines').querySelectorAll('select').forEach(s => missionItemOptions(s, s.value));
   } catch (err) {
@@ -5354,8 +5427,12 @@ function updateHeader() {
   if (state.view === 'shop') updateTabs();
 }
 // Reloads balance, permissions and the pending counter.
+// Browsing asks for them at most every 30 s; an action that changes them calls refreshUser() directly.
+let userRefreshedAt = 0;
+function refreshUserSoon() { if (Date.now() - userRefreshedAt >= 30000) refreshUser(); }
 async function refreshUser() {
   const code = state.code;
+  userRefreshedAt = Date.now();
   try {
     const user = await api.me(code);
     if (code !== state.code) return;
@@ -6223,7 +6300,7 @@ document.addEventListener('click', e => {
   render();
   // Counters update while browsing; the review tab already refreshes on its own.
   const selfRefreshing = state.view === 'shop' && state.tab === 'review';
-  if (state.user && !selfRefreshing) refreshUser();
+  if (state.user && !selfRefreshing) refreshUserSoon();
 });
 // The balance in the header opens the wallet.
 $('who').onclick = openWallet;
@@ -6273,6 +6350,8 @@ $('logout').onclick = () => {
   // Also ends the session on the server.
   if (state.code) api.logout(state.code).catch(() => { /* it expires by itself */ });
   state.code = state.user = null;
+  catalogLoadedAt = 0; catalogLoading = null; catalogAuxReady = false;
+  portalSettingsAt = 0; portalSettingsLoading = null; holderOptionsAt = 0; userRefreshedAt = 0;
   auecPending = 0; auecPendingKnown = false;
   adminCatalog = [];
   holderOptions = [];
@@ -7355,6 +7434,11 @@ function backgroundKey() {
     showStill(key, id);
     if (!paused) loadClip(key);
   };
+  // A tab in the background does not spend CPU / GPU on the video.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) video.pause();
+    else if (!paused && video.getAttribute('src')) video.play().catch(() => {});
+  });
   toggle.onclick = () => {
     paused = !paused;
     try { localStorage.setItem('portal_motion', paused ? 'off' : 'on'); } catch (e) { /* ignore */ }
@@ -7484,33 +7568,15 @@ function backgroundKey() {
     anim.onfinish = () => { d.__fold = null; d.style.removeProperty('overflow'); d.open = false; };
   }, true);
 
-  // The phone menu opens with a class, not with "hidden".
-  const nav = $('nav');
-  const navMenu = () => window.matchMedia('(max-width: 700px)').matches;
-
+  // Only "hidden" and "open" are watched in the whole page (class changes happen all the time and are not needed).
   const obs = new MutationObserver(records => {
     if (reduced()) return;
     records.forEach(r => {
       const node = r.target;
-      if (r.attributeName === 'open' && node.tagName === 'DETAILS') {
-        if (node.open) openDetails(node);
+      if (r.attributeName === 'open') {
+        if (node.tagName === 'DETAILS' && node.open) openDetails(node);
         return;
       }
-      if (r.attributeName === 'class' && node === nav) {
-        if (!navMenu()) return;
-        const isOpen = nav.classList.contains('open');
-        const was = /(^|\s)open(\s|$)/.test(r.oldValue || '');
-        if (isOpen && !was) open(nav, 'pop');
-        else if (!isOpen && was) {
-          stop(nav);
-          nav.style.setProperty('display', 'flex', 'important');
-          const anim = nav.animate([...POP].reverse(), { duration: 120, easing: 'ease-in' });
-          nav.__fold = anim;
-          anim.onfinish = () => { if (nav.__fold === anim) { nav.__fold = null; nav.style.removeProperty('display'); } };
-        }
-        return;
-      }
-      if (r.attributeName !== 'hidden') return;
       const kind = kindOf(node);
       if (!kind || !node.isConnected) return;
       const nowHidden = node.hasAttribute('hidden');
@@ -7520,7 +7586,28 @@ function backgroundKey() {
     });
     obs.takeRecords(); // the changes made here to measure are not animations
   });
-  obs.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'open', 'class'] });
+  obs.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'open'] });
+
+  // The phone menu opens with a class: only that element's class is watched.
+  const nav = $('nav');
+  const navMenu = () => window.matchMedia('(max-width: 700px)').matches;
+  if (nav) {
+    new MutationObserver(records => {
+      if (reduced() || !navMenu()) return;
+      const r = records[records.length - 1];
+      const isOpen = nav.classList.contains('open');
+      const was = /(^|\s)open(\s|$)/.test(records[0].oldValue || '');
+      if (isOpen && !was) open(nav, 'pop');
+      else if (!isOpen && was) {
+        stop(nav);
+        nav.style.setProperty('display', 'flex', 'important');
+        const anim = nav.animate([...POP].reverse(), { duration: 120, easing: 'ease-in' });
+        nav.__fold = anim;
+        anim.onfinish = () => { if (nav.__fold === anim) { nav.__fold = null; nav.style.removeProperty('display'); } };
+      }
+      void r;
+    }).observe(nav, { attributes: true, attributeOldValue: true, attributeFilter: ['class'] });
+  }
 })();
 
 // ---------- Page changes: a short, clean fade when the page or the Admin tab changes ----------
@@ -8856,7 +8943,7 @@ try {
         const usage = new Map();
         const note = (url, what) => { if (url) { const k = String(url).trim(); (usage.get(k) || usage.set(k, []).get(k)).push(what); } };
         usageKnown = true;
-        const [cat, evs, posts] = await Promise.allSettled([api.getAdminCatalog(code), api.getAdminEvents(code), api.getAdminPosts(code)]);
+        const [cat, evs, posts] = await Promise.allSettled([loadAdminCatalog(code).then(x => x || []), api.getAdminEvents(code), api.getAdminPosts(code)]);
         if (id !== galleryLoad || code !== state.code) return;
         if ([cat, evs, posts].some(r => r.status === 'rejected')) usageKnown = false;
         if (cat.status === 'fulfilled') cat.value.forEach(i => note(i.image_url, 'Item: ' + (i.item_name || i.name)));
