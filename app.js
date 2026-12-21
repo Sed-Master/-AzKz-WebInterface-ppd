@@ -4129,9 +4129,7 @@ function goalRow(m, i, forMember) {
     row.append(el('small', `Missing ${amount(m.missing)} ${i.unit}` + (hasPrice(i.price)
       ? ` · The Org pays ${amount(i.price)} AKP per ${i.unit === 'SCU' ? 'SCU' : 'unit'}` : ''), 'muted'));
   } else if (forMember === true) {
-    row.append(el('small', (i.price === null || i.price === undefined ? 'No price set'
-      : `${amount(i.price)} AKP per ${i.unit === 'SCU' ? 'SCU' : 'unit'}`) +
-      ` · You delivered ${amount(i.mine)} ${i.unit}`, 'muted'));
+    row.append(el('small', itemPriceText(i) + ` · You delivered ${amount(i.mine)} ${i.unit}`, 'muted'));
   }
   return row;
 }
@@ -4233,9 +4231,10 @@ function missionInfo(label, text) {
 // The two reward boxes. Null when the mission pays nothing that can be shown.
 function missionRewardTiles(m) {
   const items = missionItemsAkp(m);
+  const itemsAuec = missionItemsAuec(m);
   const akp = Number(m.reward_akp || 0);
   const auec = Number(m.reward_auec || 0);
-  if (!items && !akp && !auec) return null;
+  if (!items && !itemsAuec && !akp && !auec) return null;
   const individual = isIndividual(m);
   const tile = (label, value, cls, sub) => {
     const t = el('div', undefined, 'mrw-tile');
@@ -4251,10 +4250,14 @@ function missionRewardTiles(m) {
     return t;
   };
   const box = el('div', undefined, 'mrw');
-  box.append(items
-    ? tile('Items', formatNumber(items.total) + ' AKP', 'akp',
-      (individual ? 'Per member' : 'Up to, for every delivery') + (items.all ? '' : ' · items without a price are not counted'))
-    : tile('Items', '—', 'muted', 'No item has a price'));
+  // The items: their AKP and, for the items that only have an aUEC price, that aUEC as an extra ("300 AKP + 12,000 aUEC").
+  if (items || itemsAuec) {
+    const text = [items ? formatNumber(items.total) + ' AKP' : '', itemsAuec ? auecText(itemsAuec.total) : ''].filter(Boolean).join(' + ');
+    const unpriced = (m.items || []).some(i => !hasPrice(i.price) && !isAuecOnly(i));
+    box.append(tile('Items', text, items ? 'akp' : 'gold',
+      (individual ? 'Per member' : 'Up to, for every delivery') + (itemsAuec ? ' · the aUEC of the aUEC-only items are paid in game' : '') +
+      (unpriced ? ' · items without a price are not counted' : '')));
+  } else box.append(tile('Items', '—', 'muted', 'No item has a price'));
   const money = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) : ''].filter(Boolean).join(' + ');
   const when = individual ? (m.repeatable ? 'Each completion' : 'Once, on completion')
     : m.completed_at ? '✓ Paid'
@@ -4284,11 +4287,12 @@ function missionItemLine(m, i) {
   const target = Number(i.target) || 1;
   const done = taken && delivered >= target;
   const tip = [hasPrice(i.price) ? `${amount(i.price)} AKP per ${perUnit(i.unit)} · ${formatNumber(lineValue(i.target, i.price))} AKP total`
-    : 'No price set: not paid in AKP',
+    : isAuecOnly(i) ? `${formatNumber(i.price_auec)} aUEC per ${perUnit(i.unit)} · ${formatNumber(lineAuec(i.target, i.price_auec))} aUEC total · paid in game, no AKP`
+      : 'No price set: nobody can deliver it',
   !taken ? 'Take the mission to start' : `${amount(delivered)} / ${amount(i.target)} delivered`,
   pending ? `${qtyText(pending, i.unit)} waiting for an admin` : ''].filter(Boolean).join(' · ');
   const [info, detail] = missionInfo('Details of ' + i.name, tip);
-  if (!hasPrice(i.price)) info.classList.add('warn');
+  if (!hasPrice(i.price) && !isAuecOnly(i)) info.classList.add('warn'); // only an item with no price at all is a warning
   row.append(missionItemThumb(i), main, info);
   if (taken) {
     if (done) row.classList.add('done');
@@ -4440,11 +4444,14 @@ function missionListRow(m) {
     progress.append(bar, el('span', pct + '%'));
   }
   const itemsAkp = missionItemsAkp(m);
+  const itemsAuec = missionItemsAuec(m);
   const akp = Number(m.reward_akp || 0);
   const auec = Number(m.reward_auec || 0);
   const bonus = [akp ? formatNumber(akp) + ' AKP' : '', auec ? auecText(auec) : ''].filter(Boolean).join(' + ');
-  const reward = dtTwo(el('strong', itemsAkp ? formatNumber(itemsAkp.total) + ' AKP' : '—', itemsAkp ? 'akp' : 'muted'),
-    bonus ? '+ ' + bonus + ' bonus' : '');
+  // AKP of the items first; their aUEC (aUEC-only items) go under it, or alone when there is no AKP at all.
+  const rewardMain = itemsAkp ? formatNumber(itemsAkp.total) + ' AKP' : itemsAuec ? auecText(itemsAuec.total) : '—';
+  const rewardSub = [itemsAkp && itemsAuec ? '+ ' + auecText(itemsAuec.total) + ' items' : '', bonus ? '+ ' + bonus + ' bonus' : ''].filter(Boolean).join(' ');
+  const reward = dtTwo(el('strong', rewardMain, itemsAkp ? 'akp' : itemsAuec ? 'gold' : 'muted'), rewardSub);
   const open = el('button', 'Details');
   open.setAttribute('aria-expanded', 'false');
   const row = dtRow([dtCell(who, 'dt-main'), dtCell(el('span', ends, endsCls), 'dt-nowrap', m.ends_at ? dateText(m.ends_at) : ''),
@@ -4972,8 +4979,11 @@ function missionItemOptions(select, selected) {
   // Disabled items stay available only in rows that already use them.
   const entries = missionOptions.filter(c => c.active || c.id === selected)
     .sort((a, b) => a.item_name.localeCompare(b.item_name));
+  // Patch 19: an item without an AKP price can be in a mission when it has an aUEC price (its aUEC is paid as an extra).
+  // One without any price cannot be delivered, so the server refuses it: it is marked here before it is chosen.
+  const priceNote = c => (hasPrice(c.akp_price) || !auecReady ? '' : catalogAuec.get(String(c.id)) ? ' · aUEC only' : ' · NO PRICE');
   select.replaceChildren(new Option('Choose an item', ''),
-    ...entries.map(c => new Option(`${c.item_name} (${c.category}, ${c.unit})`, c.id)));
+    ...entries.map(c => new Option(`${c.item_name} (${c.category}, ${c.unit})${priceNote(c)}`, c.id)));
   // Keep the saved choice even while the list is still loading.
   if (selected && !entries.some(c => c.id === selected)) select.append(new Option('Loading item…', selected));
   select.value = selected || '';
@@ -5000,7 +5010,8 @@ function addMissionLine(line) {
 }
 async function loadMissionItems(code) {
   try {
-    const entries = await loadAdminCatalog(code);
+    // The aUEC prices are asked too (one request with the item list), to mark the items that have no AKP price.
+    const [entries] = await Promise.all([loadAdminCatalog(code), loadAuecPrices(code)]);
     if (!entries || code !== state.code) return;
     missionOptions = entries;
     $('mission-lines').querySelectorAll('select').forEach(s => missionItemOptions(s, s.value));
@@ -7083,6 +7094,18 @@ const auecText = n => formatNumber(n) + ' aUEC';
 // ---------- Missions: reward lines and the progress of an individual mission ----------
 // Under the title: the AKP the items pay (target x Add to Vault price, members see the prices) and the bonus.
 // A mission with neither shows nothing.
+// Patch 19: an item with NO AKP price but with an aUEC price can be part of a mission. Delivering it pays its aUEC value in
+// game (Admin > aUEC to pay), on top of the reward of the mission. It adds no AKP (nor to a "Proportional" split).
+// price_auec comes with every item of missions_list once patch_19_mission_items_auec.sql is installed.
+const isAuecOnly = i => !!i && !hasPrice(i.price) && hasPrice(i.price_auec) && Number(i.price_auec) > 0;
+function missionItemsAuec(m) {
+  const only = (m.items || []).filter(i => isAuecOnly(i) && Number(i.target) > 0);
+  if (!only.length) return null;
+  return { total: only.reduce((sum, i) => sum + lineAuec(i.target, i.price_auec), 0), count: only.length };
+}
+// "25 AKP per unit", "70 aUEC per SCU (paid in game)" or "No price set".
+const itemPriceText = i => (hasPrice(i.price) ? `${amount(i.price)} AKP per ${perUnit(i.unit)}`
+  : isAuecOnly(i) ? `${formatNumber(i.price_auec)} aUEC per ${perUnit(i.unit)} (paid in game)` : 'No price set');
 function missionItemsAkp(m) {
   const priced = (m.items || []).filter(i => hasPrice(i.price) && Number(i.target) > 0);
   if (!priced.length) return null;
@@ -7137,7 +7160,10 @@ function missionRewardPanel(m) {
   const auecBonus = Number(m.reward_auec || 0);
   const hasBonus = !!(akpBonus || auecBonus);
   const priced = items.filter(i => hasPrice(i.price) && Number(i.target) > 0);
-  if (!priced.length && !hasBonus) return null;
+  // Patch 19: the items with only an aUEC price pay that aUEC in game, as an extra.
+  const auecItems = items.filter(i => isAuecOnly(i) && Number(i.target) > 0);
+  const itemsAuec = auecItems.reduce((sum, i) => sum + lineAuec(i.target, i.price_auec), 0);
+  if (!priced.length && !hasBonus && !auecItems.length) return null;
 
   // What every priced item pays, what the member has earned and what is waiting for an admin.
   const lines = priced.map(i => {
@@ -7162,21 +7188,28 @@ function missionRewardPanel(m) {
   if (individual) {
     hero.append(el('small', m.repeatable ? 'Completing it pays, each time' : 'Completing it pays'));
     const totalAkp = itemsAkp + akpBonus;
+    const totalAuec = auecBonus + itemsAuec;
     if (totalAkp) num.append(el('span', formatNumber(totalAkp) + ' AKP', 'akp'));
-    if (totalAkp && auecBonus) num.append(el('span', '+', 'rw-plus'));
-    if (auecBonus) num.append(el('span', auecText(auecBonus), 'gold'));
+    if (totalAkp && totalAuec) num.append(el('span', '+', 'rw-plus'));
+    if (totalAuec) num.append(el('span', auecText(totalAuec), 'gold'));
     sub.textContent = [itemsAkp ? `${formatNumber(itemsAkp)} AKP from the items` : '', akpBonus ? `${formatNumber(akpBonus)} AKP bonus` : '',
-      auecBonus ? 'aUEC paid in game' : ''].filter(Boolean).join(' + ').replace(' + aUEC', ' · aUEC');
+      itemsAuec ? `${formatNumber(itemsAuec)} aUEC from the items` : '', auecBonus ? `${formatNumber(auecBonus)} aUEC bonus` : ''].filter(Boolean).join(' + ') +
+      (totalAuec ? ' · aUEC paid in game' : '');
   } else {
-    hero.append(el('small', itemsAkp ? 'Every approved delivery pays, up to' : (m.completed_at ? 'Completion bonus' : 'Completing the mission pays')));
+    const heroItems = itemsAkp || itemsAuec; // what the deliveries pay: AKP, aUEC (aUEC-only items) or both
+    hero.append(el('small', heroItems ? 'Every approved delivery pays, up to' : (m.completed_at ? 'Completion bonus' : 'Completing the mission pays')));
     if (itemsAkp) num.append(el('span', formatNumber(itemsAkp) + ' AKP', 'akp'));
-    else num.append(el('span', moneyText(akpBonus, auecBonus), 'akp'));
-    if (itemsAkp && hasBonus) {
+    if (itemsAkp && itemsAuec) num.append(el('span', '+', 'rw-plus'));
+    if (itemsAuec) num.append(el('span', auecText(itemsAuec), 'gold'));
+    if (!heroItems) num.append(el('span', moneyText(akpBonus, auecBonus), 'akp'));
+    if (heroItems && hasBonus) {
       const who = m.reward_mode === 'proportional' ? 'a pool, split by the AKP each contributor delivered' : 'for each contributor';
       sub.textContent = `${m.completed_at ? '✓ Bonus paid' : 'Plus the completion bonus'}: ${moneyText(akpBonus, auecBonus)} · ${who}` + (auecBonus ? ' · aUEC paid in game' : '');
-    } else if (!itemsAkp) {
+    } else if (!heroItems) {
       sub.textContent = (m.reward_mode === 'proportional' ? 'a pool, split by the AKP each contributor delivered' : 'for each contributor') +
         (m.completed_at ? ' · paid' : ', when every target is reached');
+    } else if (itemsAuec) {
+      sub.textContent = 'The aUEC of the aUEC-only items are paid in game, on top of the mission reward';
     }
   }
   hero.append(num);
@@ -7213,6 +7246,13 @@ function missionRewardPanel(m) {
     row.append(el('span', individual ? 'Items total' : 'All the items together'), el('span'), el('strong', formatNumber(itemsAkp) + ' AKP', 'akp rw-val'));
     body.append(row);
   }
+  auecItems.forEach(i => {
+    const row = el('div', undefined, 'rw-line');
+    row.append(el('span', i.name),
+      el('span', `${amount(i.target)} ${i.unit} × ${formatNumber(i.price_auec)} aUEC`, 'rw-calc muted'),
+      el('strong', auecText(lineAuec(i.target, i.price_auec)) + ' (paid in game)', 'gold rw-val'));
+    body.append(row);
+  });
   if (hasBonus) {
     const row = el('div', undefined, 'rw-line');
     const when = individual ? (m.repeatable ? 'each time you deliver everything' : 'once, when you deliver everything')
@@ -7224,10 +7264,10 @@ function missionRewardPanel(m) {
   if (individual) {
     const row = el('div', undefined, 'rw-line rw-sumrow');
     row.append(el('span', m.repeatable ? 'Total, each time' : 'Total'), el('span'),
-      el('strong', moneyText(itemsAkp + akpBonus, auecBonus), 'rw-val'));
+      el('strong', moneyText(itemsAkp + akpBonus, auecBonus + itemsAuec), 'rw-val'));
     body.append(row);
   }
-  if (priced.length < items.length) body.append(el('p', 'Items without a price are not counted.', 'muted rw-note'));
+  if (items.some(i => !hasPrice(i.price) && !isAuecOnly(i))) body.append(el('p', 'Items without a price are not counted.', 'muted rw-note'));
   how.append(body);
   box.append(how);
 
@@ -7250,7 +7290,7 @@ function individualGoalRow(m, i, forMember) {
   if (!m.take) {
     label.append(el('span', i.name), el('span', `${amount(i.target)} ${i.unit}` + (forMember === true ? '' : ' per member')));
     row.append(label);
-    if (forMember === true) row.append(el('small', (hasPrice(i.price) ? `${amount(i.price)} AKP per ${perUnit(i.unit)} · ` : '') +
+    if (forMember === true) row.append(el('small', (hasPrice(i.price) || isAuecOnly(i) ? itemPriceText(i) + ' · ' : '') +
       'Take the mission to start', 'muted'));
     return row;
   }
@@ -7266,7 +7306,7 @@ function individualGoalRow(m, i, forMember) {
   row.append(label, bar);
   if (forMember === true) {
     row.append(el('small', 'Your progress' + (pending ? ` · ${qtyText(pending, i.unit)} waiting for an admin` : '') +
-      (hasPrice(i.price) ? ` · ${amount(i.price)} AKP per ${perUnit(i.unit)}` : ''), 'muted'));
+      (hasPrice(i.price) || isAuecOnly(i) ? ' · ' + itemPriceText(i) : ''), 'muted'));
   }
   return row;
 }
