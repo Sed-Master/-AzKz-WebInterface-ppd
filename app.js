@@ -526,8 +526,7 @@ async function fillTable(containerId, load, cols, toRow, empty, cls) {
 // ----- Shop listings -----
 const LISTING_COLS = [{ label: 'Listing' }, { label: 'Type' }, { label: 'Price' }, { sr: 'Actions', cls: 'dt-end' }];
 // ----- Shop listings: edit a service (its own title, description, prices and image) -----
-// The images a listing can use: the ones uploaded in Admin > Images (kind "item"). Kept a minute in memory and asked once
-// for everybody who asks at the same time; an upload refreshes it.
+// The images a listing can use: the ones uploaded in Admin > Images (kind "item").
 let listingImages = [];
 let listingImagesAt = 0;
 let listingImagesLoading = null;
@@ -544,8 +543,10 @@ async function loadListingImages(force) {
 // A selector of uploaded images with a preview, and the upload box of Admin > Images (window.AzKzUploadBox).
 //   start: the custom image now (empty = the one of the service)   fallback: the image of the service
 //   always: show the preview also when the listing uses the image of the service (the editor does; the publish form no)
-// Returns { node, value, set(value, fallback) }; node dispatches "change" when the choice changes.
-function listingImagePicker({ start = '', fallback = '', always = false } = {}) {
+//   lazy: do not ask for the images now; the owner calls refresh() when the picker is shown. The publish form is built
+//         when the page loads, before there is a session, so it must be lazy.
+// Returns { node, value, set(value, fallback), refresh() }; node dispatches "change" when the choice changes.
+function listingImagePicker({ start = '', fallback = '', always = false, lazy = false } = {}) {
   let value = start || '';
   let base = fallback || '';
   const node = el('div', undefined, 'lip');
@@ -570,7 +571,12 @@ function listingImagePicker({ start = '', fallback = '', always = false } = {}) 
   };
   pick.onchange = () => { value = pick.value; draw(); node.dispatchEvent(new Event('change')); };
   node.append(pick, preview, note);
-  if (window.AzKzUploadBox) {
+  // The upload box (Admin > Images) is defined at the end of this file, so it does not exist yet when the publish form
+  // is built: it is created the first time the picker is shown and the box is there.
+  let uploadReady = false;
+  const ensureUpload = () => {
+    if (uploadReady || !window.AzKzUploadBox) return;
+    uploadReady = true;
     const upload = window.AzKzUploadBox('item', async url => {
       await loadListingImages(true).catch(() => null);
       value = url;
@@ -581,11 +587,17 @@ function listingImagePicker({ start = '', fallback = '', always = false } = {}) 
     const more = el('details', undefined, 'lip-up');
     more.append(el('summary', 'Upload a new image'), upload.box);
     node.append(more);
-  }
+  };
+  // Asks for the uploaded images (always fresh: an image uploaded a moment ago must be there) and draws them.
+  const refresh = () => {
+    ensureUpload();
+    return loadListingImages(true).then(draw, () => { note.textContent = 'Could not load the uploaded images.'; });
+  };
   draw();
-  loadListingImages().then(draw, () => { note.textContent = 'Could not load the uploaded images.'; });
+  if (!lazy) refresh();
   return {
     node,
+    refresh,
     get value() { return value; },
     set(v, fb) { value = v || ''; if (fb !== undefined) base = fb || ''; draw(); },
   };
@@ -6806,6 +6818,7 @@ $('logout').onclick = () => {
   if (state.code) api.logout(state.code).catch(() => { /* it expires by itself */ });
   state.code = state.user = null;
   catalogLoadedAt = 0; catalogLoading = null; catalogAuxReady = false;
+  listingImages = []; listingImagesAt = 0;
   portalSettingsAt = 0; portalSettingsLoading = null; holderOptionsAt = 0; userRefreshedAt = 0;
   auecPending = 0; auecPendingKnown = false;
   adminCatalog = [];
@@ -6880,10 +6893,12 @@ $('post-form').elements.catalog_id.addEventListener('change', updatePreview);
   {
     const form = $('post-form');
     const imageInput = form.elements.image_url;
-    const picker = listingImagePicker({});
+    const picker = listingImagePicker({ lazy: true });
     const heading = el('strong', 'Image (optional)');
     $('preview').after(heading, picker.node);
     picker.node.addEventListener('change', () => { imageInput.value = picker.value; });
+    // The form is built when the page loads (no session yet): the uploaded images are asked when it is shown.
+    new MutationObserver(() => { if (!form.hidden) picker.refresh(); }).observe(form, { attributes: true, attributeFilter: ['hidden'] });
     form.elements.catalog_id.addEventListener('change', () => {
       const entry = catalog.find(c => String(c.id) === form.elements.catalog_id.value);
       picker.set(picker.value, entry ? entry.image_url : '');
