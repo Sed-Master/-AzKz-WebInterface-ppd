@@ -320,6 +320,14 @@ const api = {
   createPost: d => rpc(d.code, 'create_post', {
     p_type: d.type, p_catalog_id: d.catalog_id, p_description: d.description,
     p_price: String(d.price || ''), p_price_auec: String(d.price_auec || ''),
+    // Patch 18: only sent when filled, so publishing still works if the patch is not installed yet.
+    ...(String(d.title || '').trim() ? { p_title: String(d.title).trim() } : {}),
+    ...(d.image_url ? { p_image_url: d.image_url } : {}),
+  }),
+  // Patch 18: change the title, description, prices and image of a service listing.
+  editPost: d => rpc(d.code, 'edit_service_post', {
+    p_post_id: d.id, p_title: String(d.title || '').trim(), p_description: String(d.description || '').trim(),
+    p_price: String(d.price || ''), p_price_auec: String(d.price_auec || ''), p_image_url: d.image_url || '',
   }),
   deactivatePost: (marker, type, id) => rpc(marker, 'deactivate_post', { p_type: type, p_post_id: id }),
 
@@ -517,6 +525,126 @@ async function fillTable(containerId, load, cols, toRow, empty, cls) {
 
 // ----- Shop listings -----
 const LISTING_COLS = [{ label: 'Listing' }, { label: 'Type' }, { label: 'Price' }, { sr: 'Actions', cls: 'dt-end' }];
+// ----- Shop listings: edit a service (its own title, description, prices and image) -----
+// The images a listing can use: the ones uploaded in Admin > Images (kind "item"). Kept a minute in memory and asked once
+// for everybody who asks at the same time; an upload refreshes it.
+let listingImages = [];
+let listingImagesAt = 0;
+let listingImagesLoading = null;
+async function loadListingImages(force) {
+  const code = state.code;
+  if (!force && listingImages.length && Date.now() - listingImagesAt < 60000) return listingImages;
+  if (!listingImagesLoading) listingImagesLoading = rpc(code, 'item_image_list').finally(() => { listingImagesLoading = null; });
+  const list = await listingImagesLoading;
+  if (code !== state.code) return listingImages;
+  listingImages = Array.isArray(list) ? list : [];
+  listingImagesAt = Date.now();
+  return listingImages;
+}
+// A selector of uploaded images with a preview, and the upload box of Admin > Images (window.AzKzUploadBox).
+//   start: the custom image now (empty = the one of the service)   fallback: the image of the service
+//   always: show the preview also when the listing uses the image of the service (the editor does; the publish form no)
+// Returns { node, value, set(value, fallback) }; node dispatches "change" when the choice changes.
+function listingImagePicker({ start = '', fallback = '', always = false } = {}) {
+  let value = start || '';
+  let base = fallback || '';
+  const node = el('div', undefined, 'lip');
+  const pick = el('select');
+  pick.setAttribute('aria-label', 'Image of the listing');
+  pick.setAttribute('form', 'image-upload-none'); // never sent with a form
+  const preview = el('div', undefined, 'lip-preview');
+  const note = el('small', undefined, 'muted');
+  const draw = () => {
+    const known = listingImages.some(i => i.image_url === value);
+    pick.replaceChildren(new Option(base ? 'Same as the service' : 'No image (the service has none)', ''),
+      ...listingImages.map(i => new Option(i.label, i.image_url)));
+    if (value && !known) pick.append(new Option('Current image', value));
+    pick.value = value;
+    const shown = value || (always ? base : '');
+    const failed = () => preview.replaceChildren(el('p', 'The image could not be loaded', 'muted'));
+    const img = shown && image(shown, 'Image of the listing', 'lip-img', failed);
+    preview.hidden = !img;
+    preview.replaceChildren(...(img ? [img] : []));
+    note.textContent = value ? 'Own image. Choose "Same as the service" to go back to the service image.'
+      : (base ? 'Using the image of the service.' : 'The service has no image: choose one or upload it.');
+  };
+  pick.onchange = () => { value = pick.value; draw(); node.dispatchEvent(new Event('change')); };
+  node.append(pick, preview, note);
+  if (window.AzKzUploadBox) {
+    const upload = window.AzKzUploadBox('item', async url => {
+      await loadListingImages(true).catch(() => null);
+      value = url;
+      draw();
+      node.dispatchEvent(new Event('change'));
+    });
+    // Folded: most of the time the image is chosen from the list, so the upload form does not take room.
+    const more = el('details', undefined, 'lip-up');
+    more.append(el('summary', 'Upload a new image'), upload.box);
+    node.append(more);
+  }
+  draw();
+  loadListingImages().then(draw, () => { note.textContent = 'Could not load the uploaded images.'; });
+  return {
+    node,
+    get value() { return value; },
+    set(v, fb) { value = v || ''; if (fb !== undefined) base = fb || ''; draw(); },
+  };
+}
+// The editor of a listing: opens under its row, like "Change handle" in Members.
+function postEditor(x, close) {
+  const box = el('div', undefined, 'pe');
+  const fields = el('div', undefined, 'pe-fields');
+  const field = (label, input) => { const l = el('label', label + ' '); l.append(input); return l; };
+  const title = el('input');
+  Object.assign(title, { maxLength: 60, value: x.custom_title || '', placeholder: x.catalog_title || 'Title', autocomplete: 'off' });
+  const description = el('textarea');
+  Object.assign(description, { maxLength: 500, rows: 3, value: x.description || '' });
+  const akp = el('input');
+  Object.assign(akp, { type: 'number', min: 1, step: 1, value: x.price_points === null || x.price_points === undefined ? '' : x.price_points });
+  const auec = el('input');
+  Object.assign(auec, { type: 'number', min: 1, step: 1, value: x.price_auec === null || x.price_auec === undefined ? '' : x.price_auec });
+  const prices = el('div', undefined, 'pe-two');
+  prices.append(field('Price in AKP', akp), field('Price in aUEC', auec));
+  const hint = el('small', `Leave the title empty to use the service name (${x.catalog_title}). Fill one price or both; aUEC are paid in game.`, 'muted');
+  fields.append(field('Title', title), field('Description', description), prices, hint);
+  const picker = listingImagePicker({ start: x.custom_image || '', fallback: x.catalog_image || '', always: true });
+  const side = el('div', undefined, 'pe-side');
+  side.append(el('strong', 'Image'), picker.node);
+  box.append(fields, side);
+  const msg = el('p', '', 'muted pe-msg');
+  msg.setAttribute('role', 'status');
+  const save = el('button', 'Save changes', 'primary');
+  const cancel = el('button', 'Cancel');
+  const actions = el('div', undefined, 'pe-actions');
+  actions.append(msg, dtButtons(save, cancel));
+  cancel.onclick = close;
+  save.onclick = async () => {
+    const say = text => { msg.textContent = text; };
+    const text = description.value.trim();
+    const p1 = akp.value.trim();
+    const p2 = auec.value.trim();
+    if (!text) { say('Write a description.'); description.focus(); return; }
+    if (!p1 && !p2) { say('Enter an AKP price, an aUEC price or both.'); akp.focus(); return; }
+    for (const [value, input, name] of [[p1, akp, 'AKP'], [p2, auec, 'aUEC']]) {
+      if (value && !/^[1-9][0-9]{0,11}$/.test(value)) { say(`The ${name} price must be a whole number greater than 0, or empty.`); input.focus(); return; }
+    }
+    save.disabled = true;
+    say('Saving…');
+    const code = state.code;
+    try {
+      const result = await api.editPost({ code, id: x.id, title: title.value, description: text, price: p1, price_auec: p2, image_url: picker.value });
+      if (code !== state.code) return;
+      $('status').textContent = result && result.changed === false ? 'Listing: nothing had changed.' : 'Listing saved.';
+      render();
+    } catch (err) {
+      if (code !== state.code) return;
+      say(missingFn(err) ? 'Run patch_18_listing_edit.sql in Supabase first.' : 'Not saved: ' + err.message);
+      save.disabled = false;
+    }
+  };
+  box.append(actions);
+  return { box, focus: () => title.focus() };
+}
 function adminPostRow(x) {
   const view = el('button', 'View');
   view.onclick = () => openDetail(x);
@@ -535,16 +663,34 @@ function adminPostRow(x) {
       remove.disabled = false;
     }
   };
+  // Only services are edited, and only when patch 18 is installed (admin_posts then says the catalog name).
+  const canEdit = x.type === 'service' && x.catalog_title !== undefined;
+  const edit = canEdit ? el('button', 'Edit') : null;
   const who = el('div', undefined, 'dt-media');
   const thumb = image(x.image_url, '', 'dt-thumb');
   if (thumb) who.append(thumb);
   who.append(dtTwo(x.title, x.description || ''));
   const cost = price(x);
   cost.classList.add('dt-price');
-  return dtRow([dtCell(who, 'dt-main', x.description || x.title), dtCell(dtChip(x.type === 'item' ? 'Item' : 'Service')),
-    dtCell(cost), dtCell(dtButtons(view, remove), 'dt-end')]);
+  const row = dtRow([dtCell(who, 'dt-main', x.description || x.title), dtCell(dtChip(x.type === 'item' ? 'Item' : 'Service')),
+    dtCell(cost), dtCell(dtButtons(edit, view, remove), 'dt-end')]);
+  if (!canEdit) return row;
+  const sub = el('tr', undefined, 'dt-sub');
+  sub.hidden = true;
+  const td = el('td');
+  td.colSpan = LISTING_COLS.length;
+  sub.append(td);
+  let editor = null;
+  const close = () => { sub.hidden = true; edit.setAttribute('aria-expanded', 'false'); edit.focus(); };
+  edit.setAttribute('aria-expanded', 'false');
+  edit.onclick = () => {
+    if (!editor) { editor = postEditor(x, close); td.append(editor.box); } // built the first time it opens
+    sub.hidden = !sub.hidden;
+    edit.setAttribute('aria-expanded', String(!sub.hidden));
+    if (!sub.hidden) editor.focus();
+  };
+  return [row, sub];
 }
-
 // ----- Events -----
 const EVENT_COLS = [{ label: 'Date' }, { label: 'Event' }, { label: 'Visible to' }, { label: 'Status' }, { sr: 'Actions', cls: 'dt-end' }];
 function adminEventRow(x) {
@@ -2673,7 +2819,7 @@ const LOG_NAMES = {
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
   event_add: 'Event added', event_edit: 'Event edited',
   mission_add: 'Mission added', mission_edit: 'Mission edited',
-  akp_grant: 'AKP given or removed', listing_add: 'Shop Service added', listing_remove: 'Shop Service removed',
+  akp_grant: 'AKP given or removed', listing_add: 'Shop Service added', listing_remove: 'Shop Service removed', listing_edit: 'Shop Service edited',
   image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
   conversion_settings: 'AKP to aUEC: settings changed', conversion_approve: 'AKP to aUEC: conversion approved',
   conversion_reject: 'AKP to aUEC: conversion rejected',
@@ -3651,7 +3797,7 @@ function renderAdmin() {
   }
   if (state.tab === 'admin_items') renderCatalog(code);
   if (state.tab === 'admin_akp') { renderGrant(code); renderConversionsAdmin(code); }
-  if (state.tab === 'admin_listings') fillTable('admin-listings-list', () => api.getAdminPosts(code), LISTING_COLS, adminPostRow, 'No listings in the shop.');
+  if (state.tab === 'admin_listings') fillTable('admin-listings-list', () => api.getAdminPosts(code), LISTING_COLS, adminPostRow, 'No listings in the shop.', 'dt-listings');
   if (state.tab === 'admin_events') {
     fillTable('admin-events-list', () => api.getAdminEvents(code), EVENT_COLS, adminEventRow, 'No events yet.');
     loadEventImages(code);
@@ -6730,6 +6876,20 @@ $('logout').onclick = () => {
 };
 $('search').addEventListener('input', applySearch);
 $('post-form').elements.catalog_id.addEventListener('change', updatePreview);
+  // Title (optional) and image (optional) of the new listing. The service image shows above; an own image replaces it.
+  {
+    const form = $('post-form');
+    const imageInput = form.elements.image_url;
+    const picker = listingImagePicker({});
+    const heading = el('strong', 'Image (optional)');
+    $('preview').after(heading, picker.node);
+    picker.node.addEventListener('change', () => { imageInput.value = picker.value; });
+    form.elements.catalog_id.addEventListener('change', () => {
+      const entry = catalog.find(c => String(c.id) === form.elements.catalog_id.value);
+      picker.set(picker.value, entry ? entry.image_url : '');
+    });
+    form.addEventListener('reset', () => setTimeout(() => { imageInput.value = ''; picker.set('', ''); }, 0));
+  }
 $('post-form').elements.type.addEventListener('change', loadCatalog);
 $('detail-close').onclick = () => $('detail').close();
 $('detail').addEventListener('close', () => { detailRequest = false; });
@@ -8909,6 +9069,7 @@ try {
     return { box, say };
   }
 
+  window.AzKzUploadBox = uploadBox; // the same upload box is used by the Shop listings editor
   // ---------- Events: the new image joins the selector ----------
   const eventSelect = eventForm.elements.image_url;
   const eventUpload = uploadBox('event', async (url, label) => {

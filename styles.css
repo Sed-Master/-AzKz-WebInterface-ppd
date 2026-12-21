@@ -5792,3 +5792,106 @@ button.mtag.more[aria-expanded="true"] {
     transition: none;
   }
 }
+
+/* ======================================================================
+   Shop listings: the editor of a service (title, description, prices, image) and the image picker
+   ====================================================================== */
+.pe {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.pe-fields,
+.pe-side,
+.lip {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.pe-fields label {
+  display: grid;
+  gap: 3px;
+}
+.pe input,
+.pe textarea,
+.pe select,
+.lip select {
+  width: 100%;
+  min-width: 0;
+}
+.pe textarea {
+  resize: vertical;
+}
+.pe-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lip-preview {
+  max-width: 190px;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .03);
+}
+.lip-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lip .img-upload {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.pe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  grid-column: 1 / -1;
+  margin-top: 10px;
+}
+.pe-msg {
+  margin: 0;
+  font-size: .85rem;
+}
+#post-form .lip {
+  margin-bottom: 6px;
+}
+@media (max-width: 700px) {
+  .pe {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lip-up > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.lip-up > .img-upload {
+  margin-top: 8px;
+}
+.lip-up .img-upload > strong {
+  display: none;
+}
+.lip-preview {
+  max-width: 150px;
+}
+/* Shop listings on a phone: the Type column goes away so the table (and the editor under a row) fits the screen */
+@media (max-width: 700px) {
+  .dt-listings .dt th:nth-child(2),
+  .dt-listings .dt td:nth-child(2) {
+    display: none;
+  }
+  .dt-listings .dt-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}

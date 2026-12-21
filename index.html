@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=135">
+  <link rel="stylesheet" href="styles.css?v=136">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -463,6 +463,8 @@
       <form id="post-form" class="card" hidden>
                   <input type="hidden" name="type" value="service">
         <label><span id="catalog-label">Item name</span> <select name="catalog_id" required></select></label>
+        <label>Title <input name="title" maxlength="60" autocomplete="off" placeholder="Optional: leave empty to use the service name"></label>
+        <input type="hidden" name="image_url" value="">
         <div id="preview" class="preview" aria-live="polite"><p class="muted">Choose an option to see its image</p></div>
         <label>Description <textarea name="description" maxlength="500" rows="3" required></textarea></label>
         <label>Price in AKP <input name="price" type="number" min="1" step="1" placeholder="Optional if there is an aUEC price"></label>
@@ -595,7 +597,7 @@
 </dialog>
 <script src="config.js?v=88"></script>
 <script src="org.js?v=90"></script>
-<script src="app.js?v=155"></script>
-<script src="ui.js?v=11"></script>
+<script src="app.js?v=156"></script>
+<script src="ui.js?v=12"></script>
 </body>
 </html>
