@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=136">
+  <link rel="stylesheet" href="styles.css?v=137">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -353,6 +353,8 @@
             <button type="button" data-range="week">1 week</button>
             <button type="button" data-range="month">1 month</button>
           </div>
+          <label class="check"><input type="checkbox" name="no_deadline" checked> No deadline (it stays open until you close it)</label>
+          <p class="muted" id="mission-dl-note"></p>
           <p>Requested items</p>
           <div id="mission-lines"></div>
           <button type="button" id="mission-add-line">+ Add item</button>
@@ -395,6 +397,16 @@
                 </div>
               </div>
               <label class="check"><input type="checkbox" name="i_repeatable"> Repeatable (a member can complete it again)</label>
+              <div id="mset-cooldown" hidden>
+                <label>Cooldown after each completion
+                  <span class="mset-cd"><input name="i_cd_n" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" aria-label="Cooldown amount"><select name="i_cd_u" aria-label="Cooldown unit"><option value="h">hours</option><option value="d">days</option></select></span>
+                </label>
+                <p class="muted" id="mset-cd-note"></p>
+              </div>
+              <label id="mset-set-wrap" hidden>Rotation set
+                <select name="i_set"><option value="">Always visible</option><option value="A">Set A</option><option value="B">Set B</option><option value="C">Set C</option><option value="D">Set D</option></select>
+              </label>
+              <p class="muted" id="mset-set-note" hidden>Members only see it while its set is the current one. A mission a member already took stays until they finish it.</p>
               <label class="check"><input type="checkbox" name="i_partial"> Accept partial deliveries</label>
               <label class="check"><input type="checkbox" name="i_counts" checked> Deliveries also count for general missions</label>
               <p class="muted">Members take it and deliver with Add to Vault. The bonus is paid when every item is complete.</p>
