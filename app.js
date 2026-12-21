@@ -374,6 +374,9 @@ const api = {
     rpc(marker, 'set_mission_mark', { p_mission_id: id, p_favorite: favorite, p_in_progress: inProgress }),
   getAdminMissions: marker => rpc(marker, 'admin_missions'),
   saveMission: d => rpc(d.code, 'save_mission', saveArgs(d)),
+  // Patch 20: what deleting a mission would remove (read only), and the delete itself (admins).
+  missionDeleteImpact: (marker, id) => rpc(marker, 'mission_delete_impact', { p_mission_id: id }),
+  deleteMission: (marker, id, version) => rpc(marker, 'delete_mission', { p_mission_id: id, p_version: version || null }),
   // Patch 06: type, reward and options of a mission (admin)
   saveMissionSettings: (marker, missionId, settings) =>
     rpc(marker, 'save_mission_settings', { p_mission_id: missionId, p_settings: settings }),
@@ -961,6 +964,50 @@ async function renderAdminMissions(code) {
     if (id === adminMissionLoad) $('admin-missions-list').replaceChildren(el('p', 'Could not load: ' + err.message, 'muted'));
   }
 }
+// ----- Delete a mission (patch 20) -----
+// The server says what deleting it would remove and what it keeps (and refuses it while a delivery waits for review);
+// the admin reads that before confirming. What was already paid or approved is never touched.
+const PATCH20 = 'Run patch_20_delete_missions.sql in Supabase first.';
+function missionDeleteText(m, u) {
+  const items = (m.items || []).length;
+  const removes = [`the mission and its ${countText(items, 'item', 'items')}`];
+  if (Number(u.takes_in_progress)) removes.push(`the progress of ${countText(u.takes_in_progress, 'member who is working on it', 'members who are working on it')} (they are told)`);
+  if (Number(u.takes_completed)) removes.push(`${countText(u.takes_completed, 'completed take', 'completed takes')} of members`);
+  if (Number(u.followers)) removes.push(`${countText(u.followers, 'follow / favorite mark', 'follow / favorite marks')}`);
+  const keeps = ['the AKP and aUEC already paid', 'the vault stock'];
+  if (Number(u.approved_deliveries)) keeps.unshift(countText(u.approved_deliveries, 'approved delivery', 'approved deliveries'));
+  if (Number(u.payouts_kept)) keeps.unshift(countText(u.payouts_kept, 'reward paid in the history', 'rewards paid in the history'));
+  return `Delete the mission "${m.title}"? It removes: ${removes.join('; ')}. It keeps: ${keeps.join('; ')}. This cannot be undone.`;
+}
+function missionDeleteButton(m) {
+  if (isRestock(m)) return null; // restock missions come from the minimum stock of an item, not from a saved mission
+  const button = el('button', 'Delete', 'danger');
+  button.type = 'button';
+  button.title = 'Delete this mission';
+  button.setAttribute('aria-label', 'Delete the mission ' + m.title);
+  button.onclick = async () => {
+    const code = state.code;
+    button.disabled = true;
+    try {
+      // First look at what it would remove, with the server's own rules (it also says why it would refuse).
+      const u = await api.missionDeleteImpact(code, m.id);
+      if (code !== state.code) return;
+      if (u && u.can_delete === false) { $('status').textContent = 'Cannot delete "' + m.title + '": ' + (u.blocked || 'not allowed') + '.'; return; }
+      if (!await askConfirm(missionDeleteText(m, u || {}))) return;
+      const done = await api.deleteMission(code, m.id, m.version);
+      if (code !== state.code) return;
+      if (editingMission && String(editingMission.id) === String(m.id)) resetMissionForm();
+      const told = done && Number(done.notified) ? ` (${countText(done.notified, 'member told', 'members told')})` : '';
+      $('status').textContent = `Mission deleted: ${m.title}${told}.`;
+      renderAdminMissions(code);
+    } catch (err) {
+      if (code === state.code) $('status').textContent = missingFn(err) ? PATCH20 : 'Not deleted: ' + err.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+  return button;
+}
 function drawAdminMissions() {
   if (!adminMissionData || !missionToolsBox) return;
   const all = adminMissionData;
@@ -1026,7 +1073,7 @@ function drawAdminMissions() {
     return dtRow([dtCell(prioChip(level)), dtCell(name, 'dt-main', [m.description, items].filter(Boolean).join('\n')),
       dtCell(kind), dtCell(missionRewardShort(m), 'dt-nowrap', rewardLine ? rewardLine.textContent : ''),
       dtCell(progress), dtCell(el('span', ends, endsCls), 'dt-nowrap', m.ends_at ? dateText(m.ends_at) : ''),
-      dtCell(follow), dtCell(contrib), dtCell(dtButtons(results, edit), 'dt-end')],
+      dtCell(follow), dtCell(contrib), dtCell(dtButtons(results, edit, missionDeleteButton(m)), 'dt-end')],
     `prio-${level}` + (editingId && String(editingId) === String(m.id) ? ' dt-editing' : '') + (missionPhaseOf(m) === 'ended' ? ' dt-dim' : ''));
   });
   let empty = 'No missions yet. Use "+ Add mission".';
@@ -1184,7 +1231,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Vault row deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Stock moved|Handle changed|Add to Vault delivery sent|Mission (taken|left)|aUEC marked|AKP transfers (on|off))/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Vault row deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Stock moved|Handle changed|Add to Vault delivery sent|Mission (taken|left|deleted)|aUEC marked|AKP transfers (on|off))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -2830,7 +2877,7 @@ const LOG_NAMES = {
   catalog_add: 'Item list: item added', catalog_edit: 'Item list: item edited',
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
   event_add: 'Event added', event_edit: 'Event edited',
-  mission_add: 'Mission added', mission_edit: 'Mission edited',
+  mission_add: 'Mission added', mission_edit: 'Mission edited', mission_delete: 'Mission deleted',
   akp_grant: 'AKP given or removed', listing_add: 'Shop Service added', listing_remove: 'Shop Service removed', listing_edit: 'Shop Service edited',
   image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
   conversion_settings: 'AKP to aUEC: settings changed', conversion_approve: 'AKP to aUEC: conversion approved',
