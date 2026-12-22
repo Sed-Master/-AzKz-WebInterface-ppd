@@ -6473,3 +6473,33 @@ footer .holo-switch { margin: 0 14px 0 0; font-size: .85rem; vertical-align: mid
 .holo-on .tline .rm:hover:not(:disabled) {
   background: rgba(95,224,238,.14); box-shadow: 0 0 10px rgba(95,224,238,.3);
 }
+
+/* Mobile layout refinements v145: scoped to narrow screens only. */
+@media (max-width: 640px) {
+  #missions-dialog, #trade-dialog { max-width: calc(100vw - 12px); }
+  #missions-dialog .mission-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #missions-dialog .mission-bar > * { min-width: 0; max-width: 100%; }
+  #missions-dialog .mission-bar button { white-space: nowrap; }
+  #missions-dialog .mq-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  #missions-dialog .mq-slots { min-width: 0; flex-wrap: wrap; }
+  #missions-list .mission-card2 { min-width: 0; max-width: 100%; }
+  #missions-list .mission-card2 .m-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+  #missions-list .mission-card2 .m-actions > button { min-width: 0; flex: 1 1 125px; }
+  #missions-list .mission-card2 .m-actions .marks { min-width: 0; }
+  #home-missions .mission-tiles { grid-template-columns: minmax(0,1fr); }
+  #home-missions .mh-wrap, #home-missions .mh-minis { min-width: 0; }
+  #home-missions .mh-pin-btn { max-width: 100%; white-space: normal; }
+  .trade-grid, .trade-order, .trade-cat, .trade-items, .tline { min-width: 0; }
+  .tline { gap: 8px; }
+  .tline .tstep { max-width: 100%; }
+  .tline .rm { flex: none; }
+  .notification-actions { gap: 8px; }
+  .notification-actions button { flex: 1 1 auto; }
+  footer .holo-switch { display: inline-flex; align-items: center; gap: 6px; margin: 6px 10px 6px 0; }
+}
+@media (max-width: 390px) {
+  #missions-dialog .mission-bar { gap: 6px; }
+  #missions-list .mission-card2 .m-actions > button { flex-basis: 100%; }
+  .tstep button { width: 36px; }
+  .tstep input { width: 54px; }
+}
