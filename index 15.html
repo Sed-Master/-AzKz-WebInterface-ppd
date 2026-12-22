@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AzKz Portal</title>
+  <link rel="stylesheet" href="styles.css?v=139">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true">
+  <div class="bg-layer" id="bg-a"></div>
+  <div class="bg-layer" id="bg-b"></div>
+  <video id="bg-video" muted loop playsinline preload="none" tabindex="-1"></video>
+  <div class="bg-tint" data-k="account" aria-hidden="true"></div>
+  <div class="bg-tint" data-k="shop" aria-hidden="true"></div>
+  <div class="bg-tint" data-k="vault" aria-hidden="true"></div>
+  <div class="bg-tint" data-k="missions" aria-hidden="true"></div>
+  <div class="bg-tint" data-k="admin" aria-hidden="true"></div>
+</div>
+<div class="wrap">
+  <header>
+    <button id="brand" class="brand" type="button" aria-label="AzKz menu" aria-haspopup="menu" aria-expanded="false" aria-controls="brand-menu"><span id="brand-logo"></span><b>AzKz</b><span class="brand-caret" aria-hidden="true">▾</span></button>
+    <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">☰ Menu</button>
+    <nav class="pills" id="nav">
+      <button data-view="home" data-user hidden>My Account</button>
+      <button data-view="shop" data-tab="wikelo" data-section="market" data-member hidden>AKP Shop</button>
+      <button data-view="vault" data-member hidden>AzKz Vault</button>
+      <button data-view="shop" data-tab="admin_akp" data-section="admin" id="admin-nav" hidden>Admin</button>
+    </nav>
+    <div class="account">
+      <div class="notifications-wrap">
+        <button id="bell" type="button" aria-expanded="false" aria-controls="notification-panel" aria-label="Notifications" hidden>
+          <span aria-hidden="true">🔔</span><span id="bell-count" class="badge" hidden></span>
+        </button>
+        <div id="notification-panel" class="card" hidden>
+          <div class="panel-head">
+            <strong>Notifications</strong>
+            <button id="notification-refresh" type="button">Refresh</button>
+          </div>
+          <div id="notification-list" aria-live="polite"></div>
+          <div class="notification-actions">
+            <button id="notification-read" type="button" hidden>Mark all as read</button>
+            <button id="notification-clear-read" type="button" hidden>Clear read</button>
+            <button id="notification-clear-all" type="button" class="danger" hidden>Clear all</button>
+          </div>
+          <p id="notification-msg" class="muted" role="status" aria-live="polite" hidden></p>
+        </div>
+      </div>
+      <button id="who" type="button" class="user-box" hidden></button>
+      <button id="discord-login" class="discord" hidden>Sign in with Discord</button>
+      <button id="code-toggle" type="button">Use access code</button>
+      <button id="manual-toggle" type="button" hidden>Manual sign in</button>
+      <form id="manual-login" hidden>
+        <input name="email" type="email" placeholder="Test e-mail" aria-label="Test e-mail" autocomplete="username" required>
+        <input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+        <button type="submit">Sign in</button>
+      </form>
+      <form id="login" hidden>
+        <input name="code" type="password" placeholder="Access code" aria-label="Access code" autocomplete="off" required>
+        <button type="submit">Sign in</button>
+      </form>
+      <button id="logout" hidden>Sign out</button>
+    </div>
+  </header>
+  <div id="brand-menu" class="brand-menu" role="menu" aria-label="Pages" hidden>
+    <button type="button" role="menuitem" data-view="landing" data-visitor>Landing</button>
+    <button type="button" role="menuitem" data-view="about">About us</button>
+    <div class="brand-tools" data-user hidden>
+      <div class="brand-menu-sep" role="separator"></div>
+      <button type="button" role="menuitem" id="tools-toggle" class="brand-tools-toggle" aria-expanded="false" aria-controls="tools-list">Tools <span class="tools-caret" aria-hidden="true" data-noicons>▾</span></button>
+      <div id="tools-list" class="brand-tools-list" role="group" aria-label="Tools" hidden>
+        <p class="brand-tools-group" role="presentation">Economy</p>
+        <a role="menuitem" class="brand-tool" href="https://uexcorp.space/" target="_blank" rel="noopener noreferrer"><span>UEX Corp ↗</span><small>Prices, trade routes, refineries</small></a>
+        <a role="menuitem" class="brand-tool" href="https://sc-trade.tools/" target="_blank" rel="noopener noreferrer"><span>SC Trade Tools ↗</span><small>Trade routes and item finder</small></a>
+        <p class="brand-tools-group" role="presentation">Mining</p>
+        <a role="menuitem" class="brand-tool" href="https://strata.celd.space/" target="_blank" rel="noopener noreferrer"><span>Strata ↗</span><small>Ore finder, refineries, crafting blueprints</small></a>
+        <p class="brand-tools-group" role="presentation">Ships</p>
+        <a role="menuitem" class="brand-tool" href="https://www.spviewer.eu/" target="_blank" rel="noopener noreferrer"><span>SPViewer ↗</span><small>Ship performance and comparison</small></a>
+        <a role="menuitem" class="brand-tool" href="https://erkul.games/" target="_blank" rel="noopener noreferrer"><span>Erkul ↗</span><small>DPS calculator and loadouts</small></a>
+        <a role="menuitem" class="brand-tool" href="https://fleetyards.net/" target="_blank" rel="noopener noreferrer"><span>FleetYards ↗</span><small>Ship database and fleets</small></a>
+        <p class="brand-tools-group" role="presentation">Universe</p>
+        <a role="menuitem" class="brand-tool" href="https://robertsspaceindustries.com/en/starmap" target="_blank" rel="noopener noreferrer"><span>ARK Starmap ↗</span><small>Official 3D star map</small></a>
+        <a role="menuitem" class="brand-tool" href="https://starcitizen.tools/" target="_blank" rel="noopener noreferrer"><span>Star Citizen Wiki ↗</span><small>Community wiki</small></a>
+        <a role="menuitem" class="brand-tool" href="https://starmap.space/" target="_blank" rel="noopener noreferrer"><span>starmap.space ↗</span><small>Community map of locations</small></a>
+      </div>
+    </div>
+  </div>
+  <dialog id="handle-dialog" aria-labelledby="handle-title" aria-describedby="handle-help">
+    <form id="handle-form">
+      <h3 id="handle-title">One last step</h3>
+      <p id="handle-help" class="muted">Welcome to the AzKz portal. Enter your Star Citizen handle to finish signing in.</p>
+      <label>Your exact Star Citizen handle
+        <input name="handle" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_\-]+" autocomplete="off" spellcheck="false"></label>
+      <p class="muted">Check it carefully. Only an admin can change it later.</p>
+      <p id="handle-msg" class="muted" role="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="primary">Save handle</button>
+        <button type="button" id="handle-logout">Sign out</button>
+      </div>
+    </form>
+  </dialog>
+  <main>
+    <section data-page="landing" hidden><div id="landing-root"></div></section>
+    <section data-page="about" hidden><div id="about-root"></div></section>
+    <section data-page="home" hidden>
+      <div class="hero">
+        <img id="hero-logo" alt="" hidden>
+        <div>
+          <p id="hero-greeting" class="hero-greeting akp" hidden></p>
+          <h1 id="hero-title">AzKz</h1>
+          <p id="hero-tagline" class="muted"></p>
+          <div id="hero-actions" class="hero-actions"></div>
+        </div>
+      </div>
+      <div id="home-summary" class="stats" hidden></div>
+      <div id="home-about" hidden>
+        <div class="section-head"><h2>About us</h2></div>
+        <p id="about-text" class="description"></p>
+        <div id="about-activities" class="grid"></div>
+        <div id="join-box" hidden>
+          <div class="section-head"><h2>How to join</h2></div>
+          <ol id="join-steps" class="steps"></ol>
+        </div>
+      </div>
+      <div class="home-duo home-stacked">
+        <div id="home-missions-box" hidden>
+          <div class="section-head"><h2>Missions</h2>
+            <span><button data-view="shop" data-tab="admin_missions" data-admin hidden>Manage</button>
+              <button data-view="missions">All missions</button></span></div>
+          <div id="home-missions" class="stack"></div>
+        </div>
+        <div id="home-events-box">
+          <div class="section-head"><h2>Upcoming events</h2>
+            <span><button data-view="shop" data-tab="admin_events" data-admin hidden>Manage</button></span></div>
+          <div id="home-events" class="stack"></div>
+        </div>
+      </div>
+      <div id="home-listings-box" hidden>
+        <div class="section-head"><h2>New in the AKP Shop</h2><button data-view="shop" data-tab="services">Open AKP Shop</button></div>
+        <div id="home-listings" class="grid"></div>
+      </div>
+    </section>
+    <section data-page="vault" hidden>
+      <div class="page-title">
+        <h1>AzKz Vault</h1>
+        <button id="vault-sell" class="primary" type="button">Add to Vault</button>
+      </div>
+      <p class="muted">Items with a minimum stock come first. Click an item to add it to the vault.</p>
+      <div class="pills" id="vault-groups" role="group" aria-label="Category"></div>
+      <div class="toolbar vault-tools">
+        <input id="vault-q" type="search" placeholder="Search" aria-label="Search the vault">
+        <select id="vault-type" aria-label="Filter by type"></select>
+        <select id="vault-sort" aria-label="Sort by"><option value="priority">By priority</option><option value="az">A–Z</option></select>
+        <label class="check" id="vault-buying-label"><input type="checkbox" id="vault-buying"> The Org is buying</label>
+        <span id="vault-count" class="muted" aria-live="polite"></span>
+      </div>
+      <div id="vault-items" class="vault-grid" aria-live="polite"></div>
+    </section>
+    <section data-page="shop" hidden>
+      <div class="page-title">
+        <h1 id="section-title">Market</h1>
+        
+      </div>
+      <div class="toolbar">
+        <div class="pills" id="tabs">
+                      <button data-tab="wikelo" data-group="market">Wikelo Items</button>
+            <button data-tab="crafted" data-group="market">Crafted Items</button>
+            <button data-tab="services" data-group="market">Services</button>
+            <button data-tab="custom" data-group="market">Custom service</button>
+            <button data-tab="admin_akp" data-group="admin">AKP</button>
+            <button data-tab="review" data-group="admin" id="review-tab">Review sales</button>
+          <button data-tab="admin_listings" data-group="admin">Shop listings</button>
+          <button data-tab="admin_inventory" data-group="admin">Inventory</button>
+          <button data-tab="admin_items" data-group="admin">Item list</button>
+          <button data-tab="admin_images" data-group="admin">Images</button>
+          <button data-tab="admin_events" data-group="admin">Events</button>
+          <button data-tab="admin_missions" data-group="admin">Missions</button>
+          <button data-tab="admin_requests" data-group="admin">Open requests</button>
+          <button data-tab="admin_members" data-group="admin">Members</button>
+          <button data-tab="admin_deliveries" data-group="admin">Deliveries</button>
+          <button data-tab="admin_auec" data-group="admin" id="auec-tab">aUEC to pay</button>
+          <button data-tab="admin_logs" data-group="admin">Party Logs</button>
+          <button data-tab="admin_log" data-group="admin">Change log</button>
+        </div>
+        <button id="layout">View as list</button>
+        <input id="search" type="search" placeholder="Search" aria-label="Search">
+      </div>
+      <div id="shop-list" class="grid"></div>
+      <div id="admin_inventory-panel" hidden>
+        <div class="split">
+        <form id="inventory-form" class="card">
+          <h3 id="inventory-title">Add item</h3>
+          <label>Item name <select name="catalog_item_id" required><option value="">Loading…</option></select></label>
+          <p id="inventory-item-info" class="muted"></p>
+          <label>Location <input name="location" maxlength="100"></label>
+          <label><span id="stock-label">Stock</span> <input name="stock" type="number" min="0" step="0.01" required></label>
+          <label>Unit cost in AKP (optional) <input name="unit_cost_points" type="number" min="0" step="1"></label>
+          <label>Notes <textarea name="notes" maxlength="500" rows="2"></textarea></label>
+          <p class="muted">Only admins see location, cost and notes.</p>
+          <button type="submit" class="primary">Save item</button>
+          <button type="button" id="inventory-new">Clear / new item</button>
+        </form>
+        <div class="split-side">
+        <h2>Vault</h2>
+        <div id="admin-inventory-list" class="grid"></div>
+        </div>
+        </div>
+      </div>
+      <div id="admin_items-panel" hidden>
+        <div class="split">
+        <form id="catalog-form" class="card">
+          <h3 id="catalog-title">Add item to the list</h3>
+          <label>Item name <input name="item_name" maxlength="100" required></label>
+          <label>Category <input name="category" maxlength="50" list="category-options" required></label>
+          <datalist id="category-options"></datalist>
+          <label>Unit <select name="unit"><option value="units">units</option><option value="SCU">SCU</option></select></label>
+          <label>Add to Vault price in AKP, per unit or SCU <input name="akp_price" type="number" min="0.01" max="1000000" step="0.01" placeholder="Without a price it cannot be sold"></label>
+          <label>Image (optional) <input name="image_url" maxlength="500" placeholder="img/item-name.webp or https://…"></label>
+          <label class="check"><input type="checkbox" name="active" checked> Available in item selectors</label>
+          <label class="check"><input type="checkbox" name="buying"> The organization is buying this item now</label>
+          <button type="submit" class="primary">Save item</button>
+          <button type="button" id="catalog-new">Clear / new item</button>
+        </form>
+        <div class="split-side">
+        <h2>Item list</h2>
+        <div class="toolbar">
+          <input id="catalog-search" type="search" placeholder="Search items" aria-label="Search items">
+          <select id="catalog-filter" aria-label="Filter items">
+            <option value="all">All items</option>
+            <option value="buying">Buying now</option>
+            <option value="priority">Priority (P1 and P2)</option>
+            <option value="not-buying">Not buying</option>
+            <option value="disabled">Disabled</option>
+          </select>
+        </div>
+        <div id="admin-catalog-list" class="grid"></div>
+        </div>
+        </div>
+      </div>
+      <div id="custom-panel" hidden>
+        <form id="custom-form" class="card">
+          <h3>Ask for a custom service</h3>
+          <label>What do you need? <input name="title" maxlength="80" required placeholder="Example: Escort for a cargo run"></label>
+          <label>Details (when, where, ships, people) <textarea name="details" maxlength="1000" rows="5" required></textarea></label>
+          <p class="muted">The organization answers with a price in AKP. Nothing is charged until you accept it and both sides confirm. Follow it in My movements.</p>
+          <button type="submit" class="primary">Send request</button>
+        </form>
+      </div>
+      <div id="admin_akp-panel" hidden>
+        <section id="feature-admin" class="wallet-bar" aria-labelledby="wallet-bar-title">
+          <h2 id="wallet-bar-title" class="wallet-bar-title">Wallet options</h2>
+          <label class="wb-switch"><input type="checkbox" role="switch" id="transfers-switch"><span class="wb-track" aria-hidden="true"></span><span>Send AKP between members</span><small class="wb-state" aria-hidden="true"></small></label>
+          <label class="wb-switch"><input type="checkbox" role="switch" id="conv-switch"><span class="wb-track" aria-hidden="true"></span><span>AKP &rarr; aUEC conversions</span><small class="wb-state" aria-hidden="true"></small></label>
+          <p id="feature-msg" class="wallet-bar-msg muted" role="status" aria-live="polite"></p>
+        </section>
+        <div class="split">
+        <form id="grant-form" class="card">
+          <h3>Give or remove AKP</h3>
+          <div class="field-row">
+            <label>AKP per member (negative to remove) <input name="amount" type="number" step="1" required></label>
+            <label>Reason <input name="reason" maxlength="200" required placeholder="Example: event reward"></label>
+          </div>
+          <div class="ms" id="grant-ms">
+            <label for="grant-search" class="ms-label">Members</label>
+            <div class="ms-box" id="grant-box">
+              <span id="grant-chips" class="ms-chips"></span>
+              <input id="grant-search" type="search" placeholder="Search members…" role="combobox" aria-expanded="false" aria-controls="grant-members" aria-autocomplete="list" autocomplete="off">
+            </div>
+            <div id="grant-members" class="member-picker ms-list" role="group" aria-label="Members" hidden></div>
+            <div class="toolbar ms-tools">
+              <button type="button" id="grant-all">Select shown</button>
+              <button type="button" id="grant-none">Clear selection</button>
+            </div>
+          </div>
+          <p id="grant-summary" class="muted" aria-live="polite"></p>
+          <p id="grant-self-note" class="muted">You cannot change your own AKP. Another admin has to do it.</p>
+          <button type="submit" class="primary">Apply</button>
+        </form>
+        <section id="ledger-admin" class="split-side">
+          <h3>Latest AKP movements</h3>
+          <div id="admin-ledger-list"></div>
+        </section>
+        </div>
+        <section id="conv-admin">
+          <h2>AKP to aUEC conversions</h2>
+          <p id="conv-admin-note" class="muted" hidden></p>
+          <div class="split">
+          <form id="conv-settings-form" class="card">
+            <h3>Conversion settings</h3>
+            <label>aUEC for each 1 AKP <input name="rate" type="number" min="0.0001" max="1000000" step="0.0001" required></label>
+            <div class="field-row">
+              <label>Minimum AKP per conversion (optional) <input name="min_amount" type="number" min="1" step="1"></label>
+              <label>Maximum AKP per conversion (optional) <input name="max_amount" type="number" min="1" step="1"></label>
+            </div>
+            <p class="muted">Leave a limit empty for no limit. aUEC are rounded down.</p>
+            <button type="submit" class="primary">Save settings</button>
+            <p id="conv-settings-msg" class="muted" role="status" aria-live="polite"></p>
+          </form>
+          <div class="split-side">
+          <h3>Waiting for payment</h3>
+          <p class="muted" id="conv-wait-note">Send the aUEC in game, then approve. Reject returns the AKP. You cannot review your own.</p>
+          <div id="conv-pending" class="dt-host"></div>
+          <h3>Latest conversions</h3>
+          <div id="conv-history-tools" hidden></div>
+          <div id="conv-history" class="dt-host"></div>
+          </div>
+          </div>
+        </section>
+      </div>
+      <div id="admin_images-panel" hidden>
+        <div id="img-manager"></div>
+      </div>
+      <div id="admin_listings-panel" hidden>
+        <p><button class="primary" data-tab="publish">+ New shop listing</button></p>
+        <div id="admin-listings-list" class="dt-host"></div>
+      </div>
+      <div id="admin_events-panel" hidden>
+        <div class="split">
+        <form id="event-form" class="card">
+          <h3 id="event-form-title">Add event</h3>
+          <label>Title <input name="title" maxlength="100" required></label>
+          <label>Description <textarea name="description" maxlength="1000" rows="3"></textarea></label>
+          <label>Location (in game or Discord channel) <input name="location" maxlength="100"></label>
+          <label>Image <select name="image_url"><option value="">No image</option></select></label>
+          <div id="event-preview" class="preview"></div>
+          <div class="field-row">
+            <label>Starts <input name="starts_at" type="datetime-local" required></label>
+            <label>Ends (optional) <input name="ends_at" type="datetime-local"></label>
+          </div>
+          <div class="field-row">
+            <label>Who can see it <select name="visibility"><option value="members">Members only</option><option value="public">Everyone, visitors included</option></select></label>
+            <label>Status <select name="status"><option value="scheduled">Scheduled</option><option value="cancelled">Cancelled (hidden)</option></select></label>
+          </div>
+          <p class="muted">Times use this device's time zone. Everyone sees them in their own.</p>
+          <button type="submit" class="primary">Save event</button>
+          <button type="button" id="event-new">Clear / new event</button>
+        </form>
+        <div class="split-side">
+        <h2>All events</h2>
+        <div id="admin-events-list" class="dt-host"></div>
+        </div>
+        </div>
+      </div>
+      <div id="admin_missions-panel" hidden>
+        <div class="split">
+        <form id="mission-form" class="card">
+          <h3 id="mission-form-title">Add mission</h3>
+          <label>Title <input name="title" maxlength="100" required placeholder="Example: Weekly ore run"></label>
+          <label>Description <textarea name="description" maxlength="500" rows="2"></textarea></label>
+          <div class="field-row">
+            <label>Starts <input name="starts_at" type="datetime-local" required></label>
+            <label>Ends <input name="ends_at" type="datetime-local" required></label>
+          </div>
+          <div class="quick-range">
+            <button type="button" data-range="week">1 week</button>
+            <button type="button" data-range="month">1 month</button>
+          </div>
+          <label class="check"><input type="checkbox" name="no_deadline" checked> No deadline (it stays open until you close it)</label>
+          <p class="muted" id="mission-dl-note"></p>
+          <p>Requested items</p>
+          <div id="mission-lines"></div>
+          <button type="button" id="mission-add-line">+ Add item</button>
+          <label>Status <select name="status"><option value="active">Active</option><option value="closed">Closed (hidden from members)</option></select></label>
+          <label id="mission-cat-wrap" hidden>Type <select name="m_category"><option value="gather">Gather</option><option value="crafting">Crafting</option></select></label>
+          <fieldset class="mset prio-set" id="mission-priority-box">
+            <legend>Priority</legend>
+            <div id="mission-priority" class="prio-seg" role="radiogroup" aria-label="Mission priority"></div>
+            <p class="muted">P1 is shown first in the Missions window.</p>
+          </fieldset>
+          <fieldset class="mset" id="mission-settings">
+            <legend>Type and bonus rewards</legend>
+            <div class="mset-row" role="radiogroup" aria-label="Mission type">
+              <label class="check"><input type="radio" name="m_kind" value="general" checked> General (the whole Org)</label>
+              <label class="check"><input type="radio" name="m_kind" value="individual"> Individual (each member)</label>
+            </div>
+            <div id="mset-general">
+              <label class="check"><input type="checkbox" name="g_reward"> Bonus when every target is reached</label>
+              <div id="mset-general-reward" hidden>
+                <div class="mset-row" role="radiogroup" aria-label="How the bonus is paid">
+                  <label class="check"><input type="radio" name="g_mode" value="fixed" checked> Fixed amount (per person)</label>
+                  <label class="check"><input type="radio" name="g_mode" value="proportional"> Proportional (pool split by AKP delivered)</label>
+                </div>
+                <div class="field-row">
+                  <label><span id="g-akp-label">AKP per person</span> <input name="g_akp" type="number" min="1" step="1" inputmode="numeric" placeholder="Optional"></label>
+                  <label><span id="g-auec-label">aUEC per person (paid in game)</span> <input name="g_auec" type="number" min="1" step="1" inputmode="numeric" placeholder="Optional"></label>
+                </div>
+                <p class="muted">Paid once, if every target is reached before the end.</p>
+              </div>
+            </div>
+            <div id="mset-individual" hidden>
+              <div class="mset-pay-group" role="group" aria-label="Bonus reward per completion">
+                <p class="mset-pay-title">Bonus reward per completion (tick one or both)</p>
+                <div class="mset-pay">
+                  <label class="check"><input type="checkbox" name="i_akp_on" checked> AKP</label>
+                  <input name="i_akp" type="number" min="1" step="1" inputmode="numeric" placeholder="AKP amount" aria-label="AKP bonus reward per completion">
+                </div>
+                <div class="mset-pay">
+                  <label class="check"><input type="checkbox" name="i_auec_on"> aUEC (paid in game)</label>
+                  <input name="i_auec" type="number" min="1" step="1" inputmode="numeric" placeholder="aUEC amount" aria-label="aUEC bonus reward per completion">
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" name="i_repeatable"> Repeatable (a member can complete it again)</label>
+              <div id="mset-cooldown" hidden>
+                <label>Cooldown after each completion
+                  <span class="mset-cd"><input name="i_cd_n" type="number" min="0" max="999" step="1" value="0" inputmode="numeric" aria-label="Cooldown amount"><select name="i_cd_u" aria-label="Cooldown unit"><option value="h">hours</option><option value="d">days</option></select></span>
+                </label>
+                <p class="muted" id="mset-cd-note"></p>
+              </div>
+              <label id="mset-set-wrap" hidden>Rotation set
+                <select name="i_set"><option value="">Always visible</option><option value="A">Set A</option><option value="B">Set B</option><option value="C">Set C</option><option value="D">Set D</option></select>
+              </label>
+              <p class="muted" id="mset-set-note" hidden>Members only see it while its set is the current one. A mission a member already took stays until they finish it.</p>
+              <label class="check"><input type="checkbox" name="i_partial"> Accept partial deliveries</label>
+              <label class="check"><input type="checkbox" name="i_counts" checked> Deliveries also count for general missions</label>
+              <p class="muted">Members take it and deliver with Add to Vault. The bonus is paid when every item is complete.</p>
+            </div>
+            <p id="mset-locked" class="vwarn" hidden>This mission was already completed and paid: its type and reward cannot change.</p>
+          </fieldset>
+          <p class="muted">General missions count every approved delivery between start and end. Items need a price.</p>
+          <button type="submit" class="primary">Save mission</button>
+          <button type="button" id="mission-new">Clear / new mission</button>
+        </form>
+        <div class="split-side">
+        <div id="admin-missions-tools"></div>
+        <div id="admin-missions-list" class="dt-host"></div>
+        </div>
+        </div>
+      </div>
+      <div id="admin_deliveries-panel" hidden>
+        <div class="toolbar dl-bar">
+          <label>Period <select id="dl-days">
+            <option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option>
+            <option value="90">Last 90 days</option><option value="365">Last year</option><option value="3650">Everything</option>
+          </select></label>
+          <label>Source <select id="dl-source">
+            <option value="">All</option><option value="vault">Add to Vault</option><option value="party_loot">Party loot</option>
+          </select></label>
+          <label class="dl-grow">Search <input id="dl-q" type="search" placeholder="Member, item, mission or location"></label>
+          <button type="button" id="dl-csv">Download CSV</button>
+        </div>
+        <p id="dl-count" class="muted" aria-live="polite"></p>
+        <div id="admin-deliveries-list" class="dt-host"></div>
+      </div>
+      <div id="admin_auec-panel" hidden>
+        <div class="toolbar">
+          <div class="pills" id="auec-filter" role="group" aria-label="Status">
+            <button type="button" data-status="pending" aria-pressed="true">Pending</button>
+            <button type="button" data-status="paid" aria-pressed="false">Paid</button>
+            <button type="button" data-status="all" aria-pressed="false">All</button>
+          </div>
+        </div>
+        <div id="auec-summary" class="auec-summary"></div>
+        <div id="admin-auec-list" class="dt-host"></div>
+        <form id="auec-pay-form" class="card auec-pay" hidden>
+          <p id="auec-selected" class="akp"></p>
+          <label>Note (optional) <input name="note" maxlength="200" placeholder="Example: paid at Area18"></label>
+          <button type="submit" class="primary">Mark as paid</button>
+        </form>
+      </div>
+      <div id="admin_requests-panel" hidden>
+        <h2>Waiting for an answer</h2>
+        
+        <div id="received-list" class="grid list"></div>
+        <h2>Pending and accepted requests</h2>
+        
+        <div id="admin-requests-list" class="dt-host"></div>
+      </div>
+      <div id="admin_log-panel" hidden>
+        <div id="admin-log-list" class="grid list"></div>
+      </div>
+              <div id="admin_members-panel" hidden>
+        <div id="members-list" class="dt-host"></div>
+      </div>
+      <div id="admin_logs-panel" hidden>
+        <div id="logs-list" class="grid list"></div>
+      </div>
+      <div id="review-list" class="grid list" hidden></div>
+      <form id="post-form" class="card" hidden>
+                  <input type="hidden" name="type" value="service">
+        <label><span id="catalog-label">Item name</span> <select name="catalog_id" required></select></label>
+        <label>Title <input name="title" maxlength="60" autocomplete="off" placeholder="Optional: leave empty to use the service name"></label>
+        <input type="hidden" name="image_url" value="">
+        <div id="preview" class="preview" aria-live="polite"><p class="muted">Choose an option to see its image</p></div>
+        <label>Description <textarea name="description" maxlength="500" rows="3" required></textarea></label>
+        <label>Price in AKP <input name="price" type="number" min="1" step="1" placeholder="Optional if there is an aUEC price"></label>
+        <label>Price in aUEC <input name="price_auec" type="number" min="1" step="1" placeholder="Optional if there is an AKP price"></label>
+        <p class="muted">Fill one or both. aUEC are paid in game.</p>
+        <button type="submit" class="primary">Publish</button>
+      </form>
+    </section>
+    </main>
+  <footer><a href="https://robertsspaceindustries.com/" target="_blank" rel="noopener noreferrer">Star Citizen official site ↗</a> <button id="motion-toggle">Pause background</button></footer>
+</div>
+<dialog id="wallet-dialog" aria-labelledby="wallet-title">
+  <div class="dlg-head"><h3 id="wallet-title">Wallet</h3><button id="wallet-close" type="button" aria-label="Close">✕</button></div>
+  <p id="wallet-balance" class="wallet-balance akp"></p>
+  <p id="wallet-detail" class="muted"></p>
+  <form id="transfer-form" class="card">
+    <h3>Send AKP</h3>
+    <div class="field-row">
+      <label>To <select name="recipient" required><option value="">Loading…</option></select></label>
+      <label>Amount in AKP <input name="amount" type="number" min="1" step="1" required></label>
+    </div>
+    <label>Reason <input name="reason" maxlength="200" required placeholder="Example: sale agreed on Discord"></label>
+    <p class="muted">Transfers are immediate and cannot be undone.</p>
+    <button type="submit" class="primary">Send AKP</button>
+    <p id="wallet-msg" class="muted" role="status" aria-live="polite"></p>
+  </form>
+  <section id="convert-box" class="card convert-box" hidden>
+    <h3>Convert AKP to aUEC</h3>
+    <p id="convert-rate" class="muted"></p>
+    <form id="convert-form">
+      <label>AKP to convert <input name="amount" type="number" min="1" step="1" inputmode="numeric" required></label>
+      <p id="convert-preview" class="convert-preview" aria-live="polite"></p>
+      <button type="submit" class="primary" id="convert-submit">Request conversion</button>
+    </form>
+    <p class="muted">The AKP leave your balance now. An admin sends you the aUEC in game when they approve it. If it is rejected or you cancel it, the AKP come back.</p>
+    <p id="convert-msg" class="muted" role="status" aria-live="polite"></p>
+    <div id="convert-list" class="convert-list"></div>
+  </section>
+  <section id="auec-box" class="card" hidden>
+    <h3>aUEC to receive in game</h3>
+    <p id="auec-mine-total" class="akp"></p>
+    <div id="auec-mine" class="convert-list"></div>
+  </section>
+  <h2>Last transactions</h2>
+  <div id="wallet-list"></div>
+</dialog>
+<dialog id="movements-dialog" aria-labelledby="movements-title">
+  <div class="dlg-head"><h3 id="movements-title">My movements</h3><button id="movements-close" type="button" aria-label="Close">✕</button></div>
+    <div class="pills" id="movement-filter" role="group" aria-label="Filter">
+    <button type="button" data-filter="all" aria-pressed="true">All</button>
+    <button type="button" data-filter="pending">Pending</button>
+    <button type="button" data-filter="done">Done</button>
+  </div>
+  <div id="home-movements" aria-live="polite"></div>
+</dialog>
+<dialog id="missions-dialog" class="missions-dialog" aria-labelledby="missions-title">
+  <div class="dlg-head"><h3 id="missions-title">Missions</h3><button id="missions-close" type="button" aria-label="Close">✕</button></div>
+        <div class="toolbar mission-bar">
+        <div class="pills" id="mission-filter">
+          <button data-filter="all" aria-pressed="true">All</button>
+          <button data-filter="in_progress">Following</button>
+          <button data-filter="favorite">Favorites</button>
+        </div>
+        <div class="pills mission-kind" id="mission-kind" role="group" aria-label="Mission type (none selected = all)" hidden>
+          <button type="button" data-kind="gather" aria-pressed="false" title="Only Gather missions. Click again to show all.">Gather</button>
+          <button type="button" data-kind="crafting" aria-pressed="false" title="Only Crafting missions. Click again to show all.">Crafting</button>
+        </div>
+        <div class="pills" id="mission-view" role="group" aria-label="View">
+          <button type="button" data-mode="cards" aria-pressed="true">▦ Cards</button>
+          <button type="button" data-mode="list" aria-pressed="false">☰ List</button>
+        </div>
+      </div>
+      <div id="missions-list" class="grid missions-grid"></div>
+</dialog>
+<dialog id="trade-dialog" aria-labelledby="trade-title">
+    <div class="dlg-head"><h3 id="trade-title">Add to Vault</h3><button id="trade-close" type="button" aria-label="Close">✕</button></div>
+    <p class="muted trade-help"><span id="trade-help"></span> <button type="button" id="trade-help-toggle" class="trade-link" aria-expanded="false" aria-controls="trade-help-more">How it works</button></p>
+    <p id="trade-help-more" class="trade-more" hidden></p>
+    <div id="trade-mission-box" hidden>
+    <label>Delivery for a mission
+      <select id="trade-mission"><option value="">No mission</option></select></label>
+    <p id="trade-mission-note" class="muted" aria-live="polite"></p>
+  </div>
+    <div class="pills trade-panes" id="trade-panes" role="group" aria-label="Show">
+      <button type="button" data-pane="items" aria-pressed="true">Items</button>
+      <button type="button" data-pane="order" aria-pressed="false">Your order<span id="trade-pane-count"></span></button>
+    </div>
+    <div class="trade-grid" id="trade-grid" data-pane="items">
+      <section class="trade-cat" aria-label="Items">
+        <div class="pills" id="trade-tabs" role="group" aria-label="Category"></div>
+        <input id="trade-search" type="search" placeholder="Search items" aria-label="Search items" autocomplete="off">
+        <p id="trade-empty" class="muted" aria-live="polite"></p>
+        <div id="trade-items" class="trade-items"></div>
+      </section>
+      <form id="trade-form" class="trade-order" aria-label="Your order">
+        <h3 id="trade-cart-title">Selling</h3>
+        <div id="trade-lines"></div>
+        <p id="trade-total" class="sale-total" aria-live="polite"></p>
+        <div id="trade-balance" class="tbal" hidden><div class="tbal-bar" aria-hidden="true"><i></i></div><p id="trade-balance-text" aria-live="polite"></p></div>
+        <div id="trade-share" class="share" hidden>
+      <span class="share-label">Share the payment with (equal parts)</span>
+      <div class="share-chips" id="share-chips"></div>
+      <div class="share-drop">
+        <button type="button" id="share-toggle" aria-expanded="false" aria-controls="share-panel">Add members…</button>
+        <div id="share-panel" class="share-panel" hidden>
+          <input id="share-q" type="search" placeholder="Search a member" aria-label="Search a member">
+          <div id="share-list" class="share-list" role="group" aria-label="Members"></div>
+        </div>
+      </div>
+      <p id="share-preview" class="muted" aria-live="polite"></p>
+    </div>
+        <label><span id="trade-notes-label">Notes</span>
+          <textarea name="notes" maxlength="500" rows="2"></textarea></label>
+        <button type="submit" class="primary" id="trade-submit">Submit to Org</button>
+        <p id="trade-msg" class="muted" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </dialog>
+<dialog id="detail" aria-label="Details">
+  <button id="detail-close" type="button" aria-label="Close" title="Close">✕</button>
+  <div id="detail-body"></div>
+</dialog>
+<div id="notice" class="notice" hidden>
+  <p id="status" role="status"></p>
+  <button id="notice-close" type="button" aria-label="Dismiss message">✕</button>
+</div>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+  <h3 id="confirm-title">Please confirm</h3>
+  <p id="confirm-message"></p>
+  <div class="dialog-actions">
+    <button id="confirm-cancel" type="button">Cancel</button>
+    <button id="confirm-ok" type="button" class="primary">Confirm</button>
+  </div>
+</dialog>
+<script src="config.js?v=88"></script>
+<script src="org.js?v=90"></script>
+<script src="app.js?v=161"></script>
+<script src="ui.js?v=12"></script>
+</body>
+</html>
