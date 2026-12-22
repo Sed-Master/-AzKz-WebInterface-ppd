@@ -6080,7 +6080,8 @@ button.mtag.more[aria-expanded="true"] {
 .cat-crafting { --mc-cat: #b48cff; }
 .cat-restock { --mc-cat: #f0b323; }
 .mc3.prio-1, .ml3.prio-1, .mc3-detail.prio-1 { --mc-glow: rgba(240, 179, 35, .16); }
-.mc3.prio-2, .ml3.prio-2, .mc3-detail.prio-2 { --mc-glow: rgba(77, 227, 240, .10); }
+.mc3.prio-2, .ml3.prio-2, .mc3-detail.prio-2 { --mc-glow: rgba(200, 206, 214, .13); }
+.mc3.prio-3, .ml3.prio-3, .mc3-detail.prio-3 { --mc-glow: rgba(77, 227, 240, .11); }
 /* Card */
 .mission-tile.mc3 {
   position: relative;
@@ -6129,7 +6130,8 @@ button.mtag.more[aria-expanded="true"] {
 .mm-dot { opacity: .5; font-style: normal; }
 .mm-prio { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; }
 .mm-prio.p1 { color: #f0b323; }
-.mm-prio.p2 { color: var(--akp); }
+.mm-prio.p2 { color: #dcdfe3; }
+.mm-prio.p3 { color: #8defff; }
 .mm-cat.gather { color: #4cd78a; }
 .mm-cat.crafting { color: #c8a6ff; }
 .mm-on { color: var(--akp); font-weight: 700; }
@@ -6232,3 +6234,55 @@ button.mtag.more[aria-expanded="true"] {
 .mm-item progress::-webkit-progress-value, .md-row progress::-webkit-progress-value { background: var(--akp); }
 .mm-item progress::-moz-progress-bar, .md-row progress::-moz-progress-bar { background: var(--akp); }
 .mm-item.done progress::-webkit-progress-value, .md-row.done progress::-webkit-progress-value { background: #67dc9a; }
+
+/* ======================================================================
+   My Account v162: one big mission panel + 6 small cards
+   Strip = category (Gather green, Crafting violet). Glow / edge = priority (P1 gold, P2 silver, P3 cyan).
+   ====================================================================== */
+.mh-hero, .mh-mini { --mh-e: var(--line); --mh-g: transparent; }
+.mh-hero.prio-1, .mh-mini.prio-1 { --mh-e: rgba(232, 180, 41, .55); --mh-g: rgba(240, 179, 35, .18); }
+.mh-hero.prio-2, .mh-mini.prio-2 { --mh-e: rgba(190, 196, 204, .38); --mh-g: rgba(200, 206, 214, .13); }
+.mh-hero.prio-3, .mh-mini.prio-3 { --mh-e: rgba(77, 227, 240, .32); --mh-g: rgba(77, 227, 240, .10); }
+.mh-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 12px; align-items: stretch; }
+.mh-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; }
+.mh-hero { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 18px 16px 14px; min-width: 0; cursor: pointer;
+  border: 1px solid var(--mh-e); border-radius: 16px; background: radial-gradient(130% 100% at 0 0, var(--mh-g), transparent 65%), var(--panel); }
+.mh-hero::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: 16px 16px 0 0; background: var(--mc-cat, var(--akp)); }
+.mh-hero.tracked { border-color: rgba(77, 227, 240, .55); }
+.mh-top { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
+.mh-gap { flex: 1; }
+.mh-woi { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--akp); color: #07101c; font-size: .72rem; font-weight: 700; }
+.mh-end { color: #f4dd8c; font-size: .8rem; white-space: nowrap; }
+.mh-hero .m-title { font-size: 1.15rem; }
+.mh-hero .m-open { white-space: normal; overflow-wrap: anywhere; }
+.mh-note { color: var(--muted); font-size: .8rem; }
+.mh-hero .mpay { margin: 0; }
+.mh-go { margin-top: auto; width: 100%; }
+.mh-pin { position: relative; }
+.mh-pin-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: .8rem; border-radius: 8px; }
+.mh-pin-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: min(280px, 80vw); margin: 0; padding: 6px; list-style: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); }
+.mh-pin-list button { display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: 7px; background: none; color: inherit; text-align: left;
+  font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-pin-list button:hover, .mh-pin-list button:focus-visible, .mh-pin-list button.on { background: rgba(77, 227, 240, .12); color: var(--akp); }
+.mh-mini { display: grid; gap: 2px; padding: 10px 12px; min-width: 0; cursor: pointer; border: 1px solid var(--mh-e);
+  border-left: 3px solid var(--mc-cat, var(--akp)); border-radius: 12px; background: var(--panel); }
+.mh-mini.tracked { box-shadow: inset 0 0 0 1px rgba(77, 227, 240, .4); }
+.mh-mhead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mh-mhead .m-title { flex: 1 1 auto; font-size: .95rem; }
+.mh-mhead .pchip { flex: none; }
+.mh-meta { margin: 0 0 4px; color: var(--muted); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-tk { color: var(--akp); font-weight: 700; }
+.mh-fav { color: #f4dd8c; }
+.mh-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mh-iname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-pay { flex: none; padding: 1px 9px; border: 1px solid rgba(77, 227, 240, .3); border-radius: 8px; background: rgba(77, 227, 240, .06); color: var(--akp); font-weight: 700; }
+.mh-pay.gold { color: #f0b323; border-color: rgba(240, 179, 35, .35); }
+@media (max-width: 1000px) { .mh-wrap { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .mh-minis { grid-template-columns: minmax(0, 1fr); } }
+/* v162: the category strip and the priority edge win over the generic .card / .tracked borders */
+#home-missions .card.mh-mini { padding: 10px 12px; gap: 2px; border-color: var(--mh-e); border-left: 3px solid var(--mc-cat, var(--akp)); }
+#home-missions .card.mh-mini.tracked { border-color: rgba(77, 227, 240, .45); border-left-color: var(--mc-cat, var(--akp)); }
+#home-missions .card.mh-hero { border-color: var(--mh-e); }
+#home-missions .card.mh-hero.tracked { border-color: rgba(77, 227, 240, .55); }
+#home-missions .mh-pin-btn { min-height: 0; height: auto; line-height: 1.3; width: auto; }

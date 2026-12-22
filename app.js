@@ -378,6 +378,9 @@ const api = {
     rpc(marker, 'save_mission_category', { p_mission_id: missionId, p_category: category }),
   setMissionMark: (marker, id, favorite, inProgress) =>
     rpc(marker, 'set_mission_mark', { p_mission_id: id, p_favorite: favorite, p_in_progress: inProgress }),
+  // The mission a member keeps in the big panel of My Account (patch_25_home_pin.sql). Text id, null = none.
+  getHomePin: marker => rpcDirect(marker, 'home_pin_get'),
+  setHomePin: (marker, id) => rpcDirect(marker, 'home_pin_set', { p_mission_id: id == null ? null : String(id) }),
   getAdminMissions: marker => rpc(marker, 'admin_missions'),
   saveMission: d => rpc(d.code, 'save_mission', saveArgs(d)),
   // Patch 20: what deleting a mission would remove (read only), and the delete itself (admins).
@@ -5282,6 +5285,154 @@ const shuffled = list => {
   }
   return copy;
 };
+// ---------- My Account: the big mission panel (v162, patch 25) ----------
+// Who goes in the big panel:
+//   1. One mission taken ("Working on it"): that one.
+//   2. Several taken: the one the member pinned with "Change"; if none (or it is no longer taken), the one that ends first.
+//   3. None taken: the mission with the best priority (P1, then P2, then P3) that ends first.
+// The pin is kept in the member's account (patch_25_home_pin.sql). Without the patch it is kept in this browser.
+const PATCH25 = 'Run patch_25_home_pin.sql in Supabase first.';
+const HOME_PIN_KEY = 'portal_home_pin';
+let homePinId = null;
+let homePinServer = true; // false: patch 25 is not installed, the pin lives in this browser
+let homeMissionsData = [];
+const localPin = () => { try { return localStorage.getItem(HOME_PIN_KEY); } catch (e) { return null; } };
+async function loadHomePin(code) {
+  if (!homePinServer) { homePinId = localPin(); return; }
+  try {
+    const v = await api.getHomePin(code);
+    homePinId = v == null || v === '' ? null : String(v);
+  } catch (err) {
+    if (missingFn(err)) homePinServer = false;
+    homePinId = localPin(); // the panel still works, with the rule by default or the browser pin
+  }
+}
+async function setHomePin(id) {
+  homePinId = id == null ? null : String(id);
+  drawHomeMissions(); // at once, without waiting for the server
+  try { localStorage.setItem(HOME_PIN_KEY, homePinId || ''); } catch (e) { /* ignore */ }
+  if (!homePinServer) return;
+  try {
+    await api.setHomePin(state.code, homePinId);
+  } catch (err) {
+    if (missingFn(err)) { homePinServer = false; $('status').textContent = 'Pinned in this browser only. ' + PATCH25; }
+    else $('status').textContent = 'Could not save the pinned mission: ' + err.message;
+  }
+}
+const missionEndMs = m => (m && m.ends_at && !hasNoDeadline(m) ? new Date(m.ends_at).getTime() : Infinity);
+const byEnd = (a, b) => missionEndMs(a) - missionEndMs(b);
+const isLiveMission = m => m.phase === 'running' || m.phase === 'restock';
+function homeHeroPick(missions) {
+  const taken = missions.filter(m => m.in_progress && isLiveMission(m)).sort(byEnd);
+  if (taken.length) return { hero: taken.find(m => String(m.id) === homePinId) || taken[0], taken };
+  const pool = missions.filter(m => isLiveMission(m) && !(cooldownLeft(m) > 0));
+  if (!pool.length) return { hero: null, taken };
+  const top = Math.min(...pool.map(missionLevel));
+  return { hero: pool.filter(m => missionLevel(m) === top).sort(byEnd)[0], taken };
+}
+const shortWhen = m => (m.phase === 'running' && m.ends_at && !hasNoDeadline(m) ? 'Ends in ' + timeLeft(m.ends_at) : missionNote(m) || '');
+// "Change": the list of the missions taken, to choose the one of the big panel.
+function homePinPicker(current, taken) {
+  const wrap = el('div', undefined, 'mh-pin');
+  const button = el('button', undefined, 'mh-pin-btn');
+  button.type = 'button';
+  button.setAttribute('aria-haspopup', 'true');
+  button.setAttribute('aria-expanded', 'false');
+  button.title = 'Choose the mission shown here';
+  button.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg>';
+  button.append(document.createTextNode('Change'));
+  const list = el('ul', undefined, 'mh-pin-list');
+  list.hidden = true;
+  taken.forEach(m => {
+    const li = el('li');
+    const opt = el('button', m.title, m === current ? 'on' : '');
+    opt.type = 'button';
+    opt.title = m.title;
+    opt.onclick = () => setHomePin(m.id);
+    li.append(opt);
+    list.append(li);
+  });
+  const toggle = open => { list.hidden = !open; button.setAttribute('aria-expanded', String(open)); };
+  button.onclick = () => toggle(list.hidden);
+  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { toggle(false); button.focus(); } });
+  wrap.addEventListener('focusout', e => { if (!wrap.contains(e.relatedTarget)) toggle(false); });
+  wrap.append(button, list);
+  return wrap;
+}
+function homeHero(m, taken) {
+  const node = el('article', undefined, `card mh-hero prio-${missionLevel(m)} cat-${missionCatKey(m)}`);
+  const top = el('div', undefined, 'mh-top');
+  if (m.in_progress) top.append(el('span', 'Working on it', 'mh-woi'));
+  top.append(prioChip(missionLevel(m)));
+  if (missionCatKey(m) === 'gather' || missionCatKey(m) === 'crafting') top.append(el('span', MISSION_CATS[m.category], 'mm-cat ' + m.category));
+  top.append(el('span', undefined, 'mh-gap'));
+  if (taken.length > 1) top.append(homePinPicker(m, taken));
+  else {
+    const when = el('span', shortWhen(m), 'mh-end' + (missionUrgent(m) ? ' mm-urgent' : ''));
+    when.title = missionNote(m) || '';
+    top.append(when);
+  }
+  const items = el('div', undefined, 'mm-items mh-items');
+  const list = m.items || [];
+  list.slice(0, 2).forEach(i => items.append(missionItemMini(m, i)));
+  if (list.length > 2) items.append(el('p', '+ ' + countText(list.length - 2, 'more item', 'more items'), 'mm-more'));
+  if (taken.length > 1) items.append(el('small', missionNote(m) || '', 'mh-note'));
+  // Deliver: the trade window of a general mission; an individual one opens its details (its Deliver lives there).
+  let go = m.in_progress ? generalDeliverButton(m) : null;
+  if (!go) {
+    go = el('button', m.in_progress ? 'Deliver' : 'Open mission', m.in_progress ? 'primary' : '');
+    go.type = 'button';
+    go.onclick = () => openMissionDetail(m);
+  }
+  go.classList.add('mh-go');
+  node.append(...[top, missionTitle(m), items, missionPayBox(m), go].filter(Boolean));
+  missionMarks(node, m);
+  return node;
+}
+// The small cards: title + priority, when it ends, the first item and what it pays.
+function homeMini(m) {
+  const node = el('article', undefined, `card mh-mini prio-${missionLevel(m)} cat-${missionCatKey(m)}`);
+  const head = el('div', undefined, 'mh-mhead');
+  head.append(missionTitle(m), prioChip(missionLevel(m)));
+  const meta = el('p', undefined, 'mh-meta');
+  const when = el('span', shortWhen(m), missionUrgent(m) ? 'mm-urgent' : '');
+  when.title = missionNote(m) || '';
+  meta.append(when);
+  if (m.in_progress) meta.append(' · ', el('span', 'Working on it', 'mh-tk'));
+  else if (m.favorite) meta.append(' · ', el('span', '★ Favorite', 'mh-fav'));
+  const row = el('div', undefined, 'mh-row');
+  const first = (m.items || [])[0];
+  const name = el('span', first ? first.name : '', 'mh-iname');
+  if (first) name.title = first.name;
+  row.append(name);
+  const t = missionPayTotals(m);
+  if (t && (t.akp || t.auec)) row.append(el('span', t.akp ? formatNumber(t.akp) + ' AKP' : auecText(t.auec), 'mh-pay' + (t.akp ? '' : ' gold')));
+  node.append(head, meta, row);
+  missionMarks(node, m);
+  return node;
+}
+function drawHomeMissions() {
+  const box = $('home-missions');
+  if (!box) return;
+  const missions = homeMissionsData || [];
+  const { hero, taken } = homeHeroPick(missions);
+  if (!hero) { box.replaceChildren(el('p', 'No active missions right now.', 'muted')); return; }
+  const rest = missions.filter(m => m !== hero);
+  const shown = homeMissions(rest, 6);
+  const hidden = rest.filter(isFixedMission).length - shown.filter(isFixedMission).length;
+  const minis = el('div', undefined, 'mh-minis');
+  minis.append(...shown.map(homeMini));
+  const wrap = el('div', undefined, 'mh-wrap');
+  wrap.append(homeHero(hero, taken), minis);
+  const nodes = [wrap];
+  if (hidden > 0) {
+    const more = el('button', `+ ${countText(hidden, 'more marked mission', 'more marked missions')} in All missions`, 'mission-more');
+    more.type = 'button';
+    more.dataset.view = 'missions';
+    nodes.push(more);
+  }
+  box.replaceChildren(...nodes);
+}
 // Title and description for a member's top Discord role. The texts live in org.js (ORG.roles).
 function roleInfo(rank) {
   const name = String(rank || '').trim();
@@ -5351,21 +5502,10 @@ function renderHome() {
     box.replaceChildren(...services.slice(0, 3).map(postCard));
     $('home-listings-box').hidden = !services.length;
   });
-  // 6 missions: the ones you marked ("Working on it" first, then favorites) stay fixed; chance fills the rest.
-  block('home-missions', () => api.getMissions(code), (box, missions) => {
-    const shown = homeMissions(missions, 6);
-    const hidden = missions.filter(isFixedMission).length - shown.filter(isFixedMission).length;
-    // Same size for the three: they live in their own grid, so the "more" button below does not stretch.
-    const tiles = el('div', undefined, 'mission-tiles');
-    tiles.append(...shown.map(m => missionTile(m, { tag: isFixedMission(m), compact: true })));
-    const nodes = shown.length ? [tiles] : [];
-    if (hidden > 0) {
-      const more = el('button', `+ ${countText(hidden, 'more marked mission', 'more marked missions')} in All missions`, 'mission-more');
-      more.type = 'button';
-      more.dataset.view = 'missions';
-      nodes.push(more);
-    }
-    box.replaceChildren(...(nodes.length ? nodes : [el('p', 'No active missions right now.', 'muted')]));
+  // The big panel (one mission) + 6 small cards: the ones you marked stay fixed; chance fills the rest.
+  block('home-missions', () => Promise.all([api.getMissions(code), loadHomePin(code)]), (box, [missions]) => {
+    homeMissionsData = missions;
+    drawHomeMissions();
   });
   block('home-movements', () => loadMovements(code), (box, list) => { movements = list; drawMovements(); });
   block('home-summary', () => Promise.all([api.getWallet(code), api.me(code)]), (box, [wallet, me]) => {
