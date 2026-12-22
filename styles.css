@@ -6338,7 +6338,7 @@ button.mtag.more[aria-expanded="true"] {
 /* Secondary buttons: a light cyan glass */
 :where(.holo-on) button:where(:not(.pills button, .brand, .user-box, #bell, .m-open, .mh-pin-list button, .notification, #brand-menu button,
   .vitem-pick, .an2-side-item, .an2-toggle, .ml3-head, .mi-inf, .trade-link, .mtag, .lp-btn, #detail-close, .primary, .danger,
-  .discord, .stat, .mh-pin-btn, [role="menuitem"], [role="tab"], [role="option"])) {
+  .discord, .stat, .mh-pin-btn, .tstep button, .tline .rm, [role="menuitem"], [role="tab"], [role="option"])) {
   --hc: var(--holo-cyan);
   color: #dff7fb;
   border: 1px solid rgba(var(--hc), .32);
@@ -6349,7 +6349,7 @@ button.mtag.more[aria-expanded="true"] {
 }
 :where(.holo-on) button:where(:not(.pills button, .brand, .user-box, #bell, .m-open, .mh-pin-list button, .notification, #brand-menu button,
   .vitem-pick, .an2-side-item, .an2-toggle, .ml3-head, .mi-inf, .trade-link, .mtag, .lp-btn, #detail-close, .primary, .danger,
-  .discord, .stat, .mh-pin-btn, [role="menuitem"], [role="tab"], [role="option"])):hover:not(:disabled) {
+  .discord, .stat, .mh-pin-btn, .tstep button, .tline .rm, [role="menuitem"], [role="tab"], [role="option"])):hover:not(:disabled) {
   color: rgb(var(--hc));
   border-color: rgba(var(--hc), .6);
   box-shadow: 0 0 10px rgba(var(--hc), .35), 0 0 22px rgba(var(--hc), .12), inset 0 0 12px rgba(var(--hc), .2);
@@ -6436,4 +6436,40 @@ button.mtag.more[aria-expanded="true"] {
 footer .holo-switch { margin: 0 14px 0 0; font-size: .85rem; vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) {
   :where(.holo-on) button, :where(.holo-on) .btn, :where(.holo-on) .wb-track, :where(.holo-on) .wb-track::after { transition: none; }
+}
+
+/* Holo v144: keep quantity steppers as a single, seamless control. */
+.holo-on .tstep {
+  border-color: rgba(95,224,238,.42);
+  background: linear-gradient(180deg,rgba(95,224,238,.10),rgba(95,224,238,.035) 60%,rgba(95,224,238,.08));
+  box-shadow: 0 0 8px rgba(95,224,238,.16), inset 0 0 8px rgba(95,224,238,.09);
+}
+.holo-on .tstep button {
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  text-shadow: none; backdrop-filter: none; padding: 0;
+}
+.holo-on .tstep button:hover:not(:disabled) {
+  border: 0; background: rgba(95,224,238,.12); box-shadow: none;
+}
+.holo-on .tstep input {
+  border-top: 0; border-bottom: 0;
+  border-left: 1px solid rgba(95,224,238,.22);
+  border-right: 1px solid rgba(95,224,238,.22);
+  background: transparent; box-shadow: none;
+}
+.holo-on .tstep:focus-within {
+  outline: 1px solid rgba(95,224,238,.95); outline-offset: 2px;
+  box-shadow: 0 0 8px rgba(95,224,238,.28);
+}
+.holo-on .tstep button:focus-visible, .holo-on .tstep input:focus-visible {
+  outline: none; box-shadow: none;
+}
+.holo-on .tline .rm {
+  border: 1px solid rgba(95,224,238,.42);
+  background: rgba(95,224,238,.055);
+  box-shadow: 0 0 7px rgba(95,224,238,.16);
+  backdrop-filter: none;
+}
+.holo-on .tline .rm:hover:not(:disabled) {
+  background: rgba(95,224,238,.14); box-shadow: 0 0 10px rgba(95,224,238,.3);
 }
