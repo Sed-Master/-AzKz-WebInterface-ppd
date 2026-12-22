@@ -6261,7 +6261,7 @@ button.mtag.more[aria-expanded="true"] {
 .mh-pin { position: relative; }
 .mh-pin-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: .8rem; border-radius: 8px; }
 .mh-pin-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: min(280px, 80vw); margin: 0; padding: 6px; list-style: none;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); }
+  background: rgba(18, 28, 44, 0.97); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); }
 .mh-pin-list button { display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: 7px; background: none; color: inherit; text-align: left;
   font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mh-pin-list button:hover, .mh-pin-list button:focus-visible, .mh-pin-list button.on { background: rgba(77, 227, 240, .12); color: var(--akp); }
