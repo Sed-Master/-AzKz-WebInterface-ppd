@@ -5896,146 +5896,35 @@ button.mtag.more[aria-expanded="true"] {
   }
 }
 
-/* ======================================================================
-   Missions: limit per member, rotation sets, cooldown, "No deadline" (patches 22 and 23)
-   ====================================================================== */
-/* The bar of the member window: slots used and the set that is current */
-.mq-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-  margin-top: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
+/* ===== My Account: missions use the whole width (2 columns, 6 missions); the events go under them ===== */
+.home-duo.home-stacked {
+  grid-template-columns: minmax(0, 1fr);
 }
-.mq-slots {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-}
-.mq-slots b {
-  color: var(--akp);
-  font-size: 1.15rem;
-  font-variant-numeric: tabular-nums;
-}
-.mq-slots b.full {
-  color: #ff8f6b;
-}
-.mq-dots {
-  display: flex;
-  gap: 4px;
-}
-.mq-dots i {
-  width: 22px;
-  height: 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: #0b1424;
-}
-.mq-dots i.on {
-  border-color: var(--akp);
-  background: var(--akp);
-}
-.mq-set,
-.mission-mark.mq-set {
-  display: inline-block;
-  padding: 1px 9px;
-  border: 1px solid rgba(77, 227, 240, .55);
-  border-radius: 999px;
-  color: var(--akp);
-  font-size: .76rem;
-  font-weight: 700;
-}
-/* A repeatable mission in cooldown */
-.mission-tile.mq-cooling {
-  opacity: .82;
-}
-.mq-cd {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid rgba(240, 179, 35, .45);
-  border-radius: 12px;
-  background: rgba(240, 179, 35, .06);
-}
-.mq-cd strong {
-  color: #f0b323;
-  font-size: 1.05rem;
-  font-variant-numeric: tabular-nums;
-}
-.mq-locked {
-  opacity: .6;
-  cursor: not-allowed;
-}
-/* Admin > Missions: the rules bar (same look as the restock bar) */
-.mq-rules-body .mq-rules-grid {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
-  gap: 18px 28px;
-  align-items: start;
-}
-.mq-rules-col {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.mq-rules-body .mq-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px 14px;
-}
-.mq-rules-body .mq-row label {
-  margin: 0;
-}
-.mq-rules-body input[type="number"] {
-  width: 6rem;
-}
-.mq-sched {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.mq-sched span {
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: .82rem;
-}
-.mq-sched span.now {
-  border-color: var(--akp);
-  color: var(--akp);
-  font-weight: 700;
+#home-missions .mission-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 @media (max-width: 760px) {
-  .mq-rules-body .mq-rules-grid {
+  #home-missions .mission-tiles {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* The mission form: the cooldown of a repeatable mission */
-#mset-cooldown {
-  margin-top: 8px;
+/* ===== Gather / Crafting ===== */
+.mission-mark.mk-crafting {
+  border-color: rgba(190, 140, 255, .6);
+  color: #c8a6ff;
 }
-.mset-cd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+.mission-mark.mk-gather {
+  border-color: rgba(76, 215, 138, .55);
+  color: #4cd78a;
 }
-#mission-form .mset-cd input,
-#mission-form .mset-cd select {
-  flex: none;
-  display: inline-block;
-  width: 7rem;
-  margin: 0;
+.dt-chip.cat-crafting { color: #c8a6ff; border-color: rgba(190, 140, 255, .55); }
+.dt-chip.cat-gather { color: #4cd78a; border-color: rgba(76, 215, 138, .45); }
+/* the type filter of the Missions window: its own small group; it wraps under the others on a phone */
+.mission-bar {
+  flex-wrap: wrap;
+  row-gap: 8px;
 }
-/* The missions table of Admin scrolls by itself (as high as the screen allows), its header stays on top */
-#admin-missions-list .dt-wrap.dt-scroll {
-  max-height: max(300px, calc(100vh - 330px));
+#mission-kind button {
+  padding: 6px 14px;
+  font-size: .86rem;
 }
