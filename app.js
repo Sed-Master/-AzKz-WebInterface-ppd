@@ -386,6 +386,15 @@ const api = {
   // Patch 06: type, reward and options of a mission (admin)
   saveMissionSettings: (marker, missionId, settings) =>
     rpc(marker, 'save_mission_settings', { p_mission_id: missionId, p_settings: settings }),
+  // Patches 22 and 23: limit of active missions, cooldown, rotation sets.
+  missionRules: marker => rpc(marker, 'mission_rules'),
+  saveMissionRules: (marker, max) => rpc(marker, 'save_mission_rules', { p_max_active: max }),
+  saveMissionRotation: (marker, d) => rpc(marker, 'save_mission_rotation',
+    { p_period_days: d.period, p_start: d.start, p_order: d.order }),
+  saveMissionCooldown: (marker, missionId, hours) =>
+    rpc(marker, 'save_mission_cooldown', { p_mission_id: missionId, p_hours: hours }),
+  saveMissionSet: (marker, missionId, set) =>
+    rpc(marker, 'save_mission_set', { p_mission_id: missionId, p_set: set || '' }),
 
   // Patch 06: Add to Vault with participants / for an individual mission. The new parameters are only sent
   // when they are used, so the call is the same as before for a normal order.
@@ -903,11 +912,33 @@ function missionRewardShort(m) {
   if (!text) return '—';
   return !isIndividual(m) && m.reward_mode === 'proportional' ? text + ' pool' : text;
 }
+// ---------- Mission rules (patches 22 and 23) and "No deadline" ----------
+// A mission without a deadline ends on 31 Dec 2099: the server refuses 1 Jan 2100 or later.
+const NO_DEADLINE_ISO = '2099-12-31T23:59:00.000Z';
+const hasNoDeadline = m => !!(m && m.ends_at) && new Date(m.ends_at).getUTCFullYear() >= 2099;
+// What mission_rules() says: { max_active, active_count, rotation: { current, next, days_left, period_days, order, start } }.
+// null: patch 22 is not installed (the limit, cooldowns and sets are then not shown, and everything else works as before).
+let missionRulesInfo = null;
+const PATCH22 = 'Run patch_22_mission_cap_cooldown.sql in Supabase first.';
+const PATCH23 = 'Run patch_23_mission_sets.sql in Supabase first.';
+const cooldownLeft = m => (m && m.cooldown_until ? new Date(m.cooldown_until) - Date.now() : 0);
+// "2d 05:12:59", "05:12:59"
+function cooldownText(ms) {
+  let s = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(s / 86400);
+  s %= 86400;
+  const p = n => String(n).padStart(2, '0');
+  return (d ? d + 'd ' : '') + p(Math.floor(s / 3600)) + ':' + p(Math.floor(s % 3600 / 60)) + ':' + p(s % 60);
+}
+// 72 -> "3 days", 5 -> "5 hours"
+const cooldownLabel = hours => (hours % 24 === 0 && hours >= 24
+  ? `${hours / 24} ${hours === 24 ? 'day' : 'days'}` : `${hours} ${hours === 1 ? 'hour' : 'hours'}`);
 function missionEnds(m) {
   if (isRestock(m)) return [m.priority ? 'Out of stock' : 'Until restocked', 'muted'];
   if (m.phase === 'closed') return ['Closed', 'muted'];
   if (m.phase === 'ended') return ['Ended ' + dtDate(m.ends_at), 'muted'];
   if (m.phase === 'upcoming') return ['Starts in ' + timeLeft(m.starts_at), 'muted'];
+  if (hasNoDeadline(m)) return ['No deadline', 'muted'];
   return [timeLeft(m.ends_at), 'akp dt-strong'];
 }
 function buildMissionTools() {
@@ -973,6 +1004,7 @@ function buildMissionTools() {
 let missionCatOn = ''; // Admin > All missions: '' (all), 'gather' or 'crafting'
 async function renderAdminMissions(code) {
   buildMissionTools();
+  loadMissionRules(code);
   const id = ++adminMissionLoad;
   $('admin-missions-list').replaceChildren(loadingNode());
   try {
@@ -1028,6 +1060,41 @@ function missionDeleteButton(m) {
   };
   return button;
 }
+// ----- Renew (general missions): the same mission again, with new dates -----
+// Opens the form as a NEW mission with the data of this one. The new one starts when this one ends (or now) and lasts as long;
+// the admin looks at it and presses "Save mission". This mission stays as it is (Ended, kept for the admins).
+function renewMission(m) {
+  resetMissionForm();
+  if (window.AzKzAdminUI) window.AzKzAdminUI.open('mission-form');
+  const f = $('mission-form').elements;
+  f.title.value = m.title;
+  f.description.value = m.description || '';
+  f.status.value = 'active';
+  const noEnd = hasNoDeadline(m);
+  const oldStart = new Date(m.starts_at).getTime();
+  const oldEnd = new Date(m.ends_at).getTime();
+  const length = noEnd ? 7 * 86400000 : Math.max(86400000, oldEnd - oldStart);
+  const start = Math.max(Date.now(), noEnd ? 0 : oldEnd);
+  f.starts_at.value = toInput(new Date(start));
+  f.no_deadline.checked = noEnd;
+  f.ends_at.value = noEnd ? '' : toInput(new Date(start + length));
+  drawDeadline();
+  $('mission-lines').replaceChildren();
+  (m.items || []).forEach(addMissionLine);
+  fillMissionSettings({ ...m, completed_at: null }); // a paid mission is locked: its copy is not
+  $('mission-form-title').textContent = 'Renew mission: ' + m.title;
+  $('mission-form').scrollIntoView({ block: 'start' });
+  f.title.focus();
+  $('status').textContent = `Renewing "${m.title}": check the dates and press Save mission. The original stays as it is.`;
+}
+function missionRenewButton(m) {
+  if (isRestock(m) || isIndividual(m)) return null; // an individual mission repeats with its cooldown or its rotation set
+  const button = el('button', 'Renew');
+  button.type = 'button';
+  button.title = 'Copy this mission with new dates';
+  button.onclick = () => renewMission(m);
+  return button;
+}
 function drawAdminMissions() {
   if (!adminMissionData || !missionToolsBox) return;
   const all = adminMissionData;
@@ -1063,6 +1130,7 @@ function drawAdminMissions() {
     name.append(el('strong', m.title));
     if (editingId && String(editingId) === String(m.id)) name.append(dtChip('Editing', 'edit'));
     if (m.completed_at) name.append(dtChip('✓ Paid', 'ok'));
+    if (m.rotation_set) name.append(dtChip('Set ' + m.rotation_set, 'info'));
     if (missionCatsReady && MISSION_CATS[m.category] && !isRestock(m)) name.append(dtChip(MISSION_CATS[m.category], 'cat-' + m.category));
     const items = (m.items || []).map(i => `${i.name} ${amount(i.target)} ${i.unit}`).join(', ');
     const kind = isRestock(m) ? dtChip('Restock', 'info') : isIndividual(m) ? dtChip('Individual', 'gold') : dtChip('General');
@@ -1100,14 +1168,14 @@ function drawAdminMissions() {
     const rewardLine = missionRewardLine(m);
     return dtRow([dtCell(prioChip(level)), dtCell(name, 'dt-main', [m.description, items].filter(Boolean).join('\n')),
       dtCell(kind), dtCell(missionRewardShort(m), 'dt-nowrap', rewardLine ? rewardLine.textContent : ''),
-      dtCell(progress), dtCell(el('span', ends, endsCls), 'dt-nowrap', m.ends_at ? dateText(m.ends_at) : ''),
-      dtCell(follow), dtCell(contrib), dtCell(dtButtons(results, edit, missionDeleteButton(m)), 'dt-end')],
+      dtCell(progress), dtCell(el('span', ends, endsCls), 'dt-nowrap', m.ends_at && !hasNoDeadline(m) ? dateText(m.ends_at) : ''),
+      dtCell(follow), dtCell(contrib), dtCell(dtButtons(results, missionRenewButton(m), edit, missionDeleteButton(m)), 'dt-end')],
     `prio-${level}` + (editingId && String(editingId) === String(m.id) ? ' dt-editing' : '') + (missionPhaseOf(m) === 'ended' ? ' dt-dim' : ''));
   });
   let empty = 'No missions yet. Use "+ Add mission".';
   if (all.length && !shown.length) empty = missionTerm || missionPrioOn.size || missionCatOn ? 'No mission matches the search or the filters.'
     : `No ${missionPhase} missions.`;
-  $('admin-missions-list').replaceChildren(rows.length ? dtTable(MISSION_COLS, rows, 'dt-missions prio-stripes') : el('p', empty, 'muted'));
+  $('admin-missions-list').replaceChildren(rows.length ? dtTable(MISSION_COLS, rows, 'dt-missions prio-stripes dt-scroll') : el('p', empty, 'muted'));
 }
 
 // ---------- Priority levels: P1 (urgent, gold star), P2 (important, silver star), P3 (normal, cyan star) ----------
@@ -1259,7 +1327,7 @@ let noticeTimer;
 new MutationObserver(() => {
   clearTimeout(noticeTimer);
   const text = $('status').textContent;
-  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Vault row deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Stock moved|Handle changed|Add to Vault delivery sent|Mission (taken|left|deleted)|aUEC marked|AKP transfers (on|off))/.test(text);
+  const success = /^(Published|Sale (submitted|approved|rejected)|Request updated|Handle saved|Sent |This transfer had|Item saved|Item deleted|Vault row deleted|Items imported|Event saved|Mission saved|Priority |Request cancelled|Listing |AKP updated|AKP were already|Cleanup (done|sent|rejected|cancelled)|Purchase (order sent|approved|rejected)|Order (approved|rejected)|Party loot (approved|rejected)|Conversion (requested|cancelled|approved|rejected|settings saved)|Logs? deleted|Stock moved|Handle changed|Add to Vault delivery sent|Mission (taken|left|deleted|limit saved)|Rotation saved|aUEC marked|AKP transfers (on|off))/.test(text);
   $('status').classList.toggle('success', success);
   $('notice').hidden = !text;
   if (success) noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 6000);
@@ -2927,6 +2995,8 @@ const LOG_NAMES = {
   request_cancel: 'Request cancelled', catalog_priority: 'Item list: priority changed',
   event_add: 'Event added', event_edit: 'Event edited',
   mission_add: 'Mission added', mission_edit: 'Mission edited', mission_delete: 'Mission deleted',
+  mission_cooldown: 'Mission cooldown changed', mission_set: 'Mission rotation set changed',
+  mission_rules: 'Mission limit changed', mission_rotation: 'Mission rotation changed',
   akp_grant: 'AKP given or removed', listing_add: 'Shop Service added', listing_remove: 'Shop Service removed', listing_edit: 'Shop Service edited',
   image_add: 'Image uploaded', manual_login: 'Manual sign-in used',
   conversion_settings: 'AKP to aUEC: settings changed', conversion_approve: 'AKP to aUEC: conversion approved',
@@ -4171,7 +4241,11 @@ function markButtons(m) {
       b.title = 'You completed this mission. It cannot be repeated.';
       bar.append(b);
     } else {
-      bar.append(make('in_progress', '✕ Leave mission', '▶ Take mission', 'mark-on leave'));
+      const take = make('in_progress', '✕ Leave mission', '▶ Take mission', 'mark-on leave');
+      // In cooldown or at the limit of active missions: the button says why and cannot be used (the server checks it too).
+      const lock = missionTakeLock(m);
+      if (lock) { take.disabled = true; take.textContent = lock.text; take.title = lock.title; take.classList.add('mq-locked'); }
+      bar.append(take);
     }
     bar.append(make('favorite', '★ Favorite', '☆ Add to favorites'));
     return bar;
@@ -4198,13 +4272,13 @@ function missionNote(m) {
     ? (m.priority ? 'The vault is out of stock'
       : `Open until the vault holds ${amount(first.target)} ${first.unit}`)
     : {
-      running: 'Ends in ' + timeLeft(m.ends_at) + ' · ' + dateText(m.ends_at),
+      running: hasNoDeadline(m) ? 'No deadline' : 'Ends in ' + timeLeft(m.ends_at) + ' · ' + dateText(m.ends_at),
       upcoming: 'Starts ' + dateText(m.starts_at),
       ended: 'Ended ' + dateText(m.ends_at),
       closed: 'Closed',
     }[m.phase];
 }
-const missionNoteClass = m => (m.priority ? 'status-pending' : m.phase === 'running' ? 'akp' : 'muted');
+const missionNoteClass = m => (m.priority ? 'status-pending' : m.phase === 'running' && !hasNoDeadline(m) ? 'akp' : 'muted');
 // Why a mission is where it is on the page: the same words as the buttons.
 const missionTagText = m => [m.in_progress ? '▶ Following' : '',
   m.favorite ? '★ Favorite' : ''].filter(Boolean).join(' · ');
@@ -4254,6 +4328,7 @@ function missionCard(m, forMember) {
     m.description && !restock ? el('p', m.description, 'description') : null,
     forMember === true ? missionRewardPanel(m) : missionRewardLine(m),
     ...m.items.map(i => goalRow(m, i, forMember)),
+    forMember === true ? missionCooldownBlock(m) : null,
     missionAction(m, forMember),
   ].filter(Boolean));
   if (m.in_progress) node.classList.add('tracked');
@@ -4321,6 +4396,7 @@ function missionChips(m) {
   const chips = [];
   if (m.in_progress) chips.push(el('span', '▶ Following', 'mission-mark'));
   if (m.favorite) chips.push(el('span', '★ Favorite', 'mission-mark fav'));
+  if (m.rotation_set) chips.push(el('span', 'Set ' + m.rotation_set, 'mission-mark mq-set'));
   const cat = missionCatChip(m);
   if (cat) chips.push(cat);
   return chips;
@@ -4509,14 +4585,16 @@ function missionTile(m, opts = {}) {
   bar.append(missionTitle(m), prioChip(missionLevel(m)), ...missionChips(m));
   // Only "Ends in 27 days" on the card; the exact date is the tooltip.
   const note = missionNote(m) || '';
-  const short = m.phase === 'running' && m.ends_at ? 'Ends in ' + timeLeft(m.ends_at) : note;
+  const short = m.phase === 'running' && m.ends_at && !hasNoDeadline(m) ? 'Ends in ' + timeLeft(m.ends_at) : note;
   const when = el('p', short, 'm-when ' + missionNoteClass(m));
   if (short !== note) when.title = note;
   head.append(bar, when);
   // Order: what the mission is (briefing), what to deliver, what it pays, its rules, the buttons.
-  const node = card(head, missionNoteNode(m), missionItemsBlock(m, 3), missionRewardTiles(m), missionRuleTags(m),
+  const cooldown = opts.forMember ? missionCooldownBlock(m) : null;
+  const node = card(head, missionNoteNode(m), missionItemsBlock(m, 3), missionRewardTiles(m), missionRuleTags(m), cooldown,
     opts.forMember ? missionActionsBlock(m) : null);
   node.classList.add('mission-tile', 'mission-card2');
+  if (cooldown) node.classList.add('mq-cooling');
   missionMarks(node, m);
   return node;
 }
@@ -4574,7 +4652,7 @@ function missionListRow(m) {
   const [ends, endsCls] = missionEnds(m);
   const pct = memberMissionProgress(m);
   let progress;
-  if (pct === null) progress = el('span', isIndividual(m) ? 'Not taken' : '—', 'muted');
+  if (pct === null) progress = missionIdleProgress(m);
   else {
     progress = el('div', undefined, 'dt-bar');
     const bar = el('progress');
@@ -4594,7 +4672,7 @@ function missionListRow(m) {
   const reward = dtTwo(el('strong', rewardMain, itemsAkp ? 'akp' : itemsAuec ? 'gold' : 'muted'), rewardSub);
   const open = el('button', 'Details');
   open.setAttribute('aria-expanded', 'false');
-  const row = dtRow([dtCell(who, 'dt-main'), dtCell(el('span', ends, endsCls), 'dt-nowrap', m.ends_at ? dateText(m.ends_at) : ''),
+  const row = dtRow([dtCell(who, 'dt-main'), dtCell(el('span', ends, endsCls), 'dt-nowrap', m.ends_at && !hasNoDeadline(m) ? dateText(m.ends_at) : ''),
     dtCell(progress), dtCell(reward, 'dt-num'), dtCell(dtButtons(open), 'dt-end')], `prio-${level} mlist-row`);
   const sub = el('tr', undefined, 'dt-sub mlist-sub');
   const td = el('td');
@@ -4605,7 +4683,7 @@ function missionListRow(m) {
     if (built) return;
     built = true;
     const side = el('div', undefined, 'mlist-side');
-    side.append(...[missionRewardTiles(m), missionRuleTags(m)].filter(Boolean));
+    side.append(...[missionRewardTiles(m), missionRuleTags(m), missionCooldownBlock(m)].filter(Boolean));
     const main = el('div', undefined, 'mlist-main');
     main.append(...[missionNoteNode(m), missionItemsBlock(m)].filter(Boolean));
     const grid = el('div', undefined, 'mlist-detail');
@@ -4630,6 +4708,110 @@ let missionFilter = 'all';
 let missionsData = null; // the missions of the open window, as last loaded (cleared when it closes)
 // Draws the list from missionsData. The layout (cards or table) changes in the same moment as the content, so the
 // rows of one view never sit, for a moment, inside the columns of the other (that was the deformation).
+// ---------- Missions window: limit per member, rotation set, cooldowns (patches 22 and 23) ----------
+const missionSlots = el('div', undefined, 'mq-bar');
+missionSlots.hidden = true;
+(() => {
+  const bar = document.querySelector('#missions-dialog .mission-bar');
+  if (bar) bar.after(missionSlots);
+})();
+// The individual missions the member has in progress (the list only has missions they can still deliver).
+const missionActive = () => (missionsData || []).filter(m => isIndividual(m) && m.take).length;
+const missionAtCap = () => !!missionRulesInfo && Number(missionRulesInfo.max_active) > 0 && missionActive() >= Number(missionRulesInfo.max_active);
+// Why a mission cannot be taken now: { text, title } or null.
+function missionTakeLock(m) {
+  if (!isIndividual(m) || m.in_progress) return null;
+  const left = cooldownLeft(m);
+  if (left > 0) return { text: 'In cooldown', title: 'You can take it again in ' + cooldownText(left) };
+  if (missionAtCap()) {
+    return { text: `Limit reached (${missionActive()}/${missionRulesInfo.max_active})`, title: 'Finish or leave one of your active missions first' };
+  }
+  return null;
+}
+// The block that replaces the buttons while a repeatable mission is in cooldown; its time counts down by itself.
+function missionCooldownBlock(m) {
+  const left = cooldownLeft(m);
+  if (!isIndividual(m) || m.in_progress || left <= 0) return null;
+  const box = el('div', undefined, 'mq-cd');
+  box.append(el('span', `Completed ${countText(Number(m.completed_times) || 0, 'time', 'times')} · cooldown ${cooldownLabel(Number(m.cooldown_hours) || 0)}`, 'muted'));
+  const when = el('strong', 'Available in ' + cooldownText(left));
+  when.dataset.cdUntil = m.cooldown_until;
+  box.append(when);
+  setTimeout(startMissionCountdowns, 0); // once it is on the page (it is also used by the details window)
+  return box;
+}
+// "Not taken" / "In cooldown": the progress cell of an individual mission nobody is working on.
+function missionIdleProgress(m) {
+  const left = cooldownLeft(m);
+  if (isIndividual(m) && !m.in_progress && left > 0) {
+    const cell = el('span', 'Cooldown ' + cooldownText(left), 'muted');
+    cell.dataset.cdUntil = m.cooldown_until;
+    cell.dataset.cdPrefix = 'Cooldown ';
+    return cell;
+  }
+  return el('span', isIndividual(m) ? 'Not taken' : '—', 'muted');
+}
+let missionCdTimer = null;
+function tickMissionCountdowns() {
+  const nodes = [...document.querySelectorAll('[data-cd-until]')];
+  if (!nodes.length) { clearInterval(missionCdTimer); missionCdTimer = null; return; }
+  let over = false;
+  nodes.forEach(n => {
+    const dialog = n.closest('dialog');
+    if (dialog && !dialog.open) return; // a window that is closed does not need to move
+    const left = new Date(n.dataset.cdUntil) - Date.now();
+    if (left <= 0) { over = true; n.textContent = 'Available now'; delete n.dataset.cdUntil; }
+    else n.textContent = (n.dataset.cdPrefix === undefined ? 'Available in ' : n.dataset.cdPrefix) + cooldownText(left);
+  });
+  if (over && $('missions-dialog').open && missionsData) drawMissionsList(); // a cooldown ended: the mission can be taken again
+}
+function startMissionCountdowns() {
+  if (!missionCdTimer && document.querySelector('[data-cd-until]')) missionCdTimer = setInterval(tickMissionCountdowns, 1000);
+}
+// "Active missions 1 / 3 ▬▭▭" and "Set B now · next: Set C in 7 days"
+function drawMissionSlots() {
+  const r = missionRulesInfo;
+  missionSlots.replaceChildren();
+  const cap = r ? Number(r.max_active) : 0;
+  const rot = r && r.rotation;
+  if (!r || (!cap && !rot)) { missionSlots.hidden = true; return; }
+  missionSlots.hidden = false;
+  if (cap) {
+    const used = missionActive();
+    const box = el('div', undefined, 'mq-slots');
+    const count = el('b', `${used} / ${cap}`, used >= cap ? 'full' : '');
+    box.append(el('span', 'Active missions', 'muted'), count);
+    if (cap <= 10) {
+      const dots = el('span', undefined, 'mq-dots');
+      for (let i = 0; i < cap; i++) dots.append(el('i', null, i < used ? 'on' : ''));
+      box.append(dots);
+    }
+    box.title = 'Individual missions you are working on. A mission in cooldown does not use a slot.';
+    missionSlots.append(box);
+  }
+  if (rot) {
+    const box = el('div', undefined, 'mq-slots');
+    box.append(el('span', 'Now', 'muted'), el('span', 'Set ' + rot.current, 'mq-set'),
+      el('span', `· next: Set ${rot.next} in ${rot.days_left} ${Number(rot.days_left) === 1 ? 'day' : 'days'}`, 'muted'));
+    missionSlots.append(box);
+  }
+}
+let missionRulesLoad = 0;
+// Asks the server for the rules (members and admins). It is not an error when patch 22 is not installed.
+async function loadMissionRules(code) {
+  const id = ++missionRulesLoad;
+  let info = null;
+  try {
+    const answer = await api.missionRules(code);
+    info = answer && typeof answer === 'object' ? answer : null;
+  } catch (err) { /* patch 22 is not installed, or the request failed: nothing about the rules is shown */ }
+  if (id !== missionRulesLoad || code !== state.code) return;
+  missionRulesInfo = info;
+  drawMissionSlots();
+  if ($('missions-dialog').open && missionsData) drawMissionsList(); // the buttons say "Limit reached" when it is so
+  drawMissionExtras();
+  drawMissionRulesBox();
+}
 function drawMissionsList() {
   const box = $('missions-list');
   document.querySelectorAll('#mission-filter button').forEach(b => {
@@ -4638,6 +4820,7 @@ function drawMissionsList() {
   document.querySelectorAll('#mission-view button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === missionView));
   });
+  drawMissionSlots();
   const kinds = $('mission-kind');
   if (kinds) {
     kinds.hidden = !missionCatsReady;
@@ -4650,6 +4833,7 @@ function drawMissionsList() {
   if (!shown.length) { box.replaceChildren(el('p', 'Nothing here yet', 'muted')); return; }
   if (missionView === 'list') box.replaceChildren(dtTable(MISSION_LIST_COLS, shown.map(missionListRow), 'dt-mlist prio-stripes'));
   else box.replaceChildren(...shown.map(m => missionTile(m, { forMember: true })));
+  startMissionCountdowns();
 }
 // Cards / List and the filter: no request, only a short fade.
 function swapMissionsList() {
@@ -4668,6 +4852,7 @@ function renderMissions() {
     box.classList.toggle('mission-rows', missionView === 'list');
     box.replaceChildren(loadingNode());
   }
+  loadMissionRules(code);
   const pictures = vaultTotals.length ? null : Promise.resolve(fetchVault(code)).catch(() => null);
   Promise.all([api.getMissions(code), pictures]).then(([list]) => {
     if (id !== missionsLoad || code !== state.code) return;
@@ -4838,10 +5023,12 @@ $('movements-close').onclick = () => $('movements-dialog').close();
 // of the server); the free places are filled with random running missions, chosen once per session so the page does
 // not change every time it is redrawn.
 let homeRandomIds = [];
-// Fixed missions, in this order: the ones you are working on, your favorites, and then the urgent ones (P1).
+// Fixed missions, in this order: the ones you are working on and your favorites.
 // What you marked is never pushed out by an urgent mission.
 const isFixedMission = m => !!(m.in_progress || m.favorite);
-function homeMissions(missions, limit) {
+function homeMissions(allMissions, limit) {
+  // A mission in cooldown cannot be taken now: it is not suggested (unless the member marked it as favorite).
+  const missions = allMissions.filter(m => !(cooldownLeft(m) > 0 && !m.favorite));
   const marked = orderMissions(missions.filter(isFixedMission));
   const fixed = marked.slice(0, limit);
   const room = limit - fixed.length;
@@ -4999,6 +5186,140 @@ restockToggle.onclick = () => {
   const panel = $('admin_missions-panel');
   if (panel) panel.prepend(restockBox);
 })();
+// Admin > Missions: the rules of the missions (limit per member and rotation sets). Same look as the restock bar: one line
+// with a summary, and "Details" opens it (remembered in this browser).
+const missionRulesBox = el('section', undefined, 'card restock-box mq-rules');
+const missionRulesSummary = el('span', '', 'restock-sum muted');
+missionRulesSummary.setAttribute('aria-live', 'polite');
+const missionRulesToggle = el('button', 'Details', 'restock-toggle');
+missionRulesToggle.type = 'button';
+const missionRulesHead = el('p', undefined, 'restock-title');
+missionRulesHead.append(el('strong', 'Mission rules'), missionRulesSummary);
+const missionRulesBar = el('div', undefined, 'restock-bar');
+missionRulesBar.append(missionRulesHead, missionRulesToggle);
+const missionRulesBody = el('div', undefined, 'restock-body mq-rules-body');
+const mrLabel = (text, input) => { const l = el('label', text + ' '); l.append(input); return l; };
+const mrCap = el('input');
+Object.assign(mrCap, { type: 'number', min: 0, max: 20, step: 1, inputMode: 'numeric' });
+const mrCapSave = el('button', 'Save', 'primary');
+mrCapSave.type = 'button';
+const mrPeriod = el('select');
+[[3, '3 days'], [7, '1 week'], [14, '2 weeks'], [30, '1 month (30 days)']].forEach(([v, t]) => mrPeriod.append(new Option(t, v)));
+const mrStart = el('input');
+mrStart.type = 'date';
+const mrOrder = el('select');
+[['AB', 'A → B'], ['ABC', 'A → B → C'], ['ABCD', 'A → B → C → D']].forEach(([v, t]) => mrOrder.append(new Option(t, v)));
+const mrRotSave = el('button', 'Save rotation', 'primary');
+mrRotSave.type = 'button';
+const mrSched = el('div', undefined, 'mq-sched');
+const mrCapCol = el('div', undefined, 'mq-rules-col');
+const mrCapRow = el('div', undefined, 'mq-row');
+mrCapRow.append(mrLabel('Max active missions per member', mrCap), mrCapSave);
+mrCapCol.append(el('strong', 'Missions per member'), mrCapRow,
+  el('p', 'Only individual missions in progress count. A mission in cooldown does not use a slot. Lowering the limit never cancels a mission in progress. 0 = no limit.', 'muted'));
+const mrRotCol = el('div', undefined, 'mq-rules-col');
+const mrRotRow = el('div', undefined, 'mq-row');
+mrRotRow.append(mrLabel('Each set lasts', mrPeriod), mrLabel('Starts on', mrStart), mrLabel('Order', mrOrder), mrRotSave);
+const mrRotNote = el('p', '', 'muted');
+mrRotCol.append(el('strong', 'Rotation sets'), mrRotRow, mrSched, mrRotNote);
+const mrGrid = el('div', undefined, 'mq-rules-grid');
+mrGrid.append(mrCapCol, mrRotCol);
+missionRulesBody.append(mrGrid);
+missionRulesBox.append(missionRulesBar, missionRulesBody);
+const missionRulesWanted = () => { try { return localStorage.getItem('portal_missionrules_open') === '1'; } catch (e) { return false; } };
+const setMissionRulesOpen = open => {
+  missionRulesBody.hidden = !open;
+  missionRulesToggle.setAttribute('aria-expanded', String(open));
+  missionRulesToggle.textContent = open ? 'Hide details ▴' : 'Details ▾';
+  missionRulesBox.classList.toggle('open', open);
+};
+setMissionRulesOpen(missionRulesWanted());
+missionRulesToggle.onclick = () => {
+  const open = missionRulesBody.hidden;
+  setMissionRulesOpen(open);
+  try { localStorage.setItem('portal_missionrules_open', open ? '1' : '0'); } catch (e) { /* ignore */ }
+};
+(() => {
+  const panel = $('admin_missions-panel');
+  if (panel) restockBox.after(missionRulesBox);
+})();
+// The periods of the rotation around today, calculated like the server does (dates in UTC).
+function missionSchedule(rot) {
+  const start = Date.parse(rot.start + 'T00:00:00Z');
+  const per = Number(rot.period_days) * 86400000;
+  const order = String(rot.order);
+  if (!Number.isFinite(start) || !per || !order) return [];
+  const idx = Math.max(0, Math.floor((Date.now() - start) / per));
+  const out = [];
+  for (let i = Math.max(0, idx - 1); i < idx + 5; i++) {
+    out.push({ now: i === idx,
+      text: new Date(start + i * per).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) + ' · Set ' + order[i % order.length] });
+  }
+  return out;
+}
+function drawMissionRulesBox() {
+  const r = missionRulesInfo;
+  if (!r) {
+    missionRulesSummary.textContent = ' · needs patch_22_mission_cap_cooldown.sql in Supabase';
+    missionRulesToggle.hidden = true;
+    missionRulesBody.hidden = true;
+    return;
+  }
+  missionRulesToggle.hidden = false;
+  setMissionRulesOpen(missionRulesWanted());
+  const cap = Number(r.max_active);
+  const rot = r.rotation;
+  const days = rot ? Number(rot.days_left) : 0;
+  missionRulesSummary.textContent = ' · ' + [cap ? `${cap} active ${cap === 1 ? 'mission' : 'missions'} per member` : 'no limit per member',
+    rot ? `rotation: Set ${rot.current} now, Set ${rot.next} in ${days} ${days === 1 ? 'day' : 'days'}` : ''].filter(Boolean).join(' · ');
+  if (document.activeElement !== mrCap) mrCap.value = String(cap);
+  mrRotRow.hidden = mrSched.hidden = !rot;
+  mrRotNote.textContent = rot ? 'A mission of a set is only shown to members while its set is the current one (they keep what they already took). Dates are UTC.'
+    : 'Rotation sets need patch_23_mission_sets.sql in Supabase.';
+  mrSched.replaceChildren();
+  if (rot) {
+    if (![...mrPeriod.options].some(o => Number(o.value) === Number(rot.period_days))) mrPeriod.append(new Option(rot.period_days + ' days', rot.period_days));
+    mrPeriod.value = String(rot.period_days);
+    mrOrder.value = rot.order;
+    if (!mrStart.matches(':focus')) mrStart.value = rot.start;
+    missionSchedule(rot).forEach(x => mrSched.append(el('span', x.text + (x.now ? ' (now)' : ''), x.now ? 'now' : '')));
+  }
+}
+mrCapSave.onclick = async () => {
+  const code = state.code;
+  const n = Number(mrCap.value);
+  if (mrCap.value === '' || !Number.isInteger(n) || n < 0 || n > 20) {
+    $('status').textContent = 'The limit must be a whole number from 0 (no limit) to 20.';
+    mrCap.focus();
+    return;
+  }
+  mrCapSave.disabled = true;
+  try {
+    await api.saveMissionRules(code, n);
+    if (code !== state.code) return;
+    $('status').textContent = 'Mission limit saved.';
+    await loadMissionRules(code);
+  } catch (err) {
+    if (code === state.code) $('status').textContent = missingFn(err) ? PATCH22 : 'Not saved: ' + err.message;
+  } finally {
+    mrCapSave.disabled = false;
+  }
+};
+mrRotSave.onclick = async () => {
+  const code = state.code;
+  if (!mrStart.value) { $('status').textContent = 'Choose the date the first set starts.'; mrStart.focus(); return; }
+  mrRotSave.disabled = true;
+  try {
+    await api.saveMissionRotation(code, { period: Number(mrPeriod.value), start: mrStart.value, order: mrOrder.value });
+    if (code !== state.code) return;
+    $('status').textContent = 'Rotation saved.';
+    await loadMissionRules(code);
+  } catch (err) {
+    if (code === state.code) $('status').textContent = missingFn(err) ? PATCH23 : 'Not saved: ' + err.message;
+  } finally {
+    mrRotSave.disabled = false;
+  }
+};
 let restockLoad = 0;
 async function renderRestockBox(code) {
   const id = ++restockLoad;
@@ -5176,6 +5497,7 @@ function drawMissionCatField() {
 function resetMissionForm() {
   editingMission = null;
   $('mission-form').reset();
+  startNewMissionDates();
   $('mission-form-title').textContent = 'Add mission';
   drawAdminMissions();
   $('mission-lines').replaceChildren();
@@ -5183,12 +5505,14 @@ function resetMissionForm() {
   fillMissionSettings(null);
 }
 function editMissionEntry(m) {
-  editingMission = { id: m.id, version: m.version, category: m.category || 'gather' };
+  editingMission = { id: m.id, version: m.version, cd: Number(m.cooldown_hours) || 0, set: m.rotation_set || '', category: m.category || 'gather' };
   const f = $('mission-form').elements;
   if (f.m_category) f.m_category.value = m.category === 'crafting' ? 'crafting' : 'gather';
   ['title', 'description', 'status'].forEach(k => { f[k].value = m[k]; });
   f.starts_at.value = toInput(m.starts_at);
-  f.ends_at.value = toInput(m.ends_at);
+  f.no_deadline.checked = hasNoDeadline(m);
+  f.ends_at.value = f.no_deadline.checked ? '' : toInput(m.ends_at);
+  drawDeadline();
   $('mission-lines').replaceChildren();
   m.items.forEach(addMissionLine);
   fillMissionSettings(m);
@@ -5394,6 +5718,7 @@ async function openMissionReport(m) {
 document.querySelectorAll('[data-range]').forEach(button => {
   button.onclick = () => {
     const f = $('mission-form').elements;
+    if (f.no_deadline && button.closest('#mission-form')) { f.no_deadline.checked = false; drawDeadline(); } // a quick range gives it an end
     if (!f.starts_at.value) f.starts_at.value = toInput(new Date());
     const end = new Date(f.starts_at.value);
     if (button.dataset.range === 'week') end.setDate(end.getDate() + 7);
@@ -5414,13 +5739,15 @@ $('mission-form').addEventListener('submit', e => {
   const f = e.target.elements;
   const item = {
     title: f.title.value, description: f.description.value, status: f.status.value,
-    starts_at: fromInput(f.starts_at.value), ends_at: fromInput(f.ends_at.value),
+    starts_at: fromInput(f.starts_at.value), ends_at: f.no_deadline.checked ? NO_DEADLINE_ISO : fromInput(f.ends_at.value),
     items: [...$('mission-lines').children].map(row => ({
       item_id: row.querySelector('select').value, target: row.querySelector('input').value,
     })),
   };
   const settings = readMissionSettings();
   if (settings.error) { $('status').textContent = settings.error; return; }
+  const extras = readMissionExtras(editingMission || {});
+  if (extras.error) { $('status').textContent = extras.error; return; }
   // Gather / Crafting (patch 24): sent only when it changed (a new mission is Gather unless Crafting is chosen).
   const category = missionCatsReady && f.m_category ? f.m_category.value : null;
   if (!editingMission) editingMission = { id: crypto.randomUUID(), isNew: true, category: 'gather' };
@@ -5441,6 +5768,7 @@ $('mission-form').addEventListener('submit', e => {
         throw err;
       }
     }
+    await saveMissionExtras(d.code, target.id, extras);
     if (categoryChanged) {
       try {
         await api.saveMissionCategory(d.code, target.id, category);
@@ -7014,6 +7342,7 @@ $('logout').onclick = () => {
   if (state.code) api.logout(state.code).catch(() => { /* it expires by itself */ });
   state.code = state.user = null;
   catalogLoadedAt = 0; catalogLoading = null; catalogAuxReady = false;
+  missionRulesInfo = null;
   listingImages = []; listingImagesAt = 0;
   portalSettingsAt = 0; portalSettingsLoading = null; holderOptionsAt = 0; userRefreshedAt = 0;
   auecPending = 0; auecPendingKnown = false;
@@ -7511,6 +7840,67 @@ function drawMissionSettings() {
   // Individual reward: an amount box works only while its currency is ticked.
   f.i_akp.disabled = !f.i_akp_on.checked;
   f.i_auec.disabled = !f.i_auec_on.checked;
+  drawMissionExtras();
+}
+// "No deadline": the end is not asked (the mission is saved with the end of 2099).
+function drawDeadline() {
+  const f = $('mission-form').elements;
+  const none = f.no_deadline.checked;
+  f.ends_at.disabled = none;
+  f.ends_at.required = !none;
+  $('mission-dl-note').textContent = none
+    ? 'It stays open until you close it.'
+    : 'When the date passes it shows as Ended for admins and is hidden from members. It is never deleted.';
+}
+// New mission: it starts now unless the admin chooses another time.
+function startNewMissionDates() {
+  const f = $('mission-form').elements;
+  if (!f.starts_at.value) f.starts_at.value = toInput(new Date());
+  drawDeadline();
+}
+// Cooldown (patch 22) and rotation set (patch 23): shown only when the server has them.
+function drawMissionExtras() {
+  const f = $('mission-form').elements;
+  const individual = f.m_kind.value === 'individual';
+  const rules = !!missionRulesInfo;
+  const rotation = !!(missionRulesInfo && missionRulesInfo.rotation);
+  $('mset-cooldown').hidden = !(rules && individual && f.i_repeatable.checked);
+  $('mset-set-wrap').hidden = !(rotation && individual);
+  $('mset-set-note').hidden = $('mset-set-wrap').hidden;
+  const n = Number(f.i_cd_n.value) || 0;
+  const hours = f.i_cd_u.value === 'd' ? n * 24 : n;
+  $('mset-cd-note').textContent = hours > 0
+    ? `A member can take it again ${cooldownLabel(hours)} after completing it.`
+    : 'No cooldown: a member can repeat it right away.';
+}
+// What to send to the server besides the settings: only what changed. { cooldown, set } (null = nothing) | { error }
+function readMissionExtras(target) {
+  const none = { cooldown: null, set: null };
+  const rules = missionRulesInfo;
+  if (!rules || $('mission-settings').disabled) return none;
+  const f = $('mission-form').elements;
+  const individual = f.m_kind.value === 'individual';
+  let cooldown = 0;
+  if (individual && f.i_repeatable.checked) {
+    const n = Number(f.i_cd_n.value || 0);
+    if (!Number.isInteger(n) || n < 0 || n > 999) return { error: 'The cooldown must be a whole number from 0 to 999.' };
+    cooldown = f.i_cd_u.value === 'd' ? n * 24 : n;
+    if (cooldown > 8760) return { error: 'The cooldown cannot be longer than a year (365 days).' };
+  }
+  const set = individual && rules.rotation ? f.i_set.value : '';
+  return {
+    cooldown: cooldown !== (Number(target.cd) || 0) ? cooldown : null,
+    set: rules.rotation && set !== (target.set || '') ? set : null,
+  };
+}
+async function saveMissionExtras(code, id, extras) {
+  try {
+    if (extras.cooldown !== null) await api.saveMissionCooldown(code, id, extras.cooldown);
+    if (extras.set !== null) await api.saveMissionSet(code, id, extras.set);
+  } catch (err) {
+    throw new Error('The mission was saved, but its ' + (extras.set !== null && extras.cooldown === null ? 'rotation set' : 'cooldown / set') + ' was not: ' +
+      (missingFn(err) ? PATCH22 + ' (the set needs patch 23)' : err.message));
+  }
 }
 function fillMissionSettings(m) {
   const f = msetForm();
@@ -7531,6 +7921,11 @@ function fillMissionSettings(m) {
   f.i_repeatable.checked = !!(m && m.repeatable);
   f.i_partial.checked = !!(m && m.partial);
   f.i_counts.checked = !(m && m.counts_for_general === false);
+  // Cooldown: shown in days when it is a whole number of days.
+  const hours = m ? Number(m.cooldown_hours) || 0 : 0;
+  f.i_cd_u.value = hours >= 24 && hours % 24 === 0 ? 'd' : 'h';
+  f.i_cd_n.value = String(f.i_cd_u.value === 'd' ? hours / 24 : hours);
+  f.i_set.value = m && m.rotation_set ? m.rotation_set : '';
   const radio = document.querySelector(`#mission-form input[name="m_priority"][value="${prioNumber(m && m.priority_level)}"]`);
   if (radio) radio.checked = true;
   // A completed general mission was already paid: its reward cannot change.
@@ -7580,6 +7975,9 @@ function readMissionSettings() {
   });
 });
 msetForm().g_reward.addEventListener('change', drawMissionSettings);
+['i_repeatable', 'i_cd_n', 'i_cd_u'].forEach(name => ['input', 'change'].forEach(ev => msetForm()[name].addEventListener(ev, drawMissionExtras)));
+msetForm().no_deadline.addEventListener('change', drawDeadline);
+drawDeadline();
 
 // ---------- Admin > Missions > Results: takes and rewards paid ----------
 function reportExtras(r) {
