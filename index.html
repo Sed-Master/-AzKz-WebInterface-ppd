@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AzKz Portal</title>
-  <link rel="stylesheet" href="styles.css?v=142">
+  <link rel="stylesheet" href="styles.css?v=143">
+  <script src="holo-toggle.js?v=1"></script>
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -489,7 +490,7 @@
       </form>
     </section>
     </main>
-  <footer><a href="https://robertsspaceindustries.com/" target="_blank" rel="noopener noreferrer">Star Citizen official site ↗</a> <button id="motion-toggle">Pause background</button></footer>
+  <footer><a href="https://robertsspaceindustries.com/" target="_blank" rel="noopener noreferrer">Star Citizen official site ↗</a> <label class="wb-switch holo-switch"><input type="checkbox" role="switch" id="holo-toggle"><span class="wb-track" aria-hidden="true"></span><span>Holo style</span></label> <button id="motion-toggle">Pause background</button></footer>
 </div>
 <dialog id="wallet-dialog" aria-labelledby="wallet-title">
   <div class="dlg-head"><h3 id="wallet-title">Wallet</h3><button id="wallet-close" type="button" aria-label="Close">✕</button></div>

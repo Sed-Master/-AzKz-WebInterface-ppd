@@ -6307,3 +6307,133 @@ button.mtag.more[aria-expanded="true"] {
 #home-missions .mh-pin-btn:hover .mh-pin-n, #home-missions .mh-pin-btn[aria-expanded="true"] .mh-pin-n { background: #07101c; color: var(--akp); }
 @keyframes mh-pin-glow { 0% { box-shadow: 0 0 0 0 rgba(77, 227, 240, .5); } 100% { box-shadow: 0 0 0 8px rgba(77, 227, 240, 0); } }
 @media (prefers-reduced-motion: reduce) { #home-missions .mh-pin-btn { animation: none; } }
+
+/* ======================================================================
+   Holo style (v143): glass buttons and switches with glow, cyan focus, softer page gradient.
+   Only active while <html> has the class "holo-on" (footer switch "Holo style", holo-toggle.js).
+   Without the class the page keeps its normal look. :where() keeps the weight of each rule as low as the
+   rule it replaces, so buttons with their own style (menus, cards, chips) keep it.
+   Colors are RGB triplets so every state only changes the alpha.
+     --holo-cyan  "Change mission", secondary buttons, focus, switch off
+     --holo-blue  primary actions (Deliver, Save, Submit...), active pill, switch on
+     --holo-red   danger buttons
+   ====================================================================== */
+:root {
+  --holo-cyan: 95, 224, 238;
+  --holo-blue: 150, 200, 255;
+  --holo-red: 255, 120, 140;
+}
+/* Softer page gradient */
+:where(.holo-on) .backdrop::after {
+  background:
+    radial-gradient(120% 90% at 75% -10%, rgba(36, 82, 127, .42) 0, rgba(36, 82, 127, .16) 45%, transparent 80%),
+    linear-gradient(170deg, rgba(14, 26, 42, .58) 0%, rgba(11, 20, 33, .76) 50%, rgba(8, 13, 22, .9) 100%);
+}
+:where(.holo-on) .backdrop[data-tint="account"] .bg-tint[data-k="account"],
+:where(.holo-on) .backdrop[data-tint="shop"] .bg-tint[data-k="shop"],
+:where(.holo-on) .backdrop[data-tint="vault"] .bg-tint[data-k="vault"],
+:where(.holo-on) .backdrop[data-tint="missions"] .bg-tint[data-k="missions"],
+:where(.holo-on) .backdrop[data-tint="admin"] .bg-tint[data-k="admin"] { opacity: .65; }
+
+/* Secondary buttons: a light cyan glass */
+:where(.holo-on) button:where(:not(.pills button, .brand, .user-box, #bell, .m-open, .mh-pin-list button, .notification, #brand-menu button,
+  .vitem-pick, .an2-side-item, .an2-toggle, .ml3-head, .mi-inf, .trade-link, .mtag, .lp-btn, #detail-close, .primary, .danger,
+  .discord, .stat, .mh-pin-btn, [role="menuitem"], [role="tab"], [role="option"])) {
+  --hc: var(--holo-cyan);
+  color: #dff7fb;
+  border: 1px solid rgba(var(--hc), .32);
+  background: linear-gradient(180deg, rgba(var(--hc), .10), rgba(var(--hc), .04) 55%, rgba(var(--hc), .08));
+  box-shadow: 0 0 6px rgba(var(--hc), .16), inset 0 0 8px rgba(var(--hc), .10), inset 0 1px 0 rgba(255, 255, 255, .10);
+  backdrop-filter: blur(4px);
+  transition: box-shadow .2s, border-color .2s, background .2s, color .2s;
+}
+:where(.holo-on) button:where(:not(.pills button, .brand, .user-box, #bell, .m-open, .mh-pin-list button, .notification, #brand-menu button,
+  .vitem-pick, .an2-side-item, .an2-toggle, .ml3-head, .mi-inf, .trade-link, .mtag, .lp-btn, #detail-close, .primary, .danger,
+  .discord, .stat, .mh-pin-btn, [role="menuitem"], [role="tab"], [role="option"])):hover:not(:disabled) {
+  color: rgb(var(--hc));
+  border-color: rgba(var(--hc), .6);
+  box-shadow: 0 0 10px rgba(var(--hc), .35), 0 0 22px rgba(var(--hc), .12), inset 0 0 12px rgba(var(--hc), .2);
+}
+/* Primary actions and the active pill: light blue glass (Deliver, Save, Submit to Org...) */
+:where(.holo-on) button.primary, :where(.holo-on) .btn.primary, :where(.holo-on) button.danger,
+:where(.holo-on) .pills button[aria-current="page"], :where(.holo-on) .pills button[aria-pressed="true"],
+:where(.holo-on) #home-missions .mh-pin-btn {
+  --hc: var(--holo-blue);
+  color: rgb(var(--hc));
+  font-weight: 700;
+  border: 1px solid rgba(var(--hc), .75);
+  background: linear-gradient(180deg, rgba(var(--hc), .24) 0%, rgba(var(--hc), .09) 55%, rgba(var(--hc), .16) 100%);
+  box-shadow: 0 0 10px rgba(var(--hc), .42), 0 0 24px rgba(var(--hc), .16),
+    inset 0 0 12px rgba(var(--hc), .24), inset 0 1px 0 rgba(255, 255, 255, .24);
+  text-shadow: 0 0 6px rgba(var(--hc), .7);
+  backdrop-filter: blur(4px);
+  transition: box-shadow .2s, background .2s, border-color .2s;
+}
+:where(.holo-on) button.danger { --hc: var(--holo-red); }
+:where(.holo-on) #home-missions .mh-pin-btn { --hc: var(--holo-cyan); animation: none; }
+:where(.holo-on) #home-missions .mh-pin-btn .mh-pin-n,
+:where(.holo-on) #home-missions .mh-pin-btn:hover .mh-pin-n,
+:where(.holo-on) #home-missions .mh-pin-btn[aria-expanded="true"] .mh-pin-n {
+  background: rgb(var(--holo-cyan)); color: #05202a; text-shadow: none; box-shadow: 0 0 8px rgba(var(--holo-cyan), .8);
+}
+:where(.holo-on) button.primary:hover:not(:disabled), :where(.holo-on) .btn.primary:hover, :where(.holo-on) button.danger:hover:not(:disabled),
+:where(.holo-on) #home-missions .mh-pin-btn:hover, :where(.holo-on) #home-missions .mh-pin-btn[aria-expanded="true"] {
+  color: rgb(var(--hc));
+  border-color: rgba(var(--hc), .95);
+  background: linear-gradient(180deg, rgba(var(--hc), .34) 0%, rgba(var(--hc), .13) 55%, rgba(var(--hc), .22) 100%);
+  box-shadow: 0 0 14px rgba(var(--hc), .65), 0 0 34px rgba(var(--hc), .26),
+    inset 0 0 16px rgba(var(--hc), .34), inset 0 1px 0 rgba(255, 255, 255, .32);
+}
+:where(.holo-on) .pills button[aria-current="page"], :where(.holo-on) .pills button[aria-pressed="true"] {
+  box-shadow: 0 0 8px rgba(var(--hc), .35), inset 0 0 10px rgba(var(--hc), .2);
+}
+/* Disabled: dimmed, no glow */
+:where(.holo-on) button:disabled { opacity: .42; box-shadow: none; text-shadow: none; filter: saturate(.4); }
+/* Focus: a thin cyan line with a soft halo */
+:where(.holo-on) :focus-visible { outline: 1px solid rgb(var(--holo-cyan)); outline-offset: 2px; }
+:where(.holo-on) button:focus-visible, :where(.holo-on) .btn:focus-visible {
+  outline: 1px solid rgba(var(--holo-cyan), .95); outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(var(--holo-cyan), .10), 0 0 8px rgba(var(--holo-cyan), .35);
+}
+
+/* Switches (Wallet options, Holo style): the same glass. Off = dim cyan, On = light blue with glow */
+:where(.holo-on) .wb-track {
+  width: 42px; height: 22px;
+  border: 1px solid rgba(var(--holo-cyan), .30);
+  background: linear-gradient(180deg, rgba(var(--holo-cyan), .08), rgba(var(--holo-cyan), .03) 55%, rgba(var(--holo-cyan), .06));
+  box-shadow: inset 0 0 8px rgba(var(--holo-cyan), .10), inset 0 1px 0 rgba(255, 255, 255, .08);
+  transition: background .2s, border-color .2s, box-shadow .2s;
+}
+:where(.holo-on) .wb-track::after {
+  top: 3px; left: 3px; width: 14px; height: 14px;
+  background: rgba(var(--holo-cyan), .35);
+  box-shadow: 0 0 0 1px rgba(var(--holo-cyan), .45);
+  transition: transform .2s, background .2s, box-shadow .2s;
+}
+:where(.holo-on) .wb-switch:hover > input:not(:disabled) + .wb-track {
+  border-color: rgba(var(--holo-cyan), .55);
+  box-shadow: 0 0 8px rgba(var(--holo-cyan), .25), inset 0 0 10px rgba(var(--holo-cyan), .16);
+}
+:where(.holo-on) .wb-switch > input:checked + .wb-track {
+  border-color: rgba(var(--holo-blue), .8);
+  background: linear-gradient(180deg, rgba(var(--holo-blue), .30), rgba(var(--holo-blue), .12) 55%, rgba(var(--holo-blue), .20));
+  box-shadow: 0 0 10px rgba(var(--holo-blue), .45), 0 0 22px rgba(var(--holo-blue), .16),
+    inset 0 0 10px rgba(var(--holo-blue), .28), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+:where(.holo-on) .wb-switch > input:checked + .wb-track::after {
+  transform: translateX(20px);
+  background: #eaf4ff;
+  box-shadow: 0 0 6px rgba(var(--holo-blue), .95), 0 0 14px rgba(var(--holo-blue), .6);
+}
+:where(.holo-on) .wb-switch > input:focus-visible + .wb-track {
+  outline: 1px solid rgba(var(--holo-cyan), .95); outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(var(--holo-cyan), .10), 0 0 8px rgba(var(--holo-cyan), .35);
+}
+:where(.holo-on) .wb-switch > input:disabled + .wb-track { opacity: .42; box-shadow: none; filter: saturate(.4); }
+:where(.holo-on) .wb-switch > input:checked ~ .wb-state { color: rgb(var(--holo-blue)); text-shadow: 0 0 6px rgba(var(--holo-blue), .6); }
+
+/* Footer: the "Holo style" switch next to "Pause background" (visible with both styles) */
+footer .holo-switch { margin: 0 14px 0 0; font-size: .85rem; vertical-align: middle; }
+@media (prefers-reduced-motion: reduce) {
+  :where(.holo-on) button, :where(.holo-on) .btn, :where(.holo-on) .wb-track, :where(.holo-on) .wb-track::after { transition: none; }
+}
