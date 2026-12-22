@@ -5340,7 +5340,8 @@ function homePinPicker(current, taken) {
   button.setAttribute('aria-expanded', 'false');
   button.title = 'Choose the mission shown here';
   button.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg>';
-  button.append(document.createTextNode('Change'));
+  button.append(document.createTextNode('Change mission'), el('span', String(taken.length), 'mh-pin-n'));
+  button.title = `You are working on ${taken.length} missions: choose the one shown here`;
   const list = el('ul', undefined, 'mh-pin-list');
   list.hidden = true;
   taken.forEach(m => {
