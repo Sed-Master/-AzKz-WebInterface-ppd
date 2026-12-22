@@ -4949,7 +4949,7 @@ missionSlots.hidden = true;
   if (bar) bar.after(missionSlots);
 })();
 // The individual missions the member has in progress (the list only has missions they can still deliver).
-const missionActive = () => (missionsData || []).filter(m => isIndividual(m) && m.take).length;
+const missionActive = () => (missionsData || []).filter(m => isIndividual(m) ? !!m.take : !!m.in_progress).length;
 const missionAtCap = () => !!missionRulesInfo && Number(missionRulesInfo.max_active) > 0 && missionActive() >= Number(missionRulesInfo.max_active);
 // Why a mission cannot be taken now: { text, title } or null.
 function missionTakeLock(m) {
@@ -5019,7 +5019,7 @@ function drawMissionSlots() {
       for (let i = 0; i < cap; i++) dots.append(el('i', null, i < used ? 'on' : ''));
       box.append(dots);
     }
-    box.title = 'Individual missions you are working on. A mission in cooldown does not use a slot.';
+    box.title = 'Individual missions taken and general missions marked Following. Closed missions do not use a slot.';
     missionSlots.append(box);
   }
   if (rot) {
